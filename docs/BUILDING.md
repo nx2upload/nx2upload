@@ -41,7 +41,7 @@ which version, under which license, and where the source is.
 
 1. Set the number in `plugin/VERSION` and in `package.json`. The app and the console programs share it.
 2. Rebuild the console programs and commit them.
-3. Run the build script on each system, and add the installers to a release on GitHub.
+3. Push a tag such as `v0.1.0`. GitHub builds all installers and puts them in a draft release, which you publish by hand.
 
 Apps that are installed already look at the releases of this repository, find the newest full release (not a draft or
 a pre-release) and update themselves from it. For that, the tag has to be `v` and the version, and the files have to keep the
