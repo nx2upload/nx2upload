@@ -4,7 +4,7 @@ What is planned for nx2upload, and roughly in what order. Plans change, and ther
 time. Is something missing? [Open an issue](https://github.com/nx2upload/nx2upload/issues) and say what you would use
 it for.
 
-## Next: 0.1.2
+## Next: 0.1.1
 
 - **USB cable** instead of Wi-Fi, for everything, while nx2uploader Companion is open. Built on the USB code of
   [s2xfer](https://github.com/imsynapse/s2xfer). *(done)*
