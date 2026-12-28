@@ -1,0 +1,47 @@
+# Building nx2upload
+
+You need [Node.js](https://nodejs.org) 22 or newer and [Git](https://git-scm.com). The console programs are in the
+repository ready to use, so you don't need a console toolchain to build the desktop app.
+
+    git clone https://github.com/nx2upload/nx2upload.git
+    cd nx2upload
+
+## Installers
+
+Run the script on the system that you build for. The files go to `release/`.
+
+| System | Command | Makes |
+|---|---|---|
+| macOS | `./scripts/build-macos.sh` | `.dmg` and `.zip`, for Apple and Intel chips |
+| Windows | `scripts\build-windows.cmd` | an installer and a portable `.exe`, x64 |
+| Linux | `./scripts/build-linux.sh` | `.AppImage` and `.deb`, x64 and arm64 |
+
+Each one installs the packages from `package-lock.json`, compiles the app and runs electron-builder, which downloads
+Electron for the systems it packs. The settings are in `electron-builder.yml`. The results are not signed with a certificate.
+
+## While you work on it
+
+    npm ci
+    npm start            # compile and open the app
+    npm run typecheck
+    npm run app          # the packed app for this computer only, without an installer
+
+`src/cli.ts` is an old command line tool. It is not part of the build.
+
+## The console programs
+
+`plugin/nx2upload.nso` (the helper) and `plugin/nx2upload.nro` (Companion) are built with devkitPro and the ounce
+devkit: see [plugin/README.md](../plugin/README.md). `make -C plugin host` builds both for your computer, which is how
+to try a change without a console.
+
+`plugin/nx2-game.nro` and `plugin/kaicheat/subsdk9` come from other projects, unchanged. The files next to them say
+which version, under which license, and where the source is.
+
+## Making a release
+
+1. Set the number in `plugin/VERSION` and in `package.json`. The app and the console programs share it.
+2. Rebuild the console programs and commit them.
+3. Run the build script on each system, and add the installers to a release on GitHub.
+
+The parts of the app are described in [ARCHITECTURE.md](ARCHITECTURE.md), and how to follow changes in other projects
+in [PORTING.md](PORTING.md).

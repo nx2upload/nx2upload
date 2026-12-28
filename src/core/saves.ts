@@ -1,0 +1,250 @@
+// Save data of the games on the console, read and replaced by the helper (plugin/source/saves.c).
+// A backup on this computer is a plain ZIP of the save's files, as other save managers write it.
+import { createHash } from "node:crypto";
+import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { PassThrough, Readable } from "node:stream";
+import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
+import yauzl from "yauzl";
+import { ConsoleGame, ConsoleSave, Nx2dClient } from "../transport/frame.js";
+import { EntryType } from "../transport/types.js";
+import { readSmall, safeLocalName } from "./files.js";
+import { errorOf, log } from "./log.js";
+import { JsonStore } from "./store.js";
+
+const DIR = "/config/nx2upload/saves", MAX = 1024 ** 3;
+/** path without a leading slash; data null = a folder. */
+interface Item { path: string; data: Buffer | null }
+export interface SaveBackup { file: string; name: string; created: number; bytes: number }
+export interface GameSave extends ConsoleSave { title: string; icon: string | null; backups: SaveBackup[] }
+
+// ---- the helper's archive ----
+
+export function readArchive(b: Buffer): Item[] {
+  const broken = (): never => { throw new Error("The copy of the save arrived damaged. Try again."); };
+  if (b.length < 41 || b.toString("latin1", 0, 8) !== "NX2SAVE1" || !createHash("sha256").update(b.subarray(0, -32)).digest().equals(b.subarray(-32))) broken();
+  const out: Item[] = [], end = b.length - 33;
+  let at = 8;
+  while (at < end) {
+    const type = b[at], n = b.readUInt16LE(at + 1), size = Number(b.readBigUInt64LE(at + 3));
+    const path = b.toString("utf8", at + 11, at + 11 + n);
+    at += 11 + n;
+    if (at + size > end || !path.startsWith("/")) broken();
+    out.push({ path: path.slice(1), data: type === 1 ? null : b.subarray(at, at + size) });
+    at += size;
+  }
+  return out;
+}
+export function writeArchive(items: Item[]): Buffer {
+  const out: Buffer[] = [Buffer.from("NX2SAVE1")];
+  for (const i of items) {
+    const p = Buffer.from("/" + i.path), h = Buffer.alloc(11);
+    h[0] = i.data ? 2 : 1;
+    h.writeUInt16LE(p.length, 1);
+    h.writeBigUInt64LE(BigInt(i.data?.length ?? 0), 3);
+    out.push(h, p, ...(i.data ? [i.data] : []));
+  }
+  out.push(Buffer.from([0]));
+  const b = Buffer.concat(out);
+  return Buffer.concat([b, createHash("sha256").update(b).digest()]);
+}
+
+// ---- ZIP ----
+
+export function writeZip(items: Item[], now = new Date()): Buffer {
+  const time = now.getHours() << 11 | now.getMinutes() << 5 | now.getSeconds() >> 1, date = (now.getFullYear() - 1980) << 9 | (now.getMonth() + 1) << 5 | now.getDate();
+  const out: Buffer[] = [], list: Buffer[] = [];
+  let at = 0;
+  for (const i of items) {
+    const name = Buffer.from(i.path + (i.data ? "" : "/")), raw = i.data ?? Buffer.alloc(0), small = deflateRawSync(raw), pack = small.length < raw.length, data = pack ? small : raw;
+    const h = Buffer.alloc(26);
+    h.writeUInt16LE(20, 0); h.writeUInt16LE(0x800, 2); h.writeUInt16LE(pack ? 8 : 0, 4); h.writeUInt16LE(time, 6); h.writeUInt16LE(date, 8);
+    h.writeUInt32LE(crc32(raw), 10); h.writeUInt32LE(data.length, 14); h.writeUInt32LE(raw.length, 18); h.writeUInt16LE(name.length, 22);
+    const tail = Buffer.alloc(14);
+    tail.writeUInt32LE(i.data ? 0 : 0x10, 6); tail.writeUInt32LE(at, 10);
+    list.push(Buffer.from("PK\x01\x02\x14\x00", "latin1"), h, tail, name);
+    out.push(Buffer.from("PK\x03\x04", "latin1"), h, name, data);
+    at += 30 + name.length + data.length;
+  }
+  const dir = Buffer.concat(list), e = Buffer.alloc(22);
+  if (items.length > 65_000) throw new Error("The save has too many files.");
+  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(items.length, 8); e.writeUInt16LE(items.length, 10); e.writeUInt32LE(dir.length, 12); e.writeUInt32LE(at, 16);
+  return Buffer.concat([...out, dir, e]);
+}
+/** Reads a ZIP by this app, JKSV or Checkpoint. Their own description files are left out. */
+export async function readZip(file: string): Promise<Item[]> {
+  const zip = await yauzl.openPromise(file, { validateEntrySizes: true });
+  const out: Item[] = [], seen = new Set<string>();
+  let total = 0;
+  try {
+    for await (const e of zip.eachEntry()) {
+      const dir = e.fileName.endsWith("/"), path = e.fileName.replace(/\/$/, "");
+      if (/^\.?nx_save_meta\.bin$|^\.sfmeta/i.test(path) || path.startsWith("__MACOSX/") || basename(path) === ".DS_Store") continue;
+      if (!path || path.split("/").some((p) => !p || p === "." || p === "..") || /[\\:\0]/.test(path) || seen.has(path)) throw new Error("This ZIP has file names that cannot be in a save.");
+      if (((e.externalFileAttributes >>> 16) & 0xf000) === 0xa000) throw new Error("This ZIP has links in it.");
+      seen.add(path);
+      if ((total += e.uncompressedSize) > MAX || out.length > 20_000) throw new Error("This ZIP is too large for a save.");
+      if (dir) { out.push({ path, data: null }); continue; }
+      const c: Buffer[] = [];
+      for await (const b of await zip.openReadStreamPromise(e)) c.push(b as Buffer);
+      const data = Buffer.concat(c);
+      if (crc32(data) !== e.crc32) throw new Error("This backup is damaged.");
+      out.push({ path, data });
+    }
+  } finally { zip.close(); }
+  if (!out.some((i) => i.data)) throw new Error("There is no save in this ZIP.");
+  // Folders first, and every one named: other programs leave them out.
+  const dirs = new Set<string>();
+  for (const i of out) { const p = i.path.split("/"); if (i.data) p.pop(); while (p.length) { dirs.add(p.join("/")); p.pop(); } }
+  if (out.some((i) => i.data && dirs.has(i.path))) throw new Error("This ZIP has file names that cannot be in a save.");
+  return [...[...dirs].sort().map((path) => ({ path, data: null })), ...out.filter((i) => i.data)];
+}
+
+// ---- names, backups ----
+
+/** The console's own record of a game: names in 16 or 32 languages, then the icon. */
+let shrink: ((b: Buffer) => Buffer | null) | undefined;
+export interface AppInfo { /** The icon was checked: it is not cut off. */ whole?: boolean; title: string | null; icon: string | null; version: string | null; publisher: string | null; /** The installed version that this was read for. */ of?: number }
+export function readAppInfo(b: Buffer): AppInfo {
+  let names = b.subarray(0, 0x3000);
+  try { if (b[0x3215] === 1) names = inflateRawSync(b.subarray(2, 2 + b.readUInt16LE(0)), { maxOutputLength: 0x10000 }); } catch { names = Buffer.alloc(0); }
+  let title: string | null = null, publisher: string | null = null;
+  const text = (s: Buffer): string | null => { const end = s.indexOf(0); return s.toString("utf8", 0, end < 0 ? s.length : end).trim() || null; };
+  for (let at = 0; !title && at + 0x300 <= names.length; at += 0x300) { title = text(names.subarray(at, at + 0x200)); publisher = text(names.subarray(at + 0x200, at + 0x300)); }
+  // An icon that was cut off on its way shows as half a picture, so it only counts when it is whole.
+  const raw = b.subarray(0x4000);
+  let icon: Buffer | null = raw[0] === 0xff && raw[1] === 0xd8 && raw.lastIndexOf(Buffer.from([0xff, 0xd9])) >= raw.length - 4096 ? raw : null;
+  if (icon && shrink) icon = shrink(icon) ?? icon;
+  const v = b.subarray(0x3060, 0x3070), end = v.indexOf(0);
+  return { title, publisher, version: v.toString("utf8", 0, end < 0 ? 16 : end).replace(/[^\x20-\x7e]/g, "").trim() || null, icon: icon ? `data:image/jpeg;base64,${icon.toString("base64")}` : null, whole: true };
+}
+export const savesRoot = (backups: string): string => join(backups, "Game saves");
+async function backupsOf(root: string, app: string): Promise<SaveBackup[]> {
+  const out: SaveBackup[] = [];
+  for (const d of await readdir(root).catch(() => [] as string[])) {
+    if (!d.toLowerCase().endsWith(`[${app}]`)) continue;
+    for (const f of await readdir(join(root, d))) if (/\.zip$/i.test(f)) { const s = await stat(join(root, d, f)); out.push({ file: join(root, d, f), name: f.replace(/\.zip$/i, ""), created: s.mtimeMs, bytes: s.size }); }
+  }
+  return out.sort((a, b) => b.created - a.created);
+}
+
+const info = new Map<string, AppInfo>();
+let kept: JsonStore<Record<string, AppInfo>> | null = null;
+/** Names and icons stay on this computer: the list opens at once, and a game card that is out of the slot keeps its name. */
+export function keepNames(dataDir: string, small?: (b: Buffer) => Buffer | null): void {
+  shrink = small;
+  kept = new JsonStore(dataDir, "games.json", {});
+  info.clear();
+  asked.clear();
+  for (const [k, v] of Object.entries(kept.load() ?? {})) if (/^[0-9a-f]{16}$/.test(k) && typeof v?.title === "string") info.set(k, v.whole ? v : { ...v, icon: null }); // older helpers cut large icons
+}
+/** Ask the console? Also once more in each session for a game that has a name but no icon. */
+const asked = new Set<string>();
+const lacks = (app: string): boolean => { const i = info.get(app); return !i?.title || (!i.icon && !asked.has(app)); };
+const keep = (): void => { try { kept?.save(Object.fromEntries([...info].filter(([, v]) => v.title))); } catch (e) { log("names of games could not be kept", errorOf(e)); } };
+/**
+ * Names the card already knows, for games the console will not name: save managers name their folders after the
+ * game ("0x0100F28011892000 Overcooked  All You Can Eat" in Checkpoint, "Overcooked [0100F28011892000]" in JKSV),
+ * and KaiCheat notes each game it has seen in /kaihen/kaicheat/games/<ID>.name. Read once a refresh.
+ */
+async function cardNames(t: Nx2dClient, apps: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>(), want = new Set(apps.map((a) => a.toUpperCase()));
+  const add = (id: string, name: string): void => { const k = id.toUpperCase(), n = name.replace(/\s+/g, " ").trim().slice(0, 100); if (want.has(k) && n && !/^(0x)?[0-9a-f]{16}$/i.test(n) && !out.has(k)) out.set(k, n); };   // (a manager that could not name the game either uses its ID)
+  const dirs = async (p: string): Promise<string[]> => { try { return (await t.stat(p)).type === EntryType.Dir ? (await t.list(p)).filter((e) => e.type === EntryType.Dir).map((e) => e.name) : []; } catch { return []; } };
+  for (const d of await dirs("/switch/checkpoint/saves")) { const m = /^0x([0-9a-f]{16})\s+(.+)$/i.exec(d); if (m) add(m[1], m[2]); }
+  for (const d of await dirs("/JKSV")) { const m = /^(.+?)\s*\[([0-9a-f]{16})\]$/i.exec(d); if (m) add(m[2], m[1]); }
+  for (const id of want) {
+    if (out.has(id)) continue;
+    const p = `/kaihen/kaicheat/games/${id}.name`;
+    try { if ((await t.stat(p)).type === EntryType.File) add(id, (await readSmall(t, p, 4096)).toString("utf8")); } catch { /* not seen by KaiCheat */ }
+  }
+  return out;
+}
+/** Names of games by ID, as the saves page finds them: the console's, else the card's. */
+export async function gameNames(t: Nx2dClient, apps: string[], known = false): Promise<Map<string, string>> {
+  const out = new Map<string, string>(), ids = [...new Set(apps.map((a) => a.toLowerCase()))];
+  for (const a of ids) {
+    if (!known && !info.get(a)?.title) { try { info.set(a, readAppInfo(await t.appInfo(a))); } catch (e) { if (!t.alive) throw e; info.delete(a); } }
+    const n = info.get(a)?.title; if (n) out.set(a.toUpperCase(), n);
+  }
+  const rest = ids.filter((a) => !out.has(a.toUpperCase()));
+  if (rest.length) for (const [k, v] of await cardNames(t, rest)) out.set(k, v);
+  return out;
+}
+/** How a list shows a game. named: false when only its ID is known. here: it is on the console. */
+export interface Face { id: string; title: string; named: boolean; publisher: string | null; icon: string | null; here: boolean }
+/** Names and covers for lists of games by ID. t: null without the helper, then only what this computer remembers. */
+export async function faces(t: Nx2dClient | null, ids: string[], here: Set<string>, other: (id: string) => string | Promise<string>): Promise<Map<string, Face>> {
+  const out = new Map<string, Face>(), names = t ? await gameNames(t, ids) : new Map<string, string>();
+  if (t) keep();
+  for (const x of ids) {
+    const id = x.toLowerCase(), i = info.get(id), title = names.get(id.toUpperCase()) || i?.title || (await other(id));
+    out.set(id, { id, title: title || `Game ${id.toUpperCase()}`, named: !!title, publisher: i?.publisher ?? null, icon: i?.icon ?? null, here: here.has(id) });
+  }
+  return out;
+}
+export interface HomeGame extends ConsoleGame { title: string; publisher: string | null; /** false: only its ID is known. */ named: boolean; icon: string | null; shown: string | null; /** Why it cannot be deleted. */ keep: string | null }
+/** The games on the HOME Menu, with the names and icons that the console has for them. */
+export async function homeGames(t: Nx2dClient): Promise<HomeGame[]> {
+  const list = await t.games();
+  let news = false;
+  for (const g of list) { // an update can change the name, the icon and the version
+    if (!lacks(g.id) && info.get(g.id)?.of === g.version) continue;
+    asked.add(g.id);
+    try { info.set(g.id, { ...readAppInfo(await t.appInfo(g.id)), of: g.version }); news = true; } catch (e) { if (!t.alive) throw e; log("games: the console has no name", { app: g.id, ...errorOf(e), stack: undefined }); }
+  }
+  if (news) keep();
+  const names = await gameNames(t, list.map((g) => g.id), true), own = new Set((await t.titles()).map((x) => x.app.toLowerCase())), running = (await t.sysinfo()).runningApp.toLowerCase();
+  return list.map((g) => {
+    const i = info.get(g.id);
+    const keep = g.id === "0100c3601518c000" ? "Its save starts kaiHEN" : own.has(g.id) ? "Installed by nx2upload: remove it on the Install tab" : g.id === running ? "It is running" : g.card && !g.nand && !g.sd ? "It is on a game card" : null;
+    return { ...g, title: names.get(g.id.toUpperCase()) ?? `Game ${g.id.toUpperCase()}`, named: names.has(g.id.toUpperCase()), publisher: i?.publisher ?? null, icon: i?.icon ?? null, shown: i?.version ?? null, keep };
+  }).sort((a, b) => a.title.localeCompare(b.title));
+}
+export async function gameSaves(t: Nx2dClient, root: string): Promise<GameSave[]> {
+  const out: GameSave[] = [], list = await t.saves();
+  for (const s of list) {
+    if (!lacks(s.app)) continue;
+    asked.add(s.app);
+    try { info.set(s.app, readAppInfo(await t.appInfo(s.app))); } catch (e) { if (!t.alive) throw e; log("saves: the console has no name", { app: s.app, ...errorOf(e) }); if (!info.get(s.app)?.title) info.delete(s.app); }
+  }
+  keep();
+  const missing = [...new Set(list.filter((s) => !info.get(s.app)?.title).map((s) => s.app))], names = missing.length ? await cardNames(t, missing) : new Map<string, string>();
+  for (const s of list) {
+    const i = info.get(s.app);
+    out.push({ ...s, title: i?.title ?? names.get(s.app.toUpperCase()) ?? `Game ${s.app.toUpperCase()}`, icon: i?.icon ?? null, backups: await backupsOf(root, s.app) });
+  }
+  return out.sort((a, b) => a.title.localeCompare(b.title));
+}
+async function fetchArchive(t: Nx2dClient, path: string): Promise<Buffer> {
+  const c: Buffer[] = [], sink = new PassThrough();
+  sink.on("data", (b: Buffer) => c.push(b));
+  await t.get(path, sink);
+  return Buffer.concat(c);
+}
+export async function backupSave(t: Nx2dClient, root: string, s: Pick<GameSave, "id" | "app" | "title" | "user">, now = new Date()): Promise<string> {
+  const tmp = `${DIR}/${s.id}.nxs`;
+  try {
+    await t.saveBackup(s.id, tmp);
+    const items = readArchive(await fetchArchive(t, tmp));
+    if (!items.some((i) => i.data)) throw new Error("This save is empty.");
+    const dir = join(root, safeLocalName(`${s.title} [${s.app}]`)), p = (n: number): string => String(n).padStart(2, "0");
+    await mkdir(dir, { recursive: true });
+    const name = safeLocalName(`${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}.${p(now.getMinutes())}.${p(now.getSeconds())} ${s.user || "shared"}`);
+    let file = join(dir, `${name}.zip`);
+    for (let n = 2; await stat(file).then(() => true, () => false); n++) file = join(dir, `${name} ${n}.zip`);
+    await writeFile(`${file}.part`, writeZip(items, now), { flag: "w" });
+    await readZip(`${file}.part`); // a backup that cannot be read is none
+    await rename(`${file}.part`, file).catch(async (e: Error) => { await rm(`${file}.part`, { force: true }); throw e; });
+    return file;
+  } finally { if (t.alive) await t.del(tmp).catch(() => {}); }
+}
+export async function restoreSave(t: Nx2dClient, id: string, file: string): Promise<void> {
+  const b = writeArchive(await readZip(file)), tmp = `${DIR}/${id}-in.nxs`;
+  try {
+    await t.put(tmp, Readable.from([b]), b.length);
+    await t.saveRestore(id, tmp);
+  } finally { if (t.alive) await t.del(tmp).catch(() => {}); }
+}
+/** Puts back what a save was before the last restore. */
+export const undoRestore = (t: Nx2dClient, id: string): Promise<void> => t.saveRestore(id, `${DIR}/before-${id}.nxs`);

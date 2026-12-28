@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What the console app needs from the system. sys_switch.c does it on the console, sys_host.c on
+// a computer for tests. Files go through the C library, below sys_root().
+#pragma once
+#include "../source/status.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define SCREEN_W 1280
+#define SCREEN_H 720
+
+enum { KEY_UP = 1, KEY_DOWN = 2, KEY_A = 4, KEY_B = 8, KEY_L = 16, KEY_R = 32, KEY_PLUS = 64, KEY_LEFT = 128, KEY_RIGHT = 256, KEY_X = 512, KEY_Y = 1024 };
+typedef struct { unsigned keys; bool tap; int x, y; } sys_input;
+
+const char *sys_root(void); // "sdmc:" on the console: a path is this and "/..."
+uint64_t sys_ms(void);
+bool sys_local_time(int64_t *seconds); // the wall clock where the console is, as if it were UTC
+int sys_users(char (*names)[33], int max); // of this console, to keep them out of exported logs
+const char *sys_version(void); // of this running app, whatever is on the card by now
+bool sys_address(char *out, size_t cap); // false: no network
+
+// ---- kaiHEN ----
+bool sys_hen(void); // false: kaiHEN does not answer this program
+enum { PLUG_STOPPED, PLUG_RUNNING, PLUG_CLOSING, PLUG_UNKNOWN };
+int sys_plugin_state(const char *name);
+enum { ACT_START = 1, ACT_STOP, ACT_RESTART }; // HenPluginAction
+// Waits for the end. 0, or a result code; *still = it was asked to close and still runs.
+uint32_t sys_plugin_action(const char *name, int action, bool *still);
+bool sys_helper_status(nx2d_status *out);
+void sys_helper_file(char *out, size_t cap);
+
+// Replaces the running kaiHEN with the one on the card and starts the plugins again. Returns true
+// on success. *dead: this program's sessions are gone, so it can only close to the HOME Menu.
+bool sys_reload(char *text, size_t cap, bool *dead);
+
+bool sys_switch2_program(const void *start, size_t n); // the first 4 KiB of an .nro
+bool sys_launch(const char *path);                     // when this program ends
+#define LOADER "/switch/nx2upload/nx2-game.nro"         // nx2-flow's game loader, unchanged (docs/PLAY.md)
+bool sys_play(const char *game);                       // the same, with the loader and this dump
+// The saves that the console itself keeps of a game, one for each user. They are only ever read here.
+typedef struct { uint64_t app; uint8_t uid[16]; char user[33]; } sys_save;
+int sys_saves(uint64_t app, sys_save *out, int max);
+uint32_t sys_save_open(const sys_save *s, char *folder, size_t cap); // 0: its files are in this folder
+void sys_save_close(void);
+unsigned sys_memory_mb(void);                          // what the game under this app has; 0: unknown

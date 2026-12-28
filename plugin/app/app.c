@@ -1,0 +1,1442 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The nx2upload app on the console: pages, what their rows do, and how they look.
+#include "jpeg.h"
+#include "app.h"
+#include "gfx.h"
+#include <ctype.h>
+#include <stdarg.h>
+#include <time.h>
+#include <dirent.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "logo.h"
+
+#define HELPER "nx2upload"
+#define CONFIG "/config/nx2upload"
+#define PLUGINS "/kaihen/plugins"
+#define KEYS CONFIG "/authorized_keys"
+#define KEYS_OFF CONFIG "/authorized_keys.off"
+#define BG RGB(22, 24, 28)
+#define SIDE RGB(16, 18, 20)
+#define CARD RGB(32, 35, 39)
+#define LIT RGB(59, 36, 32)
+#define LINE RGB(50, 54, 60)
+#define INK RGB(233, 236, 239)
+#define DIM RGB(156, 163, 171)
+#define ACCENT RGB(191, 70, 50)
+#define ACCENT_INK RGB(240, 144, 124) // the same as text
+#define GOOD RGB(134, 209, 143)
+#define WARN RGB(226, 178, 86)
+#define BAD RGB(255, 143, 171)
+
+enum { P_HOME, P_GAMES, P_APPS, P_PLUGINS, P_LOG, PAGES };
+static const char *const TITLES[PAGES] = {"Home", "Games", "Apps", "kaiHEN", "Log"};
+enum { R_HELPER = 1, R_AUTO, R_SSH, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED };
+typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size; int64_t when; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
+#define ROWS_MAX 256
+static row g_rows[ROWS_MAX];
+static int g_count, g_page, g_sel[PAGES], g_top[PAGES], g_focus; // g_focus 1: the page list has the cursor
+// The Apps page also shows the files of an app, and what is in the trash.
+enum { A_LIST, A_FILES, A_TRASH };
+static int g_ctl = -1; // the chosen button in the selected row, -1: the first one
+static int g_mode, g_sort, g_was; // g_was: the row to come back to
+static char g_dir[512];
+static bool g_dirty = true, g_over, g_dead, g_apps_cut;
+
+// ---- a question, or the result of something ----
+typedef struct { bool open; char title[96], text[512], b[5][24]; int count, sel, act[5]; char arg[512]; } dialog;
+static dialog g_dlg;
+enum { D_CLOSE, D_START, D_RESTART, D_STOP, D_AUTO, D_RELOAD, D_LAUNCH, D_PLAY, D_ASK, D_SAVE, D_SAVE1, D_SAVE2, D_NEW, D_REUSE, D_KEEP, D_FILES, D_DELETE, D_ONE, D_FOLDER, D_TRASH, D_GONE, D_BACK, D_END };
+
+// ---- one job at a time, on a thread of its own ----
+static struct { pthread_mutex_t lock; pthread_t t; bool running, done, reload, ok, dead, still; int act; char name[64], text[512]; uint64_t t0; uint32_t rc; } g_job = {.lock = PTHREAD_MUTEX_INITIALIZER};
+#define RELOAD_LIMIT 90000
+
+// ---- what the console says ----
+static nx2d_status g_st;
+static bool g_has_st, g_net, g_there, g_auto = true, g_skipped, g_off, g_key, g_key_off;
+static int g_state = PLUG_UNKNOWN;
+static char g_addr[64], g_file[600], g_ver[16];
+static uint64_t g_next, g_rate_at, g_rate_done;
+static uint32_t g_rate_serial;
+static double g_rate;
+static char *g_log;
+static int g_log_lines;
+
+static const char *full(const char *p) { static char b[1400]; snprintf(b, sizeof b, "%s%s", sys_root(), p); return b; }
+static bool is_file(const char *p) { struct stat s; return !stat(full(p), &s) && S_ISREG(s.st_mode); }
+static char *slurp(const char *p, long max, long *len) { // the end of the file, at most max bytes
+    FILE *f = fopen(full(p), "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f), from = n > max ? n - max : 0;
+    char *b = n < 0 ? NULL : malloc((size_t)(n - from) + 1);
+    if (b) {
+        fseek(f, from, SEEK_SET);
+        n = (long)fread(b, 1, (size_t)(n - from), f);
+        b[n] = '\0';
+        if (len) *len = n;
+    }
+    fclose(f);
+    return b;
+}
+// The app's own log. Dates come first, as in the helper's. User names and addresses never go in.
+#define APP_LOG CONFIG "/app.log"
+static void stamp(char *o, size_t cap, const char *form) {
+    int64_t s = 0;
+    struct tm m;
+    time_t t;
+    if (!sys_local_time(&s) || (t = (time_t)s, !gmtime_r(&t, &m)) || !strftime(o, cap, form, &m)) snprintf(o, cap, "0000-00-00 00:00:00");
+}
+__attribute__((format(printf, 1, 2))) static void note(const char *fmt, ...) {
+    char t[32], old[1400];
+    struct stat st;
+    if (g_dead) return; // after a reload this program's sessions, the SD card's too, are gone
+    if (!stat(full(APP_LOG), &st) && st.st_size > 128 * 1024) {
+        snprintf(old, sizeof old, "%s", full(CONFIG "/app.old.log"));
+        remove(old);
+        if (rename(full(APP_LOG), old)) return;
+    }
+    FILE *f = fopen(full(APP_LOG), "ab"); // closed after each line, so that nothing is lost
+    if (!f) return;
+    stamp(t, sizeof t, "%Y-%m-%d %H:%M:%S");
+    char line[1200];
+    va_list a;
+    va_start(a, fmt);
+    vsnprintf(line, sizeof line, fmt, a);
+    va_end(a);
+    for (char *p = line; *p; p++) if ((unsigned char)*p < 0x20) *p = ' ';
+    fprintf(f, "%s %s\n", t, line);
+    fclose(f);
+}
+static void ask(const char *title, const char *text) { memset(&g_dlg, 0, sizeof g_dlg); g_dlg.open = true; snprintf(g_dlg.title, sizeof g_dlg.title, "%s", title); snprintf(g_dlg.text, sizeof g_dlg.text, "%s", text); g_dirty = true; }
+static void choice(const char *label, int act) { if (g_dlg.count < 5) { snprintf(g_dlg.b[g_dlg.count], sizeof g_dlg.b[0], "%s", label); g_dlg.act[g_dlg.count++] = act; } }
+static void tell(const char *title, const char *text) { note("says: %s. %s", title, text); ask(title, text); choice(g_dead ? "Close" : "OK", g_dead ? D_END : D_CLOSE); }
+
+// ---- toolbox.json: only auto_start changes, everything else in it stays ----
+static char *auto_value(char *j) {
+    char *p = j ? strstr(j, "\"auto_start\"") : NULL;
+    if (!p) return NULL;
+    p += 12;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' || *p == ':') p++;
+    return !strncmp(p, "true", 4) || !strncmp(p, "false", 5) ? p : NULL;
+}
+static bool auto_get(const char *name) {
+    char p[300];
+    snprintf(p, sizeof p, PLUGINS "/%s/toolbox.json", name);
+    char *j = slurp(p, 1024, NULL), *v = auto_value(j);
+    bool on = !v || *v == 't';
+    free(j);
+    return on;
+}
+static bool auto_set(const char *name, bool on) {
+    char p[300], tmp[320], out[1200];
+    snprintf(p, sizeof p, PLUGINS "/%s/toolbox.json", name);
+    snprintf(tmp, sizeof tmp, "%s.new", p);
+    long n = 0;
+    char *j = slurp(p, 1025, &n), *v = auto_value(j), *brace = j ? strchr(j, '{') : NULL;
+    const char *w = on ? "true" : "false";
+    int m;
+    if (n > 1024) m = -1; // kaiHEN ignores such a file, and so its end is all that was read
+    else if (v) m = snprintf(out, sizeof out, "%.*s%s%s", (int)(v - j), j, w, v + (*v == 't' ? 4 : 5));
+    else if (brace) { const char *r = brace + 1 + strspn(brace + 1, " \t\r\n"); m = snprintf(out, sizeof out, "%.*s\"auto_start\": %s%s%s", (int)(brace + 1 - j), j, w, *r == '}' ? "" : ", ", r); }
+    else m = snprintf(out, sizeof out, "{ \"auto_start\": %s }\n", w);
+    free(j);
+    if (m < 0 || m > 1024) return false; // kaiHEN's limit for this file
+    FILE *f = fopen(full(tmp), "wb");
+    if (!f) return false;
+    bool ok = fwrite(out, 1, (size_t)m, f) == (size_t)m;
+    ok = !fclose(f) && ok;
+    char from[1400];
+    snprintf(from, sizeof from, "%s", full(tmp));
+    if (ok) { remove(full(p)); ok = !rename(from, full(p)); } // the SD card's rename replaces nothing
+    else remove(from);
+    return ok;
+}
+
+// ---- jobs ----
+static void *work(void *a) {
+    (void)a;
+    char text[512] = "";
+    bool ok, dead = false, still = false;
+    uint32_t rc = 0;
+    if (g_job.reload) ok = sys_reload(text, sizeof text, &dead);
+    else ok = (rc = sys_plugin_action(g_job.name, g_job.act, &still)) == 0;
+    pthread_mutex_lock(&g_job.lock);
+    if (g_job.running) { g_job.ok = ok; g_job.dead = dead; g_job.still = still; g_job.rc = rc; memcpy(g_job.text, text, sizeof text); g_job.done = true; }
+    pthread_mutex_unlock(&g_job.lock);
+    return NULL;
+}
+static void job(bool reload, const char *name, int act) {
+    if (g_job.running) return;
+    g_job.reload = reload; g_job.act = act; g_job.done = false; g_job.running = true; g_job.t0 = sys_ms();
+    snprintf(g_job.name, sizeof g_job.name, "%s", name);
+    pthread_attr_t at;
+    pthread_attr_init(&at);
+    pthread_attr_setstacksize(&at, 0x20000);
+    if (pthread_create(&g_job.t, &at, work, NULL)) { g_job.running = false; tell("It could not be started", "There is not enough memory."); }
+    pthread_attr_destroy(&at);
+}
+static void job_check(void) {
+    if (!g_job.running) return;
+    g_dirty = true; // the moving dots
+    pthread_mutex_lock(&g_job.lock);
+    bool done = g_job.done, stuck = !done && g_job.reload && sys_ms() - g_job.t0 > RELOAD_LIMIT;
+    if (done || stuck) g_job.running = false;
+    pthread_mutex_unlock(&g_job.lock);
+    if (stuck) { g_dead = true; tell("The reload is stuck", "kaiHEN did not finish in time. Restart the console, then start kaiHEN as you always do."); return; } // its thread ends with the program
+    if (!done) return;
+    pthread_join(g_job.t, NULL);
+    g_dead = g_job.dead;
+    g_next = 0;
+    char m[256];
+    if (g_job.reload) { tell(g_job.ok ? "kaiHEN was reloaded" : "The reload did not work", g_job.text); return; }
+    if (g_job.still) { snprintf(m, sizeof m, "%s was asked to close and still runs. Look again in a moment.", g_job.name); tell("Not finished yet", m); }
+    else if (!g_job.ok) { snprintf(m, sizeof m, "kaiHEN could not do this with %s (0x%x).", g_job.name, (unsigned)g_job.rc); tell("That did not work", m); }
+}
+
+// ---- reading the console's state ----
+static const char *base(const char *p) { const char *s = strrchr(p, '/'); return s ? s + 1 : p; }
+static bool g_restarted; // the helper started anew, from the computer or from here
+static void refresh(void) {
+    static nx2d_status before;
+    static uint64_t up;
+    before = g_st;
+    char addr[64] = "";
+    g_net = sys_address(addr, sizeof addr);
+    if (strcmp(addr, g_addr)) { strcpy(g_addr, addr); g_dirty = true; }
+    int state = sys_plugin_state(HELPER);
+    bool has = state == PLUG_RUNNING && sys_helper_status(&g_st);
+    if (!has) memset(&g_st, 0, sizeof g_st);
+    if (state != g_state || has != g_has_st || memcmp(&before, &g_st, sizeof g_st)) g_dirty = true;
+    if (has) { g_restarted |= up && (g_st.uptime_ms < up || !g_has_st); up = g_st.uptime_ms; }
+    g_state = state;
+    g_has_st = has;
+    if (g_st.activity) {
+        char f[600];
+        sys_helper_file(f, sizeof f);
+        size_t n = strlen(f);
+        if (n > 6 && !strcmp(f + n - 6, ".nx2up")) f[n - 6] = '\0'; // the name while it arrives
+        snprintf(g_file, sizeof g_file, "%s", f);
+        uint64_t now = sys_ms();
+        if (g_rate_serial != g_st.serial || g_st.done < g_rate_done) { g_rate_serial = g_st.serial; g_rate = 0; g_rate_at = now; g_rate_done = g_st.done; }
+        else if (now - g_rate_at >= 900) {
+            double r = (double)(g_st.done - g_rate_done) * 1000 / (double)(now - g_rate_at);
+            g_rate = g_rate > 0 ? g_rate * .6 + r * .4 : r;
+            g_rate_at = now;
+            g_rate_done = g_st.done;
+        }
+    }
+    g_next = sys_ms() + 500;
+}
+static row *add(int what, int sw, const char *title, const char *text) {
+    if (g_count == ROWS_MAX) return NULL;
+    row *r = &g_rows[g_count++];
+    memset(r, 0, sizeof *r);
+    r->what = what;
+    r->sw = sw;
+    r->tone = DIM;
+    snprintf(r->title, sizeof r->title, "%s", title);
+    snprintf(r->text, sizeof r->text, "%s", text);
+    return r;
+}
+static void home_files(void) { // read when the page opens and after each action
+    g_there = is_file(PLUGINS "/" HELPER "/" HELPER ".nso") || is_file(PLUGINS "/" HELPER ".nso");
+    g_auto = auto_get(HELPER);
+    g_skipped = is_file(CONFIG "/skipped") || is_file(CONFIG "/starting");
+    g_off = is_file(CONFIG "/disable");
+    g_key = is_file(KEYS);
+    g_key_off = is_file(KEYS_OFF);
+    char *j = slurp(CONFIG "/helper.json", 4096, NULL), *v = j ? strstr(j, "\"version\":\"") : NULL;
+    g_ver[0] = '\0';
+    if (v) { snprintf(g_ver, sizeof g_ver, "%s", v + 11); g_ver[strcspn(g_ver, "\"")] = '\0'; }
+    free(j);
+}
+static void home_rows(void) {
+    char t[200];
+    g_count = 0;
+    row *r;
+    bool up = g_state == PLUG_RUNNING;
+    if (!sys_hen()) add(0, -1, "kaiHEN does not answer", "Open this app from the homebrew menu of a running kaiHEN.")->tone = WARN;
+    if (!g_there) { add(0, -1, "The helper is not on the SD card", "Install it from nx2upload on your computer.")->tone = WARN; }
+    else {
+        if (up) snprintf(t, sizeof t, "Version %u.%u.%u, running", (unsigned)(g_st.version >> 16), (unsigned)(g_st.version >> 8 & 255), (unsigned)(g_st.version & 255));
+        else if (g_state == PLUG_CLOSING) snprintf(t, sizeof t, "Closing");
+        else if (g_off) snprintf(t, sizeof t, "Turned off by the file " CONFIG "/disable");
+        else snprintf(t, sizeof t, g_skipped ? "Not running. Its last start did not finish." : "Not running");
+        if (up && !g_has_st) snprintf(t, sizeof t, "Running, but it does not answer this app. It may be an older version.");
+        if ((r = add(R_HELPER, -1, "Helper", t))) { if (!up) snprintf(r->button, sizeof r->button, "Start"); r->act = up; r->tone = up ? GOOD : WARN; }
+        add(R_AUTO, g_auto, "Start with kaiHEN", g_auto ? "The helper starts each time kaiHEN does" : "Start it here when you need it");
+        if (g_key || g_key_off) add(R_SSH, g_key, "SSH and SFTP", !g_key ? "Off" : g_st.ssh_port ? "On, at port 2022" : "On. It runs once the helper has run for half a minute.");
+        else add(0, -1, "SSH and SFTP", "Off. nx2upload on your computer turns it on when it connects.");
+    }
+}
+static int by_title(const void *a, const void *b) { return strcasecmp(((const row *)a)->title, ((const row *)b)->title); }
+
+// Name, author and version of an .nro, from the data after the program (nacptool's layout).
+static void add_app(const char *path) {
+    uint8_t h[0x1000];
+    char v[17] = "", title[128] = "", author[65] = "", t[200];
+    FILE *f = fopen(full(path), "rb");
+    if (!f) return;
+    size_t n = fread(h, 1, sizeof h, f);
+    uint32_t size = 0;
+    if (n >= 0x80 && !memcmp(h + 0x10, "NRO0", 4)) memcpy(&size, h + 0x18, 4);
+    if (size) {
+        uint8_t a[0x38];
+        uint64_t off, len;
+        if (!fseek(f, (long)size, SEEK_SET) && fread(a, 1, sizeof a, f) == sizeof a && !memcmp(a, "ASET", 4)) {
+            memcpy(&off, a + 0x18, 8);
+            memcpy(&len, a + 0x20, 8);
+            if (len >= 0x4000 && off < 0x10000000 && !fseek(f, (long)(size + off), SEEK_SET)) {
+                for (int i = 0; i < 16 && !title[0]; i++) {
+                    char e[0x300];
+                    if (fread(e, 1, sizeof e, f) != sizeof e) break;
+                    memcpy(title, e, sizeof title - 1);
+                    memcpy(author, e + 0x200, sizeof author - 1);
+                }
+                if (!fseek(f, (long)(size + off + 0x3060), SEEK_SET) && fread(v, 1, 16, f) != 16) v[0] = '\0';
+            }
+        }
+    }
+    fclose(f);
+    if (!size) return;
+    bool s2 = sys_switch2_program(h, n);
+    snprintf(t, sizeof t, "%s%s%s%s", s2 ? "" : "Made for Switch 1.  ", author, author[0] ? "   " : "", path);
+    row *r = add(R_APP, -1, title[0] ? title : base(path), t);
+    if (!r) { g_apps_cut = true; return; }
+    struct stat st;
+    if (!stat(full(path), &st)) { r->size = (uint64_t)st.st_size; r->when = (int64_t)st.st_mtime; }
+    snprintf(r->ver, sizeof r->ver, "%s", v);
+    snprintf(r->path, sizeof r->path, "%s", path);
+    if (!s2) r->tone = WARN;
+}
+static bool ends(const char *s, const char *e) { size_t a = strlen(s), b = strlen(e); return a > b && !strcasecmp(s + a - b, e); }
+static void scan(const char *dir, int depth) {
+    DIR *d = opendir(full(dir));
+    struct dirent *e;
+    if (!d) return;
+    while ((e = readdir(d))) {
+        char p[512];
+        struct stat s;
+        if (e->d_name[0] == '.' || snprintf(p, sizeof p, "%s/%s", dir, e->d_name) >= (int)sizeof p) continue;
+        if (ends(p, ".nro")) { if (strcasecmp(e->d_name, HELPER ".nro") && strcasecmp(p, LOADER) && !stat(full(p), &s) && S_ISREG(s.st_mode)) add_app(p); }
+        else if (depth && !stat(full(p), &s) && S_ISDIR(s.st_mode)) scan(p, depth - 1);
+    }
+    closedir(d);
+}
+// ---- dumps that the loader can play ----
+static void size_text(uint64_t n, char *o, size_t cap);
+static bool g_keys, g_compat;
+static void add_game(const char *path, uint64_t size) {
+    char name[128], s[32], t[200];
+    bool nup = ends(path, ".nup");
+    const char *b = base(path), *id = strchr(b, '['); // "Name [ID][v0].nsp"
+    while (id && strspn(id + 1, "0123456789abcdefABCDEF") != 16) id = strchr(id + 1, '[');
+    snprintf(name, sizeof name, "%.127s", b);
+    char *cut = id ? name + (id - b < (long)sizeof name - 1 ? id - b : (long)sizeof name - 1) : strrchr(name, '.');
+    if (cut) *cut = '\0';
+    for (size_t n = strlen(name); n && name[n - 1] == ' ';) name[--n] = '\0';
+    bool s1 = id ? !strncmp(id + 1, "01", 2) : !nup;
+    const char *need = !nup && !g_keys ? "Needs your prod.keys in /switch" : s1 && !g_compat ? "Switch 1 game: needs /nx2-flow/compat" : NULL;
+    size_text(size, s, sizeof s);
+    char v[24] = "";
+    const char *w = id ? strstr(id, "][v") : NULL;
+    if (w && strcspn(w + 3, "]") < sizeof v - 12) snprintf(v, sizeof v, "Version %.*s,  ", (int)strcspn(w + 3, "]"), w + 3);
+    snprintf(t, sizeof t, "%s%s%s%s,  %.120s", need ? need : "", need ? ".  " : "", v, s, path);
+    row *r = add(R_GAME, -1, name[0] ? name : b, t);
+    if (!r) return;
+    snprintf(r->path, sizeof r->path, "%s", path);
+    snprintf(r->button, sizeof r->button, "%s", need ? "Why?" : "Play");
+    if (need) { r->tone = WARN; r->act = !nup && !g_keys ? 1 : 2; }
+    r->size = size;
+    r->when = id ? (int64_t)strtoull(id + 1, NULL, 16) : 0;
+}
+// Updates and add-ons are listed too, but only the game itself can be started. Their IDs tell them apart: the game's
+// ends in 000, its update's in 800. Some dumps of a game carry the update's ID in their name: without a file that has
+// the game's own ID, the largest one counts as the game.
+static void mark_updates(void) {
+    bool part[ROWS_MAX] = {false};
+    for (int i = 0; i < g_count; i++) {
+        const row *a = &g_rows[i];
+        uint64_t x = (uint64_t)a->when, kind = x & 0x1fff;
+        if (!x || !kind) continue;
+        part[i] = kind != 0x800;
+        for (int j = 0; j < g_count && !part[i]; j++) {
+            uint64_t y = (uint64_t)g_rows[j].when;
+            if (j == i || (y & ~0x1fffull) != (x & ~0x1fffull)) continue;
+            part[i] = !(y & 0x1fff) || (y == x && (g_rows[j].size > a->size || (g_rows[j].size == a->size && j < i)));
+        }
+    }
+    for (int i = 0; i < g_count; i++) if (part[i]) {
+        row *a = &g_rows[i];
+        char s[32], t[200];
+        bool update = ((uint64_t)a->when & 0x1fff) == 0x800;
+        const char *v = strstr(a->path, "][v");
+        size_text(a->size, s, sizeof s);
+        snprintf(t, sizeof t, "%s%s%.*s,  %s,  %.120s", update ? "Update" : "Add-on", v ? " " : "", v ? (int)strcspn(v + 3, "]") : 0, v ? v + 3 : "", s, a->path);
+        memcpy(a->text, t, sizeof t);
+        a->tone = DIM;
+        a->act = 3;
+        snprintf(a->button, sizeof a->button, "Why?");
+    }
+}
+static void scan_games(const char *dir, int depth) {
+    DIR *d = opendir(full(dir[0] ? dir : "/"));
+    struct dirent *e;
+    if (!d) return;
+    while ((e = readdir(d))) {
+        char p[512];
+        struct stat s;
+        if (e->d_name[0] == '.' || snprintf(p, sizeof p, "%s/%s", dir, e->d_name) >= (int)sizeof p) continue;
+        bool game = ends(p, ".nup") || ends(p, ".nsp") || ends(p, ".xci");
+        if ((!game && !depth) || stat(full(p), &s)) continue;
+        if (game && S_ISREG(s.st_mode)) add_game(p, (uint64_t)s.st_size);
+        else if (depth && S_ISDIR(s.st_mode)) scan_games(p, depth - 1);
+    }
+    closedir(d);
+}
+// The loader keeps a game's save, settings and log in /nx2-flow/<title ID>.
+#define OVERLAY CONFIG "/overlay"
+static uint64_t id_of(const char *path) { // 0: the file's name has none
+    const char *p = strchr(base(path), '[');
+    while (p && !(strspn(p + 1, "0123456789abcdefABCDEF") == 16 && p[17] == ']')) p = strchr(p + 1, '[');
+    return p ? strtoull(p + 1, NULL, 16) & ~0x1fffull : 0; // the game's, also in the name of an update
+}
+static void folder_of(uint64_t id, const char *what, char *o, size_t n) { snprintf(o, n, "%s/nx2-flow/%016llx%s", sys_root(), (unsigned long long)id, what); }
+// Is there a file in it, at any depth? Games leave empty folders, and the console empty saves: those are no save.
+static bool has_files_in(const char *dir, int depth) {
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    bool any = false;
+    while (d && !any && (e = readdir(d))) {
+        char p[900];
+        struct stat s;
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if ((size_t)snprintf(p, sizeof p, "%s/%s", dir, e->d_name) >= sizeof p || stat(p, &s)) continue;
+        any = S_ISDIR(s.st_mode) ? depth > 0 && has_files_in(p, depth - 1) : S_ISREG(s.st_mode);
+    }
+    if (d) closedir(d);
+    return any;
+}
+static bool has_files(const char *dir) { return has_files_in(dir, 17); }
+static bool clear_tree(const char *dir, int depth) { // the app's own unfinished save.new, and what the user deletes for good
+    struct stat s;
+    if (stat(dir, &s)) return true;
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    bool ok = d && depth;
+    while (ok && (e = readdir(d))) {
+        char p[900];
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        ok = snprintf(p, sizeof p, "%s/%s", dir, e->d_name) < (int)sizeof p && !stat(p, &s) && (S_ISDIR(s.st_mode) ? clear_tree(p, depth - 1) : !remove(p));
+        if (ok) rewinddir(d);
+    }
+    if (d) closedir(d);
+    return ok && !rmdir(dir);
+}
+static bool copy_file(const char *from, const char *to) { // and reads the copy back
+    size_t cap = 1 << 18, n, m;
+    char *b = malloc(cap * 2);
+    FILE *in = fopen(from, "rb"), *out = b && in ? fopen(to, "wb") : NULL;
+    bool ok = out != NULL;
+    while (ok && (n = fread(b, 1, cap, in))) ok = fwrite(b, 1, n, out) == n;
+    if (in) ok = ok && !ferror(in);
+    if (out) ok = !fclose(out) && ok;
+    out = ok ? fopen(to, "rb") : NULL;
+    ok = ok && out && !fseek(in, 0, SEEK_SET);
+    while (ok) {
+        n = fread(b, 1, cap, in);
+        m = fread(b + cap, 1, cap, out);
+        ok = n == m && !memcmp(b, b + cap, n);
+        if (!n) { ok = ok && !ferror(in) && !ferror(out); break; }
+    }
+    if (out) fclose(out);
+    if (in) fclose(in);
+    free(b);
+    return ok;
+}
+static bool copy_tree(const char *from, const char *to, int depth) {
+    if (!depth || mkdir(to, 0777)) return false;
+    char dir[900];
+    snprintf(dir, sizeof dir, "%s/", from); // "nx2save:" alone is not a folder
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    bool ok = d != NULL;
+    while (ok && (e = readdir(d))) {
+        char a[900], b[900];
+        struct stat s;
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        ok = snprintf(a, sizeof a, "%s/%s", from, e->d_name) < (int)sizeof a && snprintf(b, sizeof b, "%s/%s", to, e->d_name) < (int)sizeof b && !stat(a, &s) && (S_ISDIR(s.st_mode) ? copy_tree(a, b, depth - 1) : copy_file(a, b));
+    }
+    if (d) closedir(d);
+    return ok;
+}
+// The next free folder in save-backups. Nothing in there is ever deleted or overwritten.
+static bool backup_name(uint64_t id, char *o, size_t n) {
+    struct stat st;
+    snprintf(o, n, "%s/nx2-flow", sys_root());
+    mkdir(o, 0777);
+    folder_of(id, "", o, n);
+    mkdir(o, 0777);
+    folder_of(id, "/save-backups", o, n);
+    mkdir(o, 0777);
+    for (int i = 1; i < 10000; i++) {
+        char w[32];
+        snprintf(w, sizeof w, "/save-backups/%04d", i);
+        folder_of(id, w, o, n);
+        if (stat(o, &st)) return true;
+    }
+    return false;
+}
+// Copies the save that the loader is about to use. It counts only once the whole copy was read back.
+static const char *backup_save(uint64_t id) {
+    char now[600], tmp[600], to[600];
+    folder_of(id, "/save", now, sizeof now);
+    folder_of(id, "/save.new", tmp, sizeof tmp);
+    if (!backup_name(id, to, sizeof to) || !clear_tree(tmp, 17)) return "The backup folder on the SD card could not be prepared.";
+    if (copy_tree(now, tmp, 17) && !rename(tmp, to)) return NULL;
+    clear_tree(tmp, 17);
+    return "The save could not be backed up. The SD card may be full.";
+}
+// Moves the loader's present save to the backups, so that the game starts without one.
+static const char *set_aside(uint64_t id, char *old, size_t n) {
+    char now[600];
+    struct stat st;
+    old[0] = '\0';
+    folder_of(id, "/save", now, sizeof now);
+    if (stat(now, &st)) return NULL;
+    if (backup_name(id, old, n) && !rename(now, old)) return NULL;
+    old[0] = '\0';
+    return "The save on the SD card could not be moved to the backups.";
+}
+// Copies a save of the console to where the loader looks.
+static const char *take_save(const sys_save *s) {
+    char src[600], tmp[600], now[600], old[600];
+    if (!backup_name(s->app, old, sizeof old)) return "The backup folder on the SD card could not be prepared.";
+    folder_of(s->app, "/save.new", tmp, sizeof tmp);
+    folder_of(s->app, "/save", now, sizeof now);
+    if (!clear_tree(tmp, 17)) return "An unfinished copy on the SD card could not be removed.";
+    if (sys_save_open(s, src, sizeof src)) return "The console did not open its save.";
+    bool ok = copy_tree(src, tmp, 17);
+    sys_save_close();
+    if (!ok) { clear_tree(tmp, 17); return "The save could not be copied. The SD card may be full."; }
+    if (!has_files(tmp)) { clear_tree(tmp, 17); return "The console's save is empty."; }
+    const char *why = set_aside(s->app, old, sizeof old);
+    if (why) { clear_tree(tmp, 17); return why; }
+    if (!rename(tmp, now)) return NULL;
+    if (old[0]) rename(old, now);
+    return "The copy could not be put in place.";
+}
+// One line of the loader's game.cfg. Every other line stays.
+static bool cfg_set(uint64_t id, const char *key, const char *value) {
+    char p[64], tmp[600], to[600];
+    long n = 0;
+    size_t k = strlen(key);
+    snprintf(p, sizeof p, "/nx2-flow/%016llx/game.cfg", (unsigned long long)id);
+    char *j = slurp(p, 16385, &n);
+    if (n > 16384) { free(j); return false; }
+    snprintf(to, sizeof to, "%s/nx2-flow", sys_root());
+    mkdir(to, 0777);
+    folder_of(id, "", to, sizeof to);
+    mkdir(to, 0777);
+    folder_of(id, "/game.cfg", to, sizeof to);
+    folder_of(id, "/game.cfg.new", tmp, sizeof tmp);
+    FILE *f = fopen(tmp, "wb");
+    bool ok = f != NULL;
+    for (char *l = j; ok && l && *l;) {
+        size_t m = strcspn(l, "\n");
+        if (m && (strncmp(l, key, k) || l[k] != '=')) ok = fprintf(f, "%.*s\n", (int)m, l) > 0;
+        l += m + (l[m] == '\n');
+    }
+    ok = ok && fprintf(f, "%s=%s\n", key, value) > 0;
+    if (f) ok = !fclose(f) && ok;
+    free(j);
+    if (!ok) { remove(tmp); return false; }
+    remove(to);
+    return !rename(tmp, to);
+}
+static void scan_all(void) {
+    static const char *const DIRS[] = {"", "/games", "/nx2-flow/games", "/switch/seedswap/nsp", "/seedswap/nsp", "/switch/KaiDump/dumps"};
+    for (size_t i = 0; i < sizeof DIRS / sizeof *DIRS; i++) scan_games(DIRS[i], i ? 1 : 0);
+}
+static sys_save g_saves[8];
+static int g_nsaves;
+// ---- export ----
+static bool wordy(char c) { return isalnum((unsigned char)c) || (unsigned char)c >= 0x80; }
+static size_t address_at(const char *p) { // the length of an IPv4 address here, or 0
+    const char *q = p;
+    for (int i = 0; i < 4; i++) {
+        int v = 0, d = 0;
+        while (isdigit((unsigned char)*q) && d < 4) { v = v * 10 + *q++ - '0'; d++; }
+        if (!d || d > 3 || v > 255 || (i < 3 && *q++ != '.')) return 0;
+    }
+    return isdigit((unsigned char)*q) || (*q == '.' && isdigit((unsigned char)q[1])) ? 0 : (size_t)(q - p);
+}
+static void write_wiped(FILE *f, const char *p, char (*users)[33], int n) {
+    char last = '\n';
+    while (*p) {
+        size_t k = 0;
+        const char *to = "";
+        if (!wordy(last) && last != '.' && (k = address_at(p))) to = "<address>";
+        else if (!wordy(last) && !strncmp(p, "SHA256:", 7)) { k = 7 + strspn(p + 7, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="); to = "<key>"; }
+        for (int i = 0; !k && !wordy(last) && i < n; i++) {
+            size_t l = strlen(users[i]);
+            if (l && !strncmp(p, users[i], l) && !wordy(p[l])) { k = l; to = "<user>"; }
+        }
+        if (k) { fputs(to, f); last = p[k - 1]; p += k; }
+        else { last = *p; fputc(*p++, f); }
+    }
+}
+static void export_logs(void) {
+    static const char *const FILES[] = {CONFIG "/app.old.log", APP_LOG, CONFIG "/helper.old.log", CONFIG "/helper.log", "/kaihen/plugin-status.txt"};
+    char users[8][33], when[32], path[128], text[400];
+    int n = sys_users(users, 8);
+    stamp(when, sizeof when, "%Y-%m-%d %H.%M.%S");
+    if (when[0] == '0') snprintf(when, sizeof when, "%llu", (unsigned long long)sys_ms());
+    snprintf(path, sizeof path, "/nx2upload-logs/console %s.txt", when);
+    mkdir(full("/nx2upload-logs"), 0777);
+    FILE *f = fopen(full(path), "wb");
+    bool ok = f != NULL;
+    if (f) {
+        stamp(when, sizeof when, "%Y-%m-%d %H:%M:%S");
+        fprintf(f, "%s nx2upload %s, exported on the console. kaiHEN %s, helper %s.\n", when, sys_version(), sys_hen() ? "answers" : "does not answer", g_state == PLUG_RUNNING ? "runs" : "does not run");
+        for (size_t i = 0; i < sizeof FILES / sizeof *FILES; i++) {
+            char *b = slurp(FILES[i], 300 * 1024, NULL);
+            fprintf(f, "\n==== %s%s\n", FILES[i], b ? "" : " (none)");
+            if (b) write_wiped(f, b, users, n);
+            free(b);
+        }
+        ok = !ferror(f);
+        ok = !fclose(f) && ok;
+        if (!ok) remove(full(path));
+    }
+    if (ok) snprintf(text, sizeof text, "Saved on the SD card as\n%s\nUser names and network addresses are taken out. Names of games and files are in it.", path);
+    tell(ok ? "Logs exported" : "The logs were not exported", ok ? text : "The file could not be written. The SD card may be full.");
+}
+// The console's saves of a game that have something in them. The console also keeps an entry for a game that was
+// only opened, or whose save was deleted. unread: how many could not be opened to look.
+static int real_saves(uint64_t id, sys_save *s, int max, int *unread) {
+    int n = sys_saves(id, s, max), k = 0;
+    *unread = 0;
+    for (int i = 0; i < n; i++) {
+        char dir[600];
+        uint32_t rc = sys_save_open(&s[i], dir, sizeof dir);
+        bool any = !rc && has_files(dir);
+        if (!rc) sys_save_close(); else ++*unread;
+        if (!any) note("save %d of %016llx is left out: %s (0x%x)", i + 1, (unsigned long long)id, rc ? "it did not open" : "empty", (unsigned)rc);
+        else { sys_save x = s[i]; s[k++] = x; }
+    }
+    return k;
+}
+static void ask_save(const char *path, const char *name) {
+    char q[96], now[600], t[512], arg[512];
+    uint64_t id = id_of(path);
+    snprintf(arg, sizeof arg, "%s", path);
+    snprintf(q, sizeof q, "Play %.80s?", name);
+    folder_of(id, "/save", now, sizeof now);
+    bool mine = id && has_files(now);
+    int unread = 0;
+    g_nsaves = real_saves(id, g_saves, 8, &unread);
+    snprintf(t, sizeof t, "%sIf the screen stays black, hold the power button.",
+             g_nsaves || mine ? "You already have a save for this game. If you reuse it, it is backed up first. If you start new, it is kept.\n" :
+             unread ? "The console has a save for this game that cannot be read now, so it is not offered.\n" : "");
+    ask(q, t);
+    choice(g_nsaves || mine ? "Start new" : "Start game", D_NEW);
+    if (g_nsaves || mine) { choice("Reuse existing", D_REUSE); g_dlg.sel = 1; }
+    choice("Cancel", D_CLOSE);
+    snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", arg);
+}
+static void plugin_text(row *r) {
+    int st = sys_plugin_state(r->path);
+    r->act = st == PLUG_RUNNING;
+    snprintf(r->text, sizeof r->text, "%s", st == PLUG_RUNNING ? "Running" : st == PLUG_CLOSING ? "Closing" : st == PLUG_STOPPED ? "Not running" : "State unknown");
+    r->tone = r->act ? GOOD : DIM;
+}
+static int by_game(const void *a, const void *b) { // the game, then its updates and add-ons
+    const row *x = a, *y = b;
+    int c = by_title(a, b);
+    return c ? c : (x->act == 3) != (y->act == 3) ? (x->act == 3) - (y->act == 3) : strcasecmp(x->path, y->path);
+}
+static int by_sort(const void *a, const void *b) {
+    const row *x = a, *y = b;
+    if (g_sort == 1 && x->size != y->size) return x->size < y->size ? 1 : -1;
+    if (g_sort == 2 && x->when != y->when) return x->when < y->when ? 1 : -1;
+    return by_title(a, b);
+}
+// The picture at the end of an .nro, small. One is read between two frames, so that the list opens at once.
+#define ICON 50
+static void read_icon(row *r) {
+    uint8_t h[0x20], a[0x18], *b = NULL;
+    uint32_t size = 0;
+    uint64_t off, len;
+    r->looked = true;
+    FILE *f = fopen(full(r->path), "rb");
+    if (!f) return;
+    if (fread(h, 1, sizeof h, f) == sizeof h && !memcmp(h + 0x10, "NRO0", 4)) memcpy(&size, h + 0x18, 4);
+    if (size && !fseek(f, (long)size, SEEK_SET) && fread(a, 1, sizeof a, f) == sizeof a && !memcmp(a, "ASET", 4)) {
+        memcpy(&off, a + 8, 8);
+        memcpy(&len, a + 16, 8);
+        if (len && len <= 1 << 20 && off < 0x10000000 && (b = malloc((size_t)len)) && !fseek(f, (long)(size + off), SEEK_SET) && fread(b, 1, (size_t)len, f) == len &&
+            (r->icon = malloc(ICON * ICON * 4)) && !jpeg_icon(b, (size_t)len, ICON, r->icon)) { free(r->icon); r->icon = NULL; }
+    }
+    free(b);
+    fclose(f);
+    if (r->icon) g_dirty = true;
+}
+// ---- the trash: the same folders and records as on the computer (src/core/trash.ts), so both can put things back ----
+#define TRASH CONFIG "/trash"
+static bool in_switch(const char *p) { return !strncasecmp(p, "/switch/", 8) && p[8] && !strstr(p, "/../") && strcasecmp(p, "/switch/" HELPER) && strncasecmp(p, "/switch/" HELPER "/nx2", sizeof "/switch/" HELPER "/nx2" - 1); }
+static const char *move_to_trash(const char *path) {
+    static unsigned serial;
+    char home[128], from[1400], to[700], p[160];
+    struct stat s;
+    snprintf(from, sizeof from, "%s", full(path));
+    if (stat(from, &s)) return "It is no longer there.";
+    long long now = (long long)time(NULL);
+    if (now < 1000000000 || now > 9000000000) now = 1700000000;
+    mkdir(full("/config"), 0777);
+    mkdir(full(CONFIG), 0777);
+    mkdir(full(TRASH), 0777);
+    snprintf(home, sizeof home, TRASH "/%lld%03u-%06x", now, (unsigned)(sys_ms() % 1000), (unsigned)(sys_ms() * 2654435761u + serial++) & 0xffffff);
+    if (mkdir(full(home), 0777)) return "The trash folder could not be made. The SD card may be full.";
+    snprintf(p, sizeof p, "%s/info.json", home); // first, so that whatever happens next can be put back
+    FILE *f = fopen(full(p), "wb");
+    bool ok = f != NULL;
+    if (f) {
+        fprintf(f, "{\"at\":%lld000,\"items\":[{\"from\":\"", now);
+        for (const char *c = path; *c; c++) { if (*c == '"' || *c == '\\') fputc('\\', f); fputc(*c, f); }
+        if (S_ISDIR(s.st_mode)) fprintf(f, "\",\"dir\":true,\"size\":null}]}"); else fprintf(f, "\",\"dir\":false,\"size\":%llu}]}", (unsigned long long)s.st_size);
+        ok = !ferror(f);
+        ok = !fclose(f) && ok;
+    }
+    snprintf(p, sizeof p, "%s/0", home);
+    ok = ok && !mkdir(full(p), 0777);
+    snprintf(to, sizeof to, "%s/%.512s", p, base(path));
+    if (ok && !rename(from, full(to))) return NULL;
+    rmdir(full(p));
+    snprintf(p, sizeof p, "%s/info.json", home);
+    remove(full(p));
+    rmdir(full(home));
+    return "It could not be moved to the trash.";
+}
+// Where item n of a record came from. The record is written by this app or by the one on the computer.
+static bool came_from(const char *id, int n, char *o, size_t cap) {
+    char p[200];
+    snprintf(p, sizeof p, TRASH "/%.40s/info.json", id);
+    char *j = slurp(p, 1 << 20, NULL), *at = j;
+    for (int i = 0; at && i <= n; i++) if ((at = strstr(at, "\"from\":\""))) at += 8;
+    size_t k = 0;
+    bool ok = at != NULL;
+    for (; ok && *at && *at != '"'; at++) {
+        if (*at == '\\' && (*++at != '"' && *at != '\\')) ok = false; // no such name can be on an SD card
+        else if (k + 1 < cap) o[k++] = *at; else ok = false;
+    }
+    o[ok ? k : 0] = '\0';
+    free(j);
+    return ok && k;
+}
+static bool trash_parts(const char *path, char *id, int *n) { // ".../trash/<id>/<n>/<name>"
+    return !strncmp(path, TRASH "/", sizeof TRASH) && sscanf(path + sizeof TRASH, "%20[0-9a-f-]/%d/", id, n) == 2 && strlen(id) == 20 && !strstr(path, "/../");
+}
+static void tidy_trash(const char *id) { // the record goes once nothing of it is left
+    char p[200];
+    snprintf(p, sizeof p, TRASH "/%.40s", id);
+    DIR *d = opendir(full(p));
+    struct dirent *e;
+    bool empty = d != NULL;
+    while (d && (e = readdir(d))) if (isdigit((unsigned char)e->d_name[0])) { char q[500]; snprintf(q, sizeof q, "%s/%.255s", p, e->d_name); if (rmdir(full(q))) empty = false; }
+    if (d) closedir(d);
+    if (!empty) return;
+    snprintf(p, sizeof p, TRASH "/%.40s/info.json", id);
+    remove(full(p));
+    snprintf(p, sizeof p, TRASH "/%.40s", id);
+    rmdir(full(p));
+}
+static const char *put_back(const char *path) {
+    char id[24], to[512], dir[512], a[1400];
+    int n = 0;
+    struct stat s;
+    if (!trash_parts(path, id, &n) || !came_from(id, n, to, sizeof to) || !in_switch(to)) return "There is no record of where it was.";
+    if (!stat(full(to), &s)) return "Something with this name is there again.";
+    snprintf(dir, sizeof dir, "%s", to);
+    for (char *c = dir + 1; (c = strchr(c, '/')); c++) { *c = '\0'; mkdir(full(dir), 0777); *c = '/'; }
+    snprintf(a, sizeof a, "%s", full(path));
+    if (rename(a, full(to))) return "It could not be moved back.";
+    tidy_trash(id);
+    return NULL;
+}
+static const char *delete_for_good(const char *path) {
+    char id[24] = "", a[1400];
+    int n;
+    struct stat s;
+    bool trashed = trash_parts(path, id, &n);
+    if (!trashed && !in_switch(path)) return "Only apps in /switch are deleted here.";
+    snprintf(a, sizeof a, "%s", full(path));
+    if (stat(a, &s)) return "It is no longer there.";
+    if (S_ISDIR(s.st_mode) ? !clear_tree(a, 24) : remove(a) != 0) return "Not everything could be deleted.";
+    if (trashed) tidy_trash(id);
+    return NULL;
+}
+static void scan_trash(void) {
+    DIR *d = opendir(full(TRASH));
+    struct dirent *e;
+    while (d && (e = readdir(d))) for (int n = 0; n < 64 && strlen(e->d_name) == 20; n++) {
+        char p[200], from[512], q[512];
+        snprintf(p, sizeof p, TRASH "/%.40s/%d", e->d_name, n);
+        DIR *in = opendir(full(p));
+        if (!in) { if (n) break; continue; }
+        struct dirent *x;
+        while ((x = readdir(in))) {
+            struct stat s;
+            if (!strcmp(x->d_name, ".") || !strcmp(x->d_name, "..") || !came_from(e->d_name, n, from, sizeof from) || !in_switch(from)) continue;
+            if (snprintf(q, sizeof q, "%s/%s", p, x->d_name) >= (int)sizeof q || stat(full(q), &s)) continue;
+            char t[200];
+            snprintf(t, sizeof t, "%sFrom %.180s", S_ISDIR(s.st_mode) ? "Folder.  " : "", from);
+            row *r = add(R_TRASHED, -1, x->d_name, t);
+            if (!r) { g_apps_cut = true; continue; }
+            snprintf(r->path, sizeof r->path, "%s", q);
+            r->when = strtoll(e->d_name, NULL, 10);
+        }
+        closedir(in);
+    }
+    if (d) closedir(d);
+}
+static void scan_files(void) {
+    DIR *d = opendir(full(g_dir));
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        char p[512], t[200] = "Folder";
+        struct stat s;
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || snprintf(p, sizeof p, "%s/%s", g_dir, e->d_name) >= (int)sizeof p || stat(full(p), &s)) continue;
+        bool dir = S_ISDIR(s.st_mode);
+        if (!dir) size_text((uint64_t)s.st_size, t, sizeof t);
+        row *r = add(R_FILE, -1, e->d_name, t);
+        if (!r) { g_apps_cut = true; break; }
+        snprintf(r->path, sizeof r->path, "%s", p);
+        r->act = dir;
+        if (dir) snprintf(r->button, sizeof r->button, "Open");
+    }
+    if (d) closedir(d);
+}
+static int by_file(const void *a, const void *b) { const row *x = a, *y = b; return x->act != y->act ? y->act - x->act : by_title(a, b); }
+static int by_age(const void *a, const void *b) { const row *x = a, *y = b; return x->when < y->when ? 1 : x->when > y->when ? -1 : by_title(a, b); }
+// Does the folder hold another program or a game? Then it does not go as a whole.
+static bool holds_other(const char *dir, const char *mine, int depth) {
+    static const char *const KINDS[] = {".nro", ".nup", ".nsp", ".nsz", ".xci", ".xcz", ".wbfs", ".rvz", ".iso", ".gcm", ".wia", ".chd", ".cso"};
+    DIR *d = opendir(full(dir));
+    struct dirent *e;
+    bool yes = !d;
+    while (d && !yes && (e = readdir(d))) {
+        char p[512];
+        struct stat s;
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if (snprintf(p, sizeof p, "%s/%s", dir, e->d_name) >= (int)sizeof p || stat(full(p), &s)) { yes = true; break; }
+        if (S_ISDIR(s.st_mode)) yes = !depth || holds_other(p, mine, depth - 1);
+        else if (strcmp(p, mine)) for (size_t i = 0; i < sizeof KINDS / sizeof *KINDS; i++) yes |= ends(p, KINDS[i]);
+    }
+    if (d) closedir(d);
+    return yes;
+}
+static bool own_folder(const char *path, char *o, size_t n) { // "/switch/app" for "/switch/app/app.nro"
+    snprintf(o, n, "%s", path);
+    char *c = strrchr(o, '/');
+    if (c) *c = '\0';
+    return in_switch(o) && !holds_other(o, path, 8);
+}
+static void ask_delete(const char *path) { // where to
+    char q[96], t[512];
+    snprintf(q, sizeof q, "Delete %.80s?", base(path));
+    snprintf(t, sizeof t, "%.380s\nThe trash keeps it, and its space stays in use. Deleting for good cannot be undone.", path);
+    ask(q, t);
+    choice("Move to trash", D_TRASH); choice("Delete for good", D_GONE); choice("Cancel", D_CLOSE);
+    snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", path);
+}
+static void load(void) { // the rows of a page
+    for (int i = 0; i < ROWS_MAX; i++) { free(g_rows[i].icon); g_rows[i].icon = NULL; }
+    g_count = 0;
+    g_apps_cut = false;
+    g_dirty = true;
+    if (g_page == P_HOME) { home_files(); home_rows(); }
+    if (g_page == P_GAMES) {
+        g_keys = is_file("/switch/prod.keys");
+        g_compat = is_file("/nx2-flow/compat/compat0.nso.zst");
+        scan_all();
+        mark_updates();
+        qsort(g_rows, (size_t)g_count, sizeof *g_rows, by_game);
+        if (g_count) add(R_OVERLAY, is_file(OVERLAY), "Overlay in games", "+ and - for two seconds: speed, frame rate, CPU boost. Uses 13 MB of memory"); // always the last row
+    }
+    if (g_page == P_APPS) {
+        if (g_mode == A_FILES) scan_files(); else if (g_mode == A_TRASH) scan_trash(); else scan("/switch", 1);
+        qsort(g_rows, (size_t)g_count, sizeof *g_rows, g_mode == A_FILES ? by_file : g_mode == A_TRASH ? by_age : by_sort);
+    }
+    if (g_page == P_PLUGINS) {
+        DIR *d = opendir(full(PLUGINS));
+        struct dirent *e;
+        while (d && (e = readdir(d))) {
+            char p[700];
+            if (e->d_name[0] == '.' || strlen(e->d_name) > 63) continue;
+            snprintf(p, sizeof p, PLUGINS "/%s/%s.nso", e->d_name, e->d_name);
+            row *r = is_file(p) ? add(R_PLUGIN, auto_get(e->d_name), e->d_name, "") : NULL;
+            if (r) { snprintf(r->path, sizeof r->path, "%s", e->d_name); plugin_text(r); }
+        }
+        if (d) closedir(d);
+        qsort(g_rows, (size_t)g_count, sizeof *g_rows, by_title);
+        row *r;
+        if (sys_hen() && (r = add(R_RELOAD, -1, "Reload kaiHEN", "Starts new plugins and a new kaiHEN from the SD card, without a restart"))) snprintf(r->button, sizeof r->button, "Reload");
+    }
+    if (g_page == P_LOG) {
+        free(g_log);
+        g_log = slurp(CONFIG "/helper.log", 32768, NULL);
+        g_log_lines = 0;
+        for (char *p = g_log; p && *p; p++) g_log_lines += *p == '\n';
+        g_top[P_LOG] = 1 << 20; // the end; draw() limits it
+    }
+    if (g_sel[g_page] >= g_count) g_sel[g_page] = g_count ? g_count - 1 : 0;
+}
+static void open_page(int p) { if (p >= 0 && p < PAGES && p != g_page) { g_page = p; if (g_mode) g_sel[P_APPS] = g_was; g_mode = A_LIST; load(); } }
+static void apps_mode(int m) { g_ctl = -1; if (!g_mode) g_was = g_sel[P_APPS]; g_mode = m; g_sel[P_APPS] = m ? 0 : g_was; g_top[P_APPS] = 0; load(); }
+static void apps_back(void) { // one folder up, or to the list
+    char *c = g_mode == A_FILES ? strrchr(g_dir, '/') : NULL;
+    if (c && c != g_dir) *c = '\0';
+    if (c && in_switch(g_dir)) { g_sel[P_APPS] = 0; load(); } else apps_mode(A_LIST);
+}
+
+// ---- what a row does ----
+static void act(int a, const char *arg) {
+    static const char *const DOES[D_END] = {[D_START] = "start", [D_RESTART] = "restart", [D_STOP] = "stop", [D_AUTO] = "start with kaiHEN, change", [D_RELOAD] = "reload kaiHEN", [D_LAUNCH] = "open", [D_PLAY] = "play",
+        [D_SAVE] = "use the console's save", [D_SAVE1] = "use the console's save", [D_SAVE2] = "use the console's save", [D_NEW] = "start new", [D_REUSE] = "reuse a save", [D_KEEP] = "use the save played here",
+        [D_TRASH] = "move to the trash", [D_GONE] = "delete for good", [D_BACK] = "put back"};
+    if (a > D_CLOSE && a < D_END && DOES[a]) note("%s: %s", DOES[a], arg);
+    g_dlg.open = false;
+    g_dirty = true;
+    if (a == D_START) job(false, arg, ACT_START);
+    if (a == D_RESTART) job(false, arg, ACT_RESTART);
+    if (a == D_STOP) job(false, arg, ACT_STOP);
+    if (a == D_RELOAD) job(true, "", 0);
+    if (a == D_END) g_over = true;
+    if (a == D_AUTO) { if (!auto_set(arg, !auto_get(arg))) tell("This could not be saved", "The SD card is full, or the plugin's toolbox.json cannot be changed."); load(); }
+    if (a == D_ASK || a == D_NEW || a == D_REUSE || a == D_KEEP || (a >= D_SAVE && a <= D_SAVE2)) {
+        char path[512], now[600], old[600];
+        snprintf(path, sizeof path, "%s", arg);
+        uint64_t id = id_of(path);
+        if (a == D_ASK) { ask_save(path, "it anyway"); return; }
+        if (a == D_REUSE) {
+            folder_of(id, "/save", now, sizeof now);
+            bool mine = has_files(now);
+            int users = g_nsaves < 3 ? g_nsaves : 3;
+            if (mine + users > 1) {
+                ask("Which save?", mine ? "\"Played here\" is from the last time you played this game in nx2upload. The others are the console's own. nx2upload plays a copy, so those do not change." : "The console has one for each of these users. nx2upload plays a copy, so the console's own does not change.");
+                if (mine) choice("Played here", D_KEEP);
+                for (int i = 0; i < users; i++) choice(g_saves[i].user, D_SAVE + i);
+                choice("Cancel", D_CLOSE);
+                snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", path);
+                return;
+            }
+            a = mine ? D_KEEP : D_SAVE;
+        }
+        const char *why = NULL;
+        if (a == D_NEW) why = id ? set_aside(id, old, sizeof old) : NULL;
+        else {
+            if (a != D_KEEP) why = take_save(&g_saves[a - D_SAVE]);
+            if (!why) why = backup_save(id);
+        }
+        if (why) { tell("The game was not started", why); return; }
+        act(D_PLAY, path);
+        return;
+    }
+    if (a == D_PLAY && id_of(arg)) {
+        char cfg[600];
+        struct stat s;
+        bool on = is_file(OVERLAY);
+        folder_of(id_of(arg), "/game.cfg", cfg, sizeof cfg);
+        if (on || !stat(cfg, &s)) cfg_set(id_of(arg), "overlay", on ? "on" : "off");
+    }
+    if (a == D_PLAY) { if (sys_play(arg)) g_over = true; else tell("It cannot be started from here", "Open this app from the homebrew menu to play a game with it."); }
+    if (a == D_FILES) { char p[512]; snprintf(p, sizeof p, "%s", arg); snprintf(g_dir, sizeof g_dir, "%s", p); *strrchr(g_dir, '/') = '\0'; apps_mode(A_FILES); }
+    if (a == D_DELETE) {
+        char p[512], dir[512], t[512];
+        snprintf(p, sizeof p, "%s", arg);
+        if (!own_folder(p, dir, sizeof dir)) { ask_delete(p); return; }
+        snprintf(t, sizeof t, "%.300s\nIt has a folder of its own, which can hold its settings and saves.", p);
+        ask("Delete the whole folder?", t);
+        choice("Only the file", D_ONE); choice("Whole folder", D_FOLDER); choice("Cancel", D_CLOSE);
+        snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", p);
+    }
+    if (a == D_ONE || a == D_FOLDER) {
+        char p[512];
+        snprintf(p, sizeof p, "%s", arg);
+        if (a == D_FOLDER) *strrchr(p, '/') = '\0';
+        ask_delete(p);
+    }
+    if (a == D_TRASH || a == D_GONE || a == D_BACK) {
+        const char *why = a == D_TRASH ? in_switch(arg) ? move_to_trash(arg) : "Only apps in /switch are deleted here." : a == D_GONE ? delete_for_good(arg) : put_back(arg);
+        note("%s", why ? why : "done");
+        g_ctl = -1; // the next item must not have Delete chosen
+        load();
+        if (why) tell("That did not work", why);
+    }
+    if (a == D_LAUNCH) { if (sys_launch(arg)) g_over = true; else tell("It cannot be started from here", "Open this app from the homebrew menu to start other programs with it."); }
+}
+// What a row offers side by side: whether it starts with kaiHEN, then what can be done with it now.
+// The same as on the computer. Buttons keep their places: Restart left, Stop or Start right.
+typedef struct { const char *label; int act, slot; } control;
+static int controls(const row *r, control *c) {
+    int n = 0;
+    bool self = !strcasecmp(r->path, HELPER);
+    if (r->what == R_HELPER && r->act) { c[n++] = (control){"Restart", D_RESTART, 1}; c[n++] = (control){"Stop", D_STOP, 0}; }
+    if (r->what == R_APP) { c[n++] = (control){"Launch", D_LAUNCH, 2}; c[n++] = (control){"Files", D_FILES, 1}; c[n++] = (control){"Delete", D_DELETE, 0}; }
+    if (r->what == R_TRASHED) { c[n++] = (control){"Put back", D_BACK, 1}; c[n++] = (control){"Delete", D_GONE, 0}; }
+    if (r->what != R_PLUGIN) return n;
+    c[n++] = (control){"With kaiHEN", D_AUTO, 2};
+    if (r->act) c[n++] = (control){"Restart", D_RESTART, 1};
+    if (!r->act) c[n++] = (control){"Start", D_START, 0};
+    else if (!self) c[n++] = (control){"Stop", D_STOP, 0}; // the helper is stopped on Home
+    return n;
+}
+static int chosen(const row *r) {
+    control c[3];
+    int n = controls(r, c), k = g_ctl < 0 ? n && c[0].act == D_AUTO : g_ctl;
+    return k < n ? k : n - 1;
+}
+static void press(row *r) {
+    char t[512];
+    bool busy = g_st.activity != NX2D_IDLE;
+    control c[3];
+    int n = controls(r, c);
+    if (n) {
+        control k = c[chosen(r)];
+        const char *name = r->what == R_HELPER ? HELPER : r->path;
+        bool helper = !strcasecmp(name, HELPER);
+        if (busy && helper && (k.act == D_RESTART || k.act == D_STOP)) { // the only case with something to lose
+            ask("A transfer is running", "It stops, and the computer can continue it afterwards.");
+            choice(k.label, k.act);
+            choice("Cancel", D_CLOSE);
+            g_dlg.sel = 1;
+            snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", name);
+            return;
+        }
+        if (r->what == R_TRASHED && k.act == D_GONE) {
+            char q[96];
+            snprintf(q, sizeof q, "Delete %.60s for good?", r->title);
+            ask(q, "This cannot be undone.");
+            choice("Delete for good", D_GONE); choice("Cancel", D_CLOSE);
+            g_dlg.sel = 1;
+            snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", r->path);
+            return;
+        }
+        if ((!helper || k.act != D_START) && k.act != D_LAUNCH) { char p[512]; snprintf(p, sizeof p, "%s", name); act(k.act, p); return; }
+    }
+    switch (r->what) {
+    case R_PLUGIN: // only to start the helper, which has rules of its own
+    case R_HELPER:
+        if (g_off) { tell("The helper is turned off", "Delete the file " CONFIG "/disable to use it again."); break; }
+        if (g_state != PLUG_RUNNING) {
+            if (is_file(CONFIG "/starting")) { // the helper would skip this start, but the user asked for it
+                char from[1400];
+                snprintf(from, sizeof from, "%s", full(CONFIG "/starting"));
+                remove(full(CONFIG "/skipped"));
+                rename(from, full(CONFIG "/skipped"));
+            }
+            act(D_START, HELPER);
+            break;
+        }
+        break;
+    case R_AUTO: act(D_AUTO, HELPER); break;
+    case R_OVERLAY: {
+        mkdir(full("/config"), 0777);
+        mkdir(full(CONFIG), 0777);
+        FILE *f = is_file(OVERLAY) ? NULL : fopen(full(OVERLAY), "wb");
+        if (f) fclose(f); else remove(full(OVERLAY));
+        load();
+        break;
+    }
+    case R_SSH: {
+        char from[1400];
+        snprintf(from, sizeof from, "%s", full(g_key ? KEYS : KEYS_OFF));
+        if (rename(from, full(g_key ? KEYS_OFF : KEYS))) tell("This could not be changed", "The key file on the SD card cannot be renamed.");
+        load();
+        break;
+    }
+    case R_RELOAD:
+        snprintf(t, sizeof t, "%sPlugins stop and start again, then this app closes to the HOME Menu. If it fails, restart the console and start kaiHEN as you always do.", busy ? "A transfer is running and will stop. " : "");
+        ask("Reload kaiHEN?", t);
+        choice("Reload", D_RELOAD); choice("Cancel", D_CLOSE);
+        g_dlg.sel = 1;
+        break;
+    case R_APP:
+        if (r->tone != WARN) { snprintf(t, sizeof t, "%s", r->path); act(D_LAUNCH, t); break; }
+        snprintf(t, sizeof t, "%s was made for Switch 1. Such programs can crash a Switch 2.", r->title);
+        ask("Start it anyway?", t);
+        choice("Start", D_LAUNCH); choice("Cancel", D_CLOSE);
+        g_dlg.sel = 1;
+        snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", r->path);
+        break;
+    case R_FILE: if (r->act) { snprintf(g_dir, sizeof g_dir, "%s", r->path); g_sel[P_APPS] = g_top[P_APPS] = 0; load(); } break;
+    case R_GAME: {
+        unsigned mb = sys_memory_mb();
+        if (r->act == 3) { tell("This is not the game itself", "It is an update or an add-on. Keep it in the same folder as the game, and choose Play next to the game."); break; }
+        if (r->act == 1) { tell("This dump needs your keys", "NSP and XCI files are encrypted. Put prod.keys, dumped from your own console, in /switch on the SD card. A NUP file needs no keys."); break; }
+        if (r->act == 2) { tell("This is a Switch 1 game", "The loader needs three files of your own console for it, in /nx2-flow/compat. nx2-flow takes them out once, opened over a Switch 1 game."); break; }
+        if (!is_file(LOADER)) { tell("The game loader is missing", "Update the helper from nx2upload on your computer. It brings the loader along."); break; }
+        bool low = mb && mb < 8000;
+        if (!low) { ask_save(r->path, r->title); break; }
+        snprintf(t, sizeof t, "This app was opened over a game with only %u MB of memory, so it will probably close again. Open the homebrew menu over a Switch 2 game instead.", mb);
+        char q[96];
+        snprintf(q, sizeof q, "Play %.80s?", r->title);
+        ask(q, t);
+        choice("Try anyway", D_ASK); choice("Cancel", D_CLOSE);
+        g_dlg.sel = 1;
+        snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", r->path);
+        break;
+    }
+    default: break;
+    }
+}
+
+// ---- layout ----
+#define NAV_W 236
+#define X0 (NAV_W + 36)
+#define W0 (SCREEN_W - X0 - 36)
+#define ROW_H 74
+static int list_y(void) { return g_page == P_HOME ? 296 : g_page == P_APPS ? 124 : 96; }
+#define SORT_RECT ((rect){X0 + W0 - 296, 24, 172, 44})
+#define TRASH_RECT ((rect){X0 + W0 - 112, 24, 112, 44})
+#define STRIP_H 58
+static bool strip(int i) { return i >= 0 && i < g_count && g_rows[i].what == R_OVERLAY; } // a setting of the page, below its list
+static int listed(void) { return g_count - strip(g_count - 1); }
+static int visible(void) { return (SCREEN_H - 64 - list_y() - (strip(g_count - 1) ? STRIP_H : 0)) / ROW_H; }
+static rect row_rect(int i) { return strip(i) ? (rect){X0, SCREEN_H - 64 - STRIP_H + 6, W0, STRIP_H - 6} : (rect){X0, list_y() + (i - g_top[g_page]) * ROW_H, W0, ROW_H - 8}; }
+static rect ctl_rect(rect b, const control *c) {
+    int right = b.x + b.w - 22 - 124 * (c->slot > 1 ? 2 : c->slot);
+    return c->act == D_AUTO ? (rect){right - 12 - 170, b.y, 170, b.h} : (rect){right - 112, b.y + 14, 112, b.h - 28};
+}
+static rect nav_rect(int i) { return (rect){14, 96 + i * 56, NAV_W - 28, 48}; }
+static rect dlg_rect(void) { return (rect){240, 190, 800, 330}; }
+static rect btn_rect(int i) { rect d = dlg_rect(); int w = (d.w - 60 - 16 * (g_dlg.count - 1)) / g_dlg.count; return (rect){d.x + 30 + i * (w + 16), d.y + d.h - 86, w, 56}; }
+static bool in_rect(rect r, int x, int y) { return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h; }
+#define LOG_LINES 27
+#define EXPORT_RECT ((rect){X0 + W0 - 148, 24, 160, 48})
+
+// Opening the app is enough to start the helper. Not after a start that did not finish: then the
+// user decides, so that a helper that crashes the console cannot do it again each time.
+// ---- "open this" from the computer: src/core/open.ts ----
+#define REQUEST "/config/" HELPER "/open.txt"
+static uint64_t g_asked;
+static void refuse(const char *why) {
+    FILE *f = fopen(full(REQUEST), "wb");
+    if (f) { fprintf(f, "!%s", why); fclose(f); }
+    note("the computer's request was refused: %s", why);
+}
+// true: this program ends and the app that was asked for starts.
+static bool requested(bool first) {
+    struct stat s;
+    if (stat(full(REQUEST), &s) || !S_ISREG(s.st_mode)) return false;
+    char p[700] = "";
+    FILE *f = fopen(full(REQUEST), "rb");
+    size_t n = f ? fread(p, 1, sizeof p - 1, f) : 0;
+    if (f) fclose(f);
+    p[n] = 0;
+    if (!n || p[0] == '!') return false;
+    char *end = strchr(p, '\n');
+    if (!end) { if (n == sizeof p - 1) refuse("The path is too long."); return false; } // else still being written
+    *end = 0;
+    size_t len = strlen(p);
+    if (first) { refuse("nx2uploader Companion was only just opened. Try again."); return false; } // may be an old one
+    if (p[0] != '/' || len < 6 || strcasecmp(p + len - 4, ".nro") || strstr(p, "/../") || strchr(p, '"')) { refuse("This file cannot be opened."); return false; }
+    if (!is_file(p)) { refuse("The file is not on the SD card."); return false; }
+    if (remove(full(REQUEST))) { note("the request cannot be deleted, so it is left alone"); return false; } // or it would open again and again
+    note("open, from the computer: %s", p);
+    if (sys_launch(p)) return true;
+    refuse("Open nx2uploader Companion from the homebrew menu to start other programs with it.");
+    return false;
+}
+void app_start(void) {
+    requested(true);
+    refresh();
+    load();
+    note("---- app %s starts, kaiHEN %s, helper %s", sys_version(), sys_hen() ? "answers" : "does not answer", g_state == PLUG_RUNNING ? "runs" : g_there ? "does not run" : "is not installed");
+    if (sys_hen() && g_there && g_state == PLUG_STOPPED && !g_off && !g_skipped) act(D_START, HELPER);
+}
+bool app_must_stay(void) { return g_job.running && g_job.reload; }
+bool app_ends_home(void) { return g_dead; }
+bool app_dirty(void) { return g_dirty; }
+
+bool app_step(sys_input in) {
+    job_check();
+    if (!g_job.running && !g_dead && sys_ms() >= g_next) {
+        bool fresh = g_next == 0;
+        refresh();
+        if (g_page == P_HOME) { if (fresh) home_files(); home_rows(); if (g_sel[P_HOME] >= g_count) g_sel[P_HOME] = g_count - 1; }
+        if (g_page == P_PLUGINS) for (int i = 0; i < g_count; i++) if (g_rows[i].what == R_PLUGIN) { row o = g_rows[i]; plugin_text(&g_rows[i]); if (strcmp(o.text, g_rows[i].text)) g_dirty = true; }
+    }
+    if (in.keys || in.tap) g_dirty = true;
+    if (g_job.running) return true;
+    if (!g_dead && !g_restarted && sys_ms() >= g_asked) { g_asked = sys_ms() + 500; if (requested(false)) return false; }
+    if (g_restarted && !g_dlg.open) {
+        g_restarted = false;
+        unsigned a = 0, b = 0, c = 0;
+        sscanf(sys_version(), "%u.%u.%u", &a, &b, &c);
+        // An update replaced this app on the card too: open the new one. Only after a restart that was
+        // seen, so a card with files that do not match cannot make this repeat.
+        if (g_has_st && g_st.version != (a << 16 | b << 8 | c) && is_file("/switch/" HELPER "/" HELPER ".nro")) {
+            if (sys_launch("/switch/" HELPER "/" HELPER ".nro")) return false;
+            tell("nx2uploader Companion was updated", "Close this app and open it again to use the new version.");
+        } else load();
+    }
+    if (g_dlg.open) {
+        if (in.keys & KEY_LEFT && g_dlg.sel) g_dlg.sel--;
+        if (in.keys & KEY_RIGHT && g_dlg.sel + 1 < g_dlg.count) g_dlg.sel++;
+        int hit = in.keys & KEY_A ? g_dlg.sel : -1;
+        for (int i = 0; in.tap && i < g_dlg.count; i++) if (in_rect(btn_rect(i), in.x, in.y)) hit = i;
+        dialog d = g_dlg;
+        if (hit >= 0) act(d.act[hit], d.arg);
+        else if (in.keys & KEY_B) act(g_dead ? D_END : D_CLOSE, "");
+        return !g_over;
+    }
+    if (in.keys & KEY_PLUS) return false;
+    if (g_page == P_APPS) {
+        bool x = in.keys & KEY_X || (in.tap && in_rect(SORT_RECT, in.x, in.y)), y = in.keys & KEY_Y || (in.tap && in_rect(TRASH_RECT, in.x, in.y));
+        if (g_mode && (in.keys & KEY_B || y)) { apps_back(); return true; }
+        if (!g_mode && x) { g_sort = (g_sort + 1) % 3; g_sel[P_APPS] = g_top[P_APPS] = 0; load(); return true; }
+        if (!g_mode && y) { apps_mode(A_TRASH); return true; }
+    }
+    if (in.keys & KEY_L) open_page(g_page - 1);
+    if (in.keys & KEY_R) open_page(g_page + 1);
+    control c[3];
+    int was = g_page * ROWS_MAX + g_sel[g_page], have = g_page != P_LOG && g_sel[g_page] < g_count ? controls(&g_rows[g_sel[g_page]], c) : 0, at = have ? chosen(&g_rows[g_sel[g_page]]) : 0;
+    if (!g_focus && in.keys & KEY_RIGHT && at + 1 < have) g_ctl = at + 1;
+    if (!g_focus && in.keys & KEY_LEFT && at > 0) { g_ctl = at - 1; in.keys &= ~(unsigned)KEY_LEFT; }
+    if (in.keys & KEY_LEFT) g_focus = 1;
+    if (in.keys & KEY_RIGHT || (g_focus && in.keys & KEY_A)) { g_focus = 0; in.keys &= ~(unsigned)KEY_A; }
+    int step = in.keys & KEY_UP ? -1 : in.keys & KEY_DOWN ? 1 : 0;
+    if (g_focus) { if (step) open_page(g_page + step); }
+    else if (g_page == P_LOG) g_top[P_LOG] += step * 5;
+    else if (step && g_sel[g_page] + step >= 0 && g_sel[g_page] + step < g_count) g_sel[g_page] += step;
+    for (int i = 0; in.tap && i < PAGES; i++) if (in_rect(nav_rect(i), in.x, in.y)) { open_page(i); g_focus = 0; in.tap = false; }
+    if (g_page == P_LOG) { if ((in.keys & KEY_A && !g_focus) || (in.tap && in_rect(EXPORT_RECT, in.x, in.y))) export_logs(); return true; }
+    int *top = &g_top[g_page], sel = g_sel[g_page], n = visible(), all = listed();
+    for (int i = 0; in.tap && i < g_count; i++) if (((i >= *top && i < *top + n) || strip(i)) && in_rect(row_rect(i), in.x, in.y)) {
+        g_sel[g_page] = sel = i;
+        g_focus = 0;
+        int m = controls(&g_rows[i], c);
+        if (!m) in.keys |= KEY_A;
+        for (int j = 0; j < m; j++) { rect k = ctl_rect(row_rect(i), &c[j]); if (in.x >= k.x - 6 && in.x < k.x + k.w + 6) { was = g_page * ROWS_MAX + i; g_ctl = j; in.keys |= KEY_A; } }
+    }
+    if (was != g_page * ROWS_MAX + sel) g_ctl = -1;
+    if (sel < *top) *top = sel;
+    if (sel >= *top + n && !strip(sel)) *top = sel - n + 1;
+    if (*top > all - n) *top = all > n ? all - n : 0;
+    if (in.keys & KEY_A && sel < g_count) press(&g_rows[sel]);
+    else if (g_page == P_APPS) for (int i = *top; i < g_count && i < *top + n; i++) if (g_rows[i].what == R_APP && !g_rows[i].looked) { read_icon(&g_rows[i]); break; }
+    return !g_over;
+}
+
+static void size_text(uint64_t n, char *o, size_t cap) {
+    if (n >= 1000000000) snprintf(o, cap, "%.2f GB", (double)n / 1e9);
+    else if (n >= 1000000) snprintf(o, cap, "%.1f MB", (double)n / 1e6);
+    else snprintf(o, cap, "%u KB", (unsigned)((n + 999) / 1000));
+}
+static float hint(float x, const char *key, const char *text) {
+    int w = (int)gfx_width(key, 17) + 16;
+    if (w < 28) w = 28;
+    gfx_round((rect){(int)x, SCREEN_H - 43, w, 28}, 14, LINE);
+    gfx_center((int)x + w / 2, SCREEN_H - 29, 17, INK, 0, key);
+    gfx_text(x + (float)w + 9, SCREEN_H - 29, 18, DIM, 0, text);
+    return x + (float)w + 9 + gfx_width(text, 18) + 30;
+}
+static void draw_home(void) {
+    rect c = {X0, 96, W0, 180};
+    char t[200];
+    gfx_round(c, 12, CARD);
+    if (g_st.activity) {
+        static const char *const WHAT[] = {"", "Receiving", "Sending", "Checking", "Copying"};
+        char a[32], b[32], s[32];
+        double p = g_st.total ? (double)g_st.done / (double)g_st.total : 0;
+        if (p > 1) p = 1;
+        gfx_text((float)c.x + 26, c.y + 36, 20, ACCENT_INK, 0, WHAT[g_st.activity <= 4 ? g_st.activity : 0]);
+        snprintf(t, sizeof t, "%d%%", (int)(p * 100));
+        gfx_text((float)(c.x + c.w - 26) - gfx_width(t, 30), c.y + 40, 30, INK, 0, t);
+        gfx_text((float)c.x + 26, c.y + 74, 26, INK, c.w - 52, base(g_file));
+        gfx_round((rect){c.x + 26, c.y + 106, c.w - 52, 12}, 6, LINE);
+        if (p > .01) gfx_round((rect){c.x + 26, c.y + 106, (int)((c.w - 52) * p), 12}, 6, ACCENT);
+        size_text(g_st.done, a, sizeof a);
+        size_text(g_st.total, b, sizeof b);
+        size_text((uint64_t)g_rate, s, sizeof s);
+        if (g_rate > 0) {
+            unsigned left = (unsigned)((double)(g_st.total - (g_st.done < g_st.total ? g_st.done : g_st.total)) / g_rate) + 1;
+            if (left < 90) snprintf(t, sizeof t, "%s of %s   %s/s   %u seconds left", a, b, s, left);
+            else snprintf(t, sizeof t, "%s of %s   %s/s   %u minutes left", a, b, s, (left + 30) / 60);
+        } else snprintf(t, sizeof t, "%s of %s", a, b);
+        gfx_text((float)c.x + 26, c.y + 146, 19, DIM, c.w - 52, t);
+        return;
+    }
+    bool up = g_state == PLUG_RUNNING, used = g_has_st && g_st.clients;
+    snprintf(t, sizeof t, !g_net ? "Not on a network" : used ? "Connected" : up ? "Ready for your computer" : "The helper is not running");
+    gfx_round((rect){c.x + 28, c.y + 30, 12, 12}, 6, g_net && up ? GOOD : WARN);
+    gfx_text((float)c.x + 52, c.y + 36, 20, DIM, 0, t);
+    gfx_text((float)c.x + 26, c.y + 90, g_net ? 50 : 30, INK, c.w - 52, g_net ? g_addr : "Airplane mode may be on");
+    if (used) snprintf(t, sizeof t, "%u %s open from the computer", (unsigned)g_st.clients, g_st.clients == 1 ? "connection" : "connections");
+    else snprintf(t, sizeof t, !g_net ? "nx2upload on your computer needs both on the same network." : up ? "nx2upload on your computer finds this console by itself, or type this address." : g_there ? "Start it below." : "Install it from nx2upload on your computer.");
+    gfx_text((float)c.x + 26, c.y + 142, 19, DIM, c.w - 52, t);
+}
+static void draw_rows(void) {
+    int n = visible(), top = g_top[g_page], all = listed();
+    for (int i = top; i < all && i < top + n; i++) {
+        row *r = &g_rows[i];
+        rect b = row_rect(i);
+        bool on = !g_focus && i == g_sel[g_page];
+        gfx_round(b, 10, on ? LIT : CARD);
+        if (on) gfx_round((rect){b.x, b.y + 12, 4, b.h - 24}, 2, ACCENT);
+        int right = b.x + b.w - 22;
+        control c[3];
+        int m = controls(r, c), pick = on ? chosen(r) : -1;
+        for (int j = 0; j < m; j++) {
+            rect k = ctl_rect(b, &c[j]);
+            int mid = k.y + k.h / 2;
+            if (c[j].act != D_AUTO) {
+                gfx_round(k, 8, j == pick ? ACCENT : LINE);
+                gfx_center(k.x + k.w / 2, mid, 19, INK, 0, c[j].label);
+            } else {
+                if (j == pick) { gfx_round((rect){k.x + k.w - 58, mid - 19, 62, 38}, 19, INK); gfx_round((rect){k.x + k.w - 56, mid - 17, 58, 34}, 17, LIT); }
+                gfx_round((rect){k.x + k.w - 54, mid - 15, 54, 30}, 15, r->sw ? ACCENT : LINE);
+                gfx_round((rect){r->sw ? k.x + k.w - 27 : k.x + k.w - 51, mid - 12, 24, 24}, 12, RGB(255, 255, 255));
+                gfx_text((float)k.x, mid, 17, j == pick ? INK : DIM, 0, c[j].label);
+            }
+            if (k.x - 16 < right) right = k.x - 16;
+        }
+        if (r->button[0]) {
+            int w = (int)gfx_width(r->button, 19) + 36;
+            gfx_round((rect){right - w, b.y + 14, w, b.h - 28}, 8, on ? ACCENT : LINE);
+            gfx_center(right - w / 2, b.y + b.h / 2, 19, INK, 0, r->button);
+            right -= w + 16;
+        }
+        if (r->sw >= 0 && !m) {
+            gfx_round((rect){right - 54, b.y + b.h / 2 - 15, 54, 30}, 15, r->sw ? ACCENT : LINE);
+            gfx_round((rect){r->sw ? right - 27 : right - 51, b.y + b.h / 2 - 12, 24, 24}, 12, RGB(255, 255, 255));
+            right -= 70;
+        }
+        int x = b.x + 22;
+        if (r->what == R_APP) { // name, version and size in columns
+            char s[32];
+            x = b.x + 12;
+            if (r->icon) gfx_image(x, b.y + (b.h - ICON) / 2, ICON, ICON, r->icon);
+            else {
+                size_t k = 1;
+                while ((r->title[k] & 0xc0) == 0x80) k++;
+                snprintf(s, sizeof s, "%.*s", (int)k, r->title);
+                gfx_round((rect){x, b.y + (b.h - ICON) / 2, ICON, ICON}, 8, LINE);
+                gfx_center(x + ICON / 2, b.y + b.h / 2, 24, DIM, 0, s);
+            }
+            x += ICON + 14;
+            size_text(r->size, s, sizeof s);
+            gfx_text((float)right - gfx_width(s, 18), b.y + b.h / 2, 18, DIM, 0, s);
+            gfx_text((float)right - 194, b.y + b.h / 2, 18, DIM, 96, r->ver);
+            right -= 206;
+        }
+        gfx_text((float)x, b.y + 21, 22, INK, right - x, r->title);
+        gfx_text((float)x, b.y + 47, 17, r->tone, right - x, r->text);
+    }
+    if (!g_count) gfx_text(X0, list_y() + 30, 20, DIM, W0, g_page == P_APPS ? g_mode == A_TRASH ? "No app is in the trash." : g_mode ? "This folder is empty." : "No homebrew was found in /switch." : g_page == P_GAMES ? "No NUP, NSP or XCI was found. Send one to /games from your computer." : "No plugins were found.");
+    if (all < g_count) {
+        row *r = &g_rows[all];
+        rect b = row_rect(all);
+        bool on = !g_focus && all == g_sel[g_page];
+        int mid = b.y + b.h / 2, right = b.x + b.w;
+        gfx_round((rect){b.x, b.y, b.w, 1}, 0, LINE);
+        gfx_round((rect){right - 44, mid - 12, 44, 24}, 12, r->sw ? ACCENT : LINE);
+        gfx_round((rect){r->sw ? right - 22 : right - 42, mid - 10, 20, 20}, 10, RGB(255, 255, 255));
+        gfx_text((float)b.x, mid, 18, on ? ACCENT_INK : INK, 0, r->title);
+        gfx_text((float)b.x + gfx_width(r->title, 18) + 18, mid, 16, DIM, right - 64 - b.x - (int)gfx_width(r->title, 18) - 18, r->text);
+        if (on) gfx_round((rect){b.x, b.y, (int)gfx_width(r->title, 18), 3}, 1, ACCENT);
+    }
+    if (all > n) {
+        int h = n * ROW_H - 8, k = h * n / all;
+        gfx_round((rect){SCREEN_W - 22, list_y() + (h - k) * top / (all - n), 5, k}, 2, LINE);
+    }
+}
+static void draw_log(void) {
+    int last = g_log_lines - LOG_LINES, *top = &g_top[P_LOG], i = 0;
+    if (*top > last) *top = last;
+    if (*top < 0) *top = 0;
+    if (!g_log || !*g_log) { gfx_text(X0, 126, 20, DIM, W0, "The helper has not written a log yet."); return; }
+    gfx_round((rect){X0 - 12, 88, W0 + 24, SCREEN_H - 88 - 60}, 10, CARD);
+    char line[400];
+    for (char *p = g_log; *p; i++) {
+        size_t n = strcspn(p, "\n");
+        if (i >= *top && i < *top + LOG_LINES) {
+            snprintf(line, sizeof line, "%.*s", (int)(n < sizeof line ? n : sizeof line - 1), p);
+            gfx_text(X0 + 4, 106 + (i - *top) * 21, 16, strstr(line, "error") || strstr(line, "cannot") ? WARN : INK, W0 - 8, line);
+        }
+        p += n + (p[n] == '\n');
+    }
+}
+void app_draw(uint32_t *px, size_t stride) {
+    g_dirty = false;
+    gfx_frame(px, stride);
+    gfx_fill((rect){0, 0, SCREEN_W, SCREEN_H}, BG);
+    gfx_fill((rect){0, 0, NAV_W, SCREEN_H}, SIDE);
+    gfx_image(26, 28, LOGO_SIZE, LOGO_SIZE, LOGO);
+    gfx_text(26 + LOGO_SIZE + 12, 39, 21, INK, NAV_W - 26 - LOGO_SIZE - 20, "nx2uploader");
+    gfx_text(26 + LOGO_SIZE + 12, 61, 16, DIM, NAV_W - 26 - LOGO_SIZE - 20, "Companion");
+    for (int i = 0; i < PAGES; i++) {
+        rect r = nav_rect(i);
+        if (i == g_page) gfx_round(r, 9, LIT);
+        if (i == g_page && g_focus) gfx_round((rect){r.x, r.y + 10, 4, r.h - 20}, 2, ACCENT);
+        gfx_text((float)r.x + 20, r.y + r.h / 2, 21, i == g_page ? ACCENT_INK : INK, 0, TITLES[i]);
+    }
+    { char t[40]; snprintf(t, sizeof t, "Version %.20s", sys_version()); gfx_text(30, SCREEN_H - 29, 16, DIM, 0, t); }
+    gfx_text(X0, 48, 28, INK, 0, TITLES[g_page]);
+    if (g_page == P_APPS) {
+        static const char *const SORTS[] = {"Sort: name", "Sort: size", "Sort: newest"};
+        if (g_apps_cut) gfx_text(X0 + 90, 50, 17, WARN, 0, "Only the first 256 are listed");
+        if (!g_mode) {
+            gfx_round(SORT_RECT, 9, LINE);
+            gfx_center(SORT_RECT.x + SORT_RECT.w / 2, SORT_RECT.y + SORT_RECT.h / 2, 18, INK, 0, SORTS[g_sort]);
+            if (g_count) { int e = X0 + W0 - 22 - 372 - 4; gfx_text(X0 + 76, 104, 16, DIM, 0, "App"); gfx_text((float)e - 194, 104, 16, DIM, 0, "Version"); gfx_text((float)e - gfx_width("Size", 16), 104, 16, DIM, 0, "Size"); }
+        } else gfx_text(X0, 98, 17, DIM, W0, g_mode == A_FILES ? g_dir : "Deleted apps. Other deleted files are in the trash on your computer.");
+        gfx_round(TRASH_RECT, 9, LINE);
+        gfx_center(TRASH_RECT.x + TRASH_RECT.w / 2, TRASH_RECT.y + TRASH_RECT.h / 2, 18, INK, 0, g_mode ? "Back" : "Trash");
+    }
+    if (g_page == P_HOME) draw_home();
+    if (g_page == P_LOG) draw_log(); else draw_rows();
+    float x = X0;
+    if (g_page != P_LOG && g_count) x = hint(x, "A", "Choose");
+    if (g_page == P_APPS && !g_mode) x = hint(hint(x, "X", "Sort"), "Y", "Trash");
+    if (g_page == P_APPS && g_mode) x = hint(x, "B", "Back");
+    if (g_page == P_LOG) {
+        gfx_round(EXPORT_RECT, 9, ACCENT);
+        gfx_center(EXPORT_RECT.x + EXPORT_RECT.w / 2, EXPORT_RECT.y + EXPORT_RECT.h / 2, 20, INK, EXPORT_RECT.w - 16, "Export logs");
+        x = hint(hint(x, "A", "Export logs"), "Up / Down", "Scroll");
+    }
+    x = hint(x, "L", "");
+    x = hint(x - 34, "R", "Page");
+    hint(x, "+", "Close");
+    if (g_job.running) {
+        gfx_shade(150);
+        rect d = dlg_rect();
+        gfx_round(d, 16, CARD);
+        char t[160];
+        snprintf(t, sizeof t, g_job.reload ? "Reloading kaiHEN" : g_job.act == ACT_STOP ? "Stopping %s" : g_job.act == ACT_RESTART ? "Restarting %s" : "Starting %s", g_job.name);
+        gfx_center(d.x + d.w / 2, d.y + 110, 30, INK, d.w - 60, t);
+        gfx_center(d.x + d.w / 2, d.y + 160, 20, DIM, d.w - 60, g_job.reload ? "This can take a minute. Do not turn the console off." : "This takes a few seconds.");
+        for (int i = 0; i < 3; i++) gfx_round((rect){d.x + d.w / 2 - 34 + i * 28, d.y + 220, 12, 12}, 6, (int)(sys_ms() / 300 % 3) == i ? ACCENT : LINE);
+    } else if (g_dlg.open) {
+        gfx_shade(150);
+        rect d = dlg_rect();
+        gfx_round(d, 16, CARD);
+        gfx_text((float)d.x + 30, d.y + 48, 29, INK, d.w - 60, g_dlg.title);
+        gfx_wrap(d.x + 30, d.y + 86, d.w - 60, 21, DIM, g_dlg.text);
+        for (int i = 0; i < g_dlg.count; i++) {
+            rect b = btn_rect(i);
+            gfx_round(b, 10, i == g_dlg.sel ? ACCENT : LINE);
+            gfx_center(b.x + b.w / 2, b.y + b.h / 2, 21, INK, b.w - 20, g_dlg.b[i]);
+        }
+    }
+}

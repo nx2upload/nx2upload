@@ -1,0 +1,20 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+.env
+*.tsbuildinfo
+# never commit console keys/dumps
+prod.keys
+*.keys
+*.nup
+*.nsp
+*.nsz
+*.xci
+*.xcz
+*.wbfs
+release/
+plugin/build/
+plugin/*.nso
+!plugin/nx2upload.nso
+consoles.json

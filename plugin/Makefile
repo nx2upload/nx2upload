@@ -1,0 +1,66 @@
+# make        builds nx2upload.nso (needs devkitPro and the ounce devkit: see README.md)
+# The same command builds nx2upload.nro, the app that opens on the console (app/).
+# make host   builds build/nx2d-host, the same server for a computer, with sanitizers
+.PHONY: all host clean
+TARGET := nx2upload
+HOST_SRC := $(wildcard source/*.c)
+HEADERS := $(wildcard source/*.h ssh/*.h) VERSION
+VERSION_FLAG := -DNX2D_VERSION='"$(shell cat VERSION)"'
+# SSH: wolfSSL and wolfSSH, unchanged, at the commits that sshd-switch2 uses (vendor/).
+# misc.c and asn_*.c are included by other files.
+WOLF_SRC := $(filter-out %/misc.c ../vendor/wolfssl/wolfcrypt/src/asn_%.c,$(wildcard ../vendor/wolfssl/wolfcrypt/src/*.c ../vendor/wolfssh/src/*.c))
+WOLF_FLAGS := -DWOLFSSL_USER_SETTINGS -Issh -I../vendor/wolfssl -I../vendor/wolfssh
+wolf = $(patsubst ../vendor/%.c,build/$(1)/%.o,$(WOLF_SRC))
+
+ifneq ($(filter host clean,$(MAKECMDGOALS)),)
+host: build/nx2d-host build/nx2app-host
+SAN := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover
+build/nx2d-host: $(HOST_SRC) $(HEADERS) $(call wolf,host)
+	cc -std=gnu11 -Wall -Wextra -Werror $(SAN) $(VERSION_FLAG) $(WOLF_FLAGS) $(HOST_SRC) $(call wolf,host) -lpthread -o $@
+APP_HOST := $(wildcard app/*.c) $(filter-out source/main_%.c,$(HOST_SRC))
+build/nx2app-host: $(APP_HOST) $(HEADERS) $(wildcard app/*.h) $(call wolf,host)
+	cc -std=gnu11 -Wall -Wextra -Werror $(SAN) $(VERSION_FLAG) $(WOLF_FLAGS) $(APP_HOST) $(call wolf,host) -lpthread -lm -o $@
+build/host/%.o: ../vendor/%.c ssh/user_settings.h
+	@mkdir -p $(@D)
+	cc -w $(SAN) $(WOLF_FLAGS) -c $< -o $@
+clean:
+	rm -rf build $(TARGET).nso $(TARGET).nro
+else
+ifeq ($(strip $(DEVKITPRO)),)
+$(error DEVKITPRO is not set. Install the ounce devkit (README.md), or run "make host")
+endif
+include $(DEVKITPRO)/libounce/switch2_rules
+# kaiHEN's plugin runtime comes from vendor/libkaihen: the packaged one can be older than the
+# kaiHEN on the console. Its headers must come before the package's, hence before CPPFLAGS.
+KAIHEN := ../vendor/libkaihen
+ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
+COMMON := -g -Wall -Wextra -Werror -O2 -ffunction-sections -fdata-sections $(ARCH) -I$(KAIHEN)/include $(CPPFLAGS) -I$(LIBNX)/include $(VERSION_FLAG)
+CFLAGS := -std=gnu11 $(COMMON)
+CXXFLAGS := -std=gnu++20 -Wno-missing-field-initializers -fno-exceptions -fno-rtti $(COMMON)
+LDFLAGS := -specs=$(LIBNX)/switch.specs -g $(ARCH) -Wl,--gc-sections -Wl,-Map,build/$(TARGET).map
+LIBS := -L$(LIBNX)/lib -lounce_core -lm
+OFILES := $(patsubst source/%.c,build/%.o,$(HOST_SRC)) build/plugin_runtime.o build/plugin_server.o $(call wolf,wolf)
+all: $(TARGET).nso $(TARGET).nro
+build/%.o: source/%.c $(HEADERS)
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(WOLF_FLAGS) -c $< -o $@
+build/%.o: $(KAIHEN)/source/%.cpp $(wildcard $(KAIHEN)/source/*.h* $(KAIHEN)/include/kaihen/*.h)
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+build/wolf/%.o: ../vendor/%.c ssh/user_settings.h
+	@mkdir -p $(@D)
+	$(CC) -w -O2 -ffunction-sections -fdata-sections $(ARCH) $(CPPFLAGS) -I$(LIBNX)/include $(WOLF_FLAGS) -c $< -o $@
+build/$(TARGET).elf: $(OFILES)
+	$(CC) $(LDFLAGS) $(OFILES) $(LIBS) -o $@
+$(TARGET).nso: build/$(TARGET).elf
+	elf2nso $< $@
+build/app/%.o: app/%.c $(HEADERS) $(wildcard app/*.h)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c $< -o $@
+build/$(TARGET)-app.elf: $(patsubst app/%.c,build/app/%.o,$(wildcard app/*.c))
+	$(CC) $(LDFLAGS) $^ -L$(LIBNX)/lib -lounce_core -lm -o $@
+build/$(TARGET).nacp: VERSION
+	nacptool --create "nx2uploader Companion" "nx2upload" "$(shell cat VERSION)" $@
+$(TARGET).nro: build/$(TARGET)-app.elf build/$(TARGET).nacp app/icon.jpg
+	elf2nro $< $@ --icon=app/icon.jpg --nacp=build/$(TARGET).nacp
+endif

@@ -1,0 +1,8 @@
+* text=auto
+*.sh text eol=lf
+*.cmd text eol=crlf
+*.nro binary
+*.nso binary
+plugin/kaicheat/subsdk9 binary
+*.gz binary
+vendor/** -text

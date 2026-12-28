@@ -1,0 +1,38 @@
+# Used by scripts/app.mjs. Nothing is signed with a certificate, so macOS and Windows warn at the first start.
+appId: org.nx2upload.app
+productName: nx2upload
+copyright: GPL-3.0-or-later
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+directories: { output: release, buildResources: build }
+extraMetadata: { main: dist/desktop/main.js }
+npmRebuild: false
+publish: null
+files:
+  - dist/**
+  - "!dist/cli.js"
+  - package.json
+  # Optional speed-ups of ssh2, compiled for the computer that builds. One package then fits every processor.
+  - "!node_modules/cpu-features/**"
+  - "!node_modules/ssh2/lib/protocol/crypto/build/**"
+extraResources:
+  - { from: plugin, to: plugin, filter: [nx2upload.nso, nx2upload.nro, nx2-game.nro, nx2-game-LICENSES.txt, toolbox.json, VERSION, "kaicheat/**"] }
+mac:
+  category: public.app-category.utilities
+  icon: build/icon.icns
+  identity: "-"
+  hardenedRuntime: false
+  target: [{ target: dmg, arch: [arm64, x64] }, { target: zip, arch: [arm64, x64] }]
+  extendInfo:
+    NSAppSleepDisabled: true # or macOS slows the regular checks down when the window is hidden
+    NSLocalNetworkUsageDescription: Finds your console on this network and transfers files to and from it.
+win:
+  icon: build/icon.ico
+  target: [{ target: nsis, arch: [x64] }, { target: portable, arch: [x64] }]
+nsis: { oneClick: false, allowToChangeInstallationDirectory: true, artifactName: "${productName}-${version}-win-${arch}-setup.${ext}" }
+portable: { artifactName: "${productName}-${version}-win-${arch}-portable.${ext}" }
+linux:
+  icon: build/icon.png
+  category: Utility
+  synopsis: Files, homebrew, mods, cheats and saves for a Switch 2 with kaiHEN
+  maintainer: nx2upload <nx2upload@users.noreply.github.com>
+  target: [{ target: AppImage, arch: [x64, arm64] }, { target: deb, arch: [x64, arm64] }]
