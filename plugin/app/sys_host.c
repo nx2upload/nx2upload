@@ -10,10 +10,13 @@
 #include "app.h"
 #include "gfx.h"
 #include "usb.h"
+#include <arpa/inet.h>
+#include <netinet/in.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 static char g_root[512], g_launch[1024];
@@ -92,11 +95,24 @@ void sys_usb(bool on, void (*say)(const char *)) { if (on) usb_start(g_port, say
 unsigned sys_memory_mb(void) { return getenv("MEMORY") ? (unsigned)atoi(getenv("MEMORY")) : 9100; }
 
 static uint32_t g_px[SCREEN_W * SCREEN_H];
+// For tests: the helper's listening socket is gone and poll() does not say so, which is what the
+// console does when its network goes away.
+static void lose_port(int sig) {
+    (void)sig;
+    for (int fd = 3; fd < 200; fd++) {
+        struct sockaddr_in a = {0};
+        socklen_t n = sizeof a, m = sizeof(int);
+        int on = 0, u;
+        if (getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &on, &m) || !on || getsockname(fd, (struct sockaddr *)&a, &n) || ntohs(a.sin_port) != g_port) continue;
+        if ((u = socket(AF_INET, SOCK_DGRAM, 0)) >= 0) { dup2(u, fd); close(u); }
+    }
+}
 int main(int argc, char **argv) {
     if (argc < 5) return 2;
     snprintf(g_root, sizeof g_root, "%s", argv[1]);
     plat_host_root(argv[1]);
     signal(SIGPIPE, SIG_IGN);
+    signal(SIGUSR1, lose_port);
     g_port = getenv("PORT") ? atoi(getenv("PORT")) : 28699;
     if (getenv("RUNNING")) snprintf(g_running, sizeof g_running, "%s", getenv("RUNNING"));
     FILE *f = fopen(argv[2], "rb");

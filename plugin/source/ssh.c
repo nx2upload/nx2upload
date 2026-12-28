@@ -703,8 +703,8 @@ static void reap(bool all) {
         if (st == 2 || (all && st)) { plat_thread_join(t->thread); t->state = 0; }
     }
 }
-static void accept_one(int l) {
-    int fd = accept(l, NULL, NULL), one = 1;
+static void accept_one(int l, uint16_t knock) {
+    int fd = nx2d_accept(l, knock), one = 1;
     if (fd < 0) return;
     reap(false); // a session that ended during the wait gives its place up now, so quick commands in a row work
     seat *t = NULL;
@@ -738,7 +738,8 @@ static int listen_on(int port) {
 
 void nx2d_ssh_serve(int port, volatile bool *quit) {
     int type, l = -1;
-    uint64_t looked = 0;
+    uint16_t knock = 0;
+    uint64_t looked = 0, knocked = plat_now_ms();
     g_quit = quit;
     // Like the helper's own guard: when starting SSH ended the last run, it stays off this time.
     if (plat_stat(MARK, &type, NULL)) return;
@@ -770,8 +771,12 @@ void nx2d_ssh_serve(int port, volatile bool *quit) {
         if (l < 0) { plat_sleep_ms(500); continue; }
         struct pollfd p = {.fd = l, .events = POLLIN};
         int r = poll(&p, 1, 500);
-        if (r > 0 && (p.revents & POLLIN)) accept_one(l);
+        if (r > 0 && (p.revents & POLLIN)) accept_one(l, knock);
         else if (r > 0 || (r < 0 && errno != EINTR)) { close(l); l = -1; plat_sleep_ms(1000); } // the network went away
+        else if (r == 0 && plat_now_ms() - knocked >= NX2D_KNOCK_MS) {
+            knocked = plat_now_ms();
+            if (nx2d_shut(port, &knock)) { close(l); l = -1; looked = 0; }
+        }
     }
     g_on = false;
     if (l >= 0) close(l);

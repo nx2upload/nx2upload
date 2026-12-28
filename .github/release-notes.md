@@ -28,9 +28,10 @@ New here? Follow the [three steps in the README](https://github.com/nx2upload/nx
 
 ## What's new
 
-- **USB cable.** Undock the console, connect a cable at its bottom, open nx2uploader Companion, and nx2upload connects by itself. Windows and Linux need a [one-time setup](https://github.com/nx2upload/nx2upload/blob/main/docs/USB.md).
+- **USB cable**, about three times as fast as Wi-Fi in our test (32 MB/s). Undock the console, connect a cable at its bottom, open nx2uploader Companion, and nx2upload connects by itself. Windows and Linux need a [one-time setup](https://github.com/nx2upload/nx2upload/blob/main/docs/USB.md).
 - **Set up without Wi-Fi**, with the SD card and a cable.
 - The app and Companion both show whether you are connected by cable or network.
+- When the console loses its network, the helper now recovers by itself.
 - A plugin that is on the card twice is listed once.
 
 ## Good to know

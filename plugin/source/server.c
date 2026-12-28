@@ -1104,6 +1104,28 @@ static int open_socket(int type, int port) {
     return fd;
 }
 
+bool nx2d_shut(int port, uint16_t *from) {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return false;
+    struct timeval tv = {.tv_sec = 2};
+    struct linger now = {.l_onoff = 1}; // leaves nothing behind
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+    setsockopt(fd, SOL_SOCKET, SO_LINGER, &now, sizeof now);
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons((uint16_t)port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)}, me = {0};
+    socklen_t n = sizeof me;
+    bool shut = connect(fd, (struct sockaddr *)&a, sizeof a) < 0 && errno == ECONNREFUSED;
+    *from = !shut && !getsockname(fd, (struct sockaddr *)&me, &n) ? ntohs(me.sin_port) : 0;
+    close(fd);
+    return shut;
+}
+int nx2d_accept(int listener, uint16_t knock) {
+    struct sockaddr_in a = {0};
+    socklen_t n = sizeof a;
+    int fd = accept(listener, (struct sockaddr *)&a, &n);
+    if (fd >= 0 && knock && a.sin_addr.s_addr == htonl(INADDR_LOOPBACK) && ntohs(a.sin_port) == knock) { close(fd); return -1; }
+    return fd;
+}
+
 static void reap(bool all) {
     for (int i = 0; i < MAX_CLIENTS; i++) {
         slot *s = &g_slots[i];
@@ -1115,8 +1137,8 @@ static void reap(bool all) {
     }
 }
 
-static void accept_client(int listener) {
-    int fd = accept(listener, NULL, NULL);
+static void accept_client(int listener, uint16_t knock) {
+    int fd = nx2d_accept(listener, knock);
     if (fd < 0) return;
     reap(false);
     slot *s = NULL;
@@ -1179,6 +1201,8 @@ void nx2d_serve(int port, int ssh_port, volatile bool *quit) {
     logf_("nx2d %s", NX2D_VERSION);
     load_token();
     int tcp = -1, udp = -1;
+    uint16_t knock = 0;
+    uint64_t knocked = plat_now_ms();
     while (!*quit) {
         reap(false);
         if (g_ssh_port && g_healthy && !ssh && !(ssh = plat_thread_start_stack(ssh_main, NULL, 0x20000))) g_ssh_port = 0;
@@ -1188,10 +1212,20 @@ void nx2d_serve(int port, int ssh_port, volatile bool *quit) {
         struct pollfd p[2] = {{.fd = tcp, .events = POLLIN}, {.fd = udp, .events = POLLIN}};
         int r = poll(p, udp >= 0 ? 2 : 1, 500);
         if (r < 0 && errno != EINTR) p[0].revents = p[1].revents = POLLERR;
-        else if (r <= 0) continue;
+        else if (r <= 0) {
+            if (plat_now_ms() - knocked < NX2D_KNOCK_MS) continue;
+            knocked = plat_now_ms();
+            if (nx2d_shut(port, &knock)) {
+                logf_("the console closed the port, listening again");
+                close(tcp);
+                if (udp >= 0) close(udp);
+                tcp = udp = -1;
+            }
+            continue;
+        }
         if (udp >= 0 && (p[1].revents & POLLIN)) answer_discovery(udp);
         else if (udp >= 0 && p[1].revents) { close(udp); udp = -1; }
-        if (p[0].revents & POLLIN) accept_client(tcp);
+        if (p[0].revents & POLLIN) accept_client(tcp, knock);
         else if (p[0].revents) { // the network went away (sleep, airplane mode): start again
             logf_("network lost, listening again");
             close(tcp);

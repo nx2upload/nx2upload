@@ -15,6 +15,13 @@
 // ssh_port 0 = no SSH. SSH starts after nx2d_guard_ok() only.
 void nx2d_serve(int port, int ssh_port, volatile bool *quit);
 
+// When the network goes away, the console can drop a listening socket without telling poll().
+// This knocks at a port of this console: true = nothing listens there any more. *from is the
+// port that the knock came from, for nx2d_accept() to turn it away.
+#define NX2D_KNOCK_MS 3000
+bool nx2d_shut(int port, uint16_t *from);
+int nx2d_accept(int listener, uint16_t knock); // -1: nobody, or the knock
+
 // The log: the last 8 KiB in memory, and on the SD card in NX2D_CONFIG_DIR/helper.log, where it
 // survives a crash. Each line is flushed. At 256 KiB the file becomes helper.old.log.
 // nx2d_guard_begin() opens it.

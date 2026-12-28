@@ -31,6 +31,9 @@ let edge=true; for(const n of [0,1,495,496,497,511,512,1008,4096,261616,261631,2
 ok("the old session is back by itself",(await (await s.main()).list("/")).length>0);
 // many connections: never more than the helper serves, and numbers are used again
 { let good=0; for(let r=0;r<6;r++){const l=await Promise.all([1,2,3].map(async()=>{const q=new Session(prof,"auto",undefined,null,null,tun);try{await q.open();await (await q.main()).stat("/t");good++}catch{}return q}));await Promise.all(l.map(q=>q.close()));await sleep(120)} ok("connections come and go",good===18,good); }
+// the console's network goes away and takes the helper's listening socket with it
+{ const was=tun.link; app.kill("SIGUSR1"); await sleep(100); ok("the helper's port is gone",await tun.answers(1000)===false&&tun.link===was); const t1=Date.now(), q=new Session(prof,"auto",undefined,null,null,tun); let r="in"; try{await q.open();await (await q.main()).stat("/t")}catch(e){r=e.message} ok("the helper listens again by itself",r==="in"&&Date.now()-t1<8000,r+" "+(Date.now()-t1)+" ms"); await q.close();
+  await sleep(4000); const l=fs.readFileSync(R+"/config/nx2upload/helper.log","utf8"); ok("once, and its own knocks are no clients",l.split("listening again").length===2); }
 // broken frames: the console drops the link and a new greeting works
 { const was=tun.link; await cable.send(Buffer.from("rubbish")); await cable.send(frame(4,99)); await sleep(300); ok("rubbish: a new link, the app goes on",await until(()=>tun.link&&tun.link!==was,4000)&&app.code===undefined&&await tun.answers(1500)); }
 await s.close(); tun.close(); app.kill("SIGTERM"); await until(()=>app.code!==undefined); 
