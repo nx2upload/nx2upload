@@ -14,6 +14,7 @@ const TOKEN = "/config/nx2upload/token";
 const DISABLE = "/config/nx2upload/disable";
 export interface PluginInfo {
   name: string; size: number; autoStart: boolean; priority: number; status: string | null; loose: boolean;
+  /** A file of another size lies beside its folder. kaiHEN moves it in at the next start. */ replaced?: boolean;
   /** null: this connection cannot tell. */ running: boolean | null; closing: boolean;
 }
 export interface PluginList { plugins: PluginInfo[]; statusText: string; /** Why plugins cannot be started and stopped now, or null when they can. */ noControl: string | null }
@@ -45,8 +46,14 @@ export async function listPlugins(t: Transport): Promise<PluginList> {
     const tb = await readToolbox(t, e.name);
     plugins.push({ name: e.name, size: nso.size, autoStart: tb.auto_start !== false, priority: typeof tb.load_priority === "number" ? tb.load_priority : 50, status: statusOf(e.name), loose: false, ...now(e.name) });
   }
-  plugins.sort((a, b) => a.name.localeCompare(b.name));
-  return { plugins, statusText, noControl };
+  // Some apps, SeedSwap for one, put a fresh copy beside the folder every time. That is the same plugin, not a second one.
+  const one = plugins.filter((p) => {
+    const own = p.loose ? plugins.find((q) => !q.loose && q.name.toLowerCase() === p.name.toLowerCase()) : undefined;
+    if (own && own.size !== p.size) own.replaced = true;
+    return !own;
+  });
+  one.sort((a, b) => a.name.localeCompare(b.name));
+  return { plugins: one, statusText, noControl };
 }
 
 /** The names that kaiHEN accepts, less the ones that only cause trouble. */

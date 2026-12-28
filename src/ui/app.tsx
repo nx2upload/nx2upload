@@ -776,7 +776,7 @@ function Plugins({ s, ui, tabs, openLog }: { s: AppState; ui: Ui; tabs: ReactNod
   const order = async (p: PluginInfo): Promise<void> => { const r = await ui.ask({ title: `Start order of ${p.name}`, input: String(p.priority), body: "Plugins with a lower number start first. kaiHEN uses 50 when none is set.", actions: [{ label: "Save", value: "y", style: "main-action" }] }); if (r) await act(p.name, () => call("setPlugin", p.name, { priority: r.text.trim() }), "Saved for the next kaiHEN start"); };
   const del = async (p: PluginInfo): Promise<void> => {
     if (p.loose) {
-      if (await ui.ask({ title: `Delete the waiting file of ${p.name}?`, body: "Only plugins/" + p.name + ".nso is deleted. The plugin in its own folder stays as it is. A copy goes to your backup folder first.", actions: [{ label: "Delete", value: "y", style: "danger" }] })) await act(p.name, () => call("pluginDelete", p.name, true), "File deleted. A copy is in your backup folder.");
+      if (await ui.ask({ title: `Delete the waiting file of ${p.name}?`, body: "It was not started yet. A copy goes to your backup folder first.", actions: [{ label: "Delete", value: "y", style: "danger" }] })) await act(p.name, () => call("pluginDelete", p.name, true), "File deleted. A copy is in your backup folder.");
       return;
     }
     if (!(await ui.ask({ title: `Delete ${p.name}?`, body: <><p>Its folder is removed from the SD card. A copy goes to your backup folder on this computer first.</p>{p.running ? <p>It is stopped first.</p> : !live && <p>If it runs now, it runs on until the console restarts.</p>}{p.name.toLowerCase() === "ftpd" && <p><b>FTP access to this console needs this plugin.</b> Make sure that you have another way to connect.</p>}</>, actions: [{ label: "Delete", value: "y", style: "danger" }] }))) return;
@@ -792,7 +792,7 @@ function Plugins({ s, ui, tabs, openLog }: { s: AppState; ui: Ui; tabs: ReactNod
           const text = p.loose ? "Moves into its folder at next start" : !live ? last ?? "No result" : p.closing ? "Closing" : !p.running ? `Not running${last && !/^running/i.test(last) ? `. Last start: ${last}` : ""}` : /^running, but/i.test(last ?? "") ? last! : "Running";
           return <tr key={`${p.name}${p.loose ? "/loose" : ""}`}>
             <td title={p.name}><b>{p.name}</b></td>
-            <td title={text}>{wait && <span className="spin" />}<span className={/^running(;|$)/i.test(text) ? "good" : "dim"}>{text.replace(/^(running);.*/i, "$1")}</span></td>
+            <td title={text}>{wait && <span className="spin" />}<span className={/^running(;|$)/i.test(text) ? "good" : "dim"}>{text.replace(/^(running);.*/i, "$1")}</span>{p.replaced && <p className="dim small">Another copy takes over at the next start</p>}</td>
             <td className="r">{p.priority}</td><td className="r">{size(p.size)}</td>
             <td>{!p.loose && <button className="switch" role="switch" aria-label={`Start ${p.name} with kaiHEN`} title="Start with kaiHEN" aria-checked={p.autoStart} disabled={lock} onClick={() => void flip(p)} />}</td>
             <td><div className={`acts ${live ? "live" : ""}`}>
