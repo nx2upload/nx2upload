@@ -3,6 +3,7 @@
 #ifdef __SWITCH__
 #include "app.h"
 #include "gfx.h"
+#include "usb.h"
 #include <kaihen.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -205,6 +206,26 @@ unsigned sys_memory_mb(void) {
     return R_SUCCEEDED(svcGetInfo(&n, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0)) ? (unsigned)(n >> 20) : 0;
 }
 
+// Loopback only, so the pool is small next to what an app has. With less memory, smaller buffers.
+void sys_usb(bool on, void (*say)(const char *)) {
+    static bool sockets;
+    if (!on) {
+        usb_stop();
+        if (sockets) socketExit();
+        sockets = false;
+        return;
+    }
+    for (u32 max = 0x100000; !sockets && max >= 0x20000; max >>= 1) {
+        SocketInitConfig c = *socketGetDefaultInitConfig();
+        c.tcp_tx_buf_size = c.tcp_rx_buf_size = 0x20000;
+        c.tcp_tx_buf_max_size = c.tcp_rx_buf_max_size = max;
+        c.sb_efficiency = 8;
+        c.num_bsd_sessions = 12; // each connection has two threads that wait in a call
+        sockets = R_SUCCEEDED(socketInitialize(&c));
+    }
+    if (sockets) usb_start(28290, say); else say("USB: no memory for connections to the helper");
+}
+
 static unsigned keys_of(u64 d) {
     return (d & HidNpadButton_AnyUp ? KEY_UP : 0) | (d & HidNpadButton_AnyDown ? KEY_DOWN : 0) | (d & HidNpadButton_AnyLeft ? KEY_LEFT : 0) |
            (d & HidNpadButton_AnyRight ? KEY_RIGHT : 0) | (d & HidNpadButton_A ? KEY_A : 0) | (d & HidNpadButton_B ? KEY_B : 0) |
@@ -216,7 +237,7 @@ static void run(Framebuffer *fb) {
     padInitializeDefault(&pad);
     hidInitializeTouchScreen();
     padUpdate(&pad); // buttons that are still held from starting this program do not count
-    bool touched = true, blocked = false;
+    bool touched = true, blocked = false, awake = false;
     app_start();
     for (;;) {
         if (!appletMainLoop()) g_closing = true;
@@ -230,8 +251,8 @@ static void run(Framebuffer *fb) {
         if (app_must_stay() != blocked) { // HOME must not end this program in the middle of a reload
             blocked = !blocked;
             if (blocked) appletBeginBlockingHomeButton(0); else appletEndBlockingHomeButton();
-            appletSetAutoSleepDisabled(blocked);
         }
+        if (awake != (blocked || usb_state() == USB_LINKED)) appletSetAutoSleepDisabled(awake = !awake);
         if (!on) { if (app_ends_home()) __nx_applet_exit_mode = 1; break; }
         if (!app_dirty()) { svcSleepThread(16000000); continue; }
         u32 stride = 0;
@@ -240,6 +261,8 @@ static void run(Framebuffer *fb) {
         framebufferEnd(fb);
     }
     if (blocked) appletEndBlockingHomeButton();
+    if (awake) appletSetAutoSleepDisabled(false);
+    sys_usb(false, NULL);
 }
 int main(void) {
     Service ro;

@@ -68,3 +68,31 @@ continued as before. When one lane is lost, the transfer stops and all lanes are
 Empty path. Flags 1: the games on the HOME Menu as a JSON list (sizes in bytes by place, times in seconds since 1970,
 0 when unknown). Flags 2: deletes the game whose title ID is the first number, with its updates and DLC. sysinfo has
 `games: 1` when the helper knows it, from 0.0.17 on.
+
+## Over the USB cable
+
+nx2uploader Companion carries connections over a USB cable to the helper on the same console. The helper sees usual
+connections from 127.0.0.1, with the usual login. The app opens a local port that stands for the helper's.
+
+Device 057e:3000, one interface of class ff/ff/ff with a bulk endpoint each way, there while Companion is open. Each
+USB transfer is one frame, at most 256 KiB - 1:
+
+| Bytes | |
+|---|---|
+| 0-3 | `N2U1` |
+| 4 | type |
+| 5 | connection, 0 to 7 |
+| 6 | padding, 0 or 1 bytes at the end. No frame is a multiple of 512 bytes, so a short packet always ends it |
+| 7 | 0 |
+| 8-11 | value, big-endian |
+| 12-15 | payload size, big-endian, at most 261632 |
+
+| Type | From | |
+|---|---|---|
+| 1 HELLO | both | The app sends a random value. Companion ends all connections and answers with the same value and JSON: `v`, `app` (its version), `token` (the helper's, or "") |
+| 2 OPEN | app | A new connection |
+| 3 OPENED | Companion | value 0, or an error number |
+| 4 DATA | both | |
+| 5 CREDIT | both | value bytes were passed on, so as many more may come. Each direction of a connection starts with 1 MiB |
+| 6 CLOSE | both | Companion's is always the last frame of a connection. Then the number is free again |
+| 7 AGAIN | Companion | The two sides disagree: send HELLO again |

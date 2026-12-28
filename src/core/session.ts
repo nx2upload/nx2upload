@@ -7,13 +7,14 @@ import { Nx2dClient, NX2D_PORT, S2xferClient, S2XFER_PORT, SysInfo } from "../tr
 import { ftpPort, portOpen, probe, Services } from "../transport/discovery.js";
 import { Sw2Client, SW2_PORT } from "../transport/sw2.js";
 import type { Transport, TransportKind } from "../transport/types.js";
+import type { UsbTunnel } from "../transport/usb.js";
 import type { ConsoleProfile, Settings } from "./store.js";
 
 export interface Ports { nx2d: number; s2xfer: number; sw2: number; ftp: number }
 export const DEFAULT_PORTS: Ports = { nx2d: NX2D_PORT, s2xfer: S2XFER_PORT, sw2: SW2_PORT, ftp: FTP_PORT };
 
 export interface SessionStatus {
-  host: string; kind: TransportKind; services: Services; freeBytes: number | null; totalBytes: number | null;
+  host: string; /** Through the USB cable. */ cable: boolean; kind: TransportKind; services: Services; freeBytes: number | null; totalBytes: number | null;
   server: string; uptimeMs: number | null; runningApp: string | null; note: string | null;
   /** What the running helper says of itself. */ helper?: { version: string; sshPort: number; sshKey: string; awake: boolean };
 }
@@ -50,7 +51,10 @@ export class Session {
   private closed = false;
   private sw2: Sw2Client | null = null; // one for both uses, because it counts its connections
 
-  constructor(readonly profile: ConsoleProfile, private readonly prefer: Settings["prefer"], readonly ports: Ports = { ...DEFAULT_PORTS }, private readonly sw2Password: string | null = null, /** From an SD card that this app prepared. */ private readonly spareToken: string | null = null) {}
+  constructor(readonly profile: ConsoleProfile, private readonly prefer: Settings["prefer"], readonly ports: Ports = { ...DEFAULT_PORTS }, private readonly sw2Password: string | null = null, /** From an SD card that this app prepared. */ private readonly spareToken: string | null = null, /** Goes through the USB cable instead of the network. */ readonly cable: UsbTunnel | null = null) {}
+
+  /** Whether the helper takes connections now. */
+  helperAnswers(ms: number): Promise<boolean> { return this.cable ? this.cable.answers(ms) : portOpen(this.profile.host, this.ports.nx2d, ms); }
 
   private make(kind: TransportKind): Transport {
     if (kind === "sw2") return (this.sw2 ??= watched(new Sw2Client({ host: this.profile.host, port: this.ports.sw2, password: this.sw2Password })));
@@ -58,12 +62,24 @@ export class Session {
   }
   private plain(kind: Exclude<TransportKind, "sw2">): Transport {
     const host = this.profile.host;
+    if (this.cable) { if (!this.cable.link) throw new Error("The USB cable is not connected, or nx2uploader Companion is not open on the console."); return new Nx2dClient({ host: "127.0.0.1", port: this.cable.port, token: this.profile.token ?? "" }); }
     if (kind === "nx2d") return new Nx2dClient({ host, port: this.ports.nx2d, token: this.profile.token ?? "" });
     if (kind === "s2xfer") return new S2xferClient({ host, port: this.ports.s2xfer });
     return new FtpTransport({ host, port: this.ports.ftp });
   }
 
   async open(): Promise<void> {
+    if (this.cable) {
+      this.services = { nx2d: true, s2xfer: false, sw2: false, ftp: false };
+      this.kind = "nx2d";
+      const t = this.make("nx2d");
+      try { await t.connect(); await answers(t, NAMES.nx2d); } catch (e) {
+        await t.close().catch(() => {});
+        throw new Error(e instanceof SilentError ? e.message : `The cable works, but the helper on the console does not answer. Start it in nx2uploader Companion. (${(e as Error).message})`);
+      }
+      this.browse = t;
+      return;
+    }
     this.services = await probe(this.profile.host, this.ports);
     if (!this.services.ftp) { this.ports.ftp = await ftpPort(this.profile.host, this.ports.ftp); this.services.ftp = await portOpen(this.profile.host, this.ports.ftp); }
     log("probe", { host: this.profile.host, ports: this.ports, services: this.services, prefer: this.prefer, paired: !!this.profile.token });
@@ -117,7 +133,7 @@ export class Session {
   }
   async status(): Promise<SessionStatus> {
     const t = await this.main();
-    const base = { host: this.profile.host, kind: this.kind, services: this.services, note: this.note };
+    const base = { host: this.profile.host, cable: !!this.cable, kind: this.kind, services: this.services, note: this.note };
     if (t instanceof Nx2dClient) {
       const s: SysInfo = await t.sysinfo();
       return { ...base, server: `nx2upload helper ${s.version}`, freeBytes: s.freeBytes, totalBytes: s.totalBytes, uptimeMs: s.uptimeMs, runningApp: /^0+$/.test(s.runningApp) ? null : s.runningApp, helper: { version: s.version, sshPort: s.sshPort ?? 0, sshKey: s.sshKey ?? "", awake: s.awake === true } };

@@ -3,6 +3,7 @@
 #include "jpeg.h"
 #include "app.h"
 #include "gfx.h"
+#include "usb.h"
 #include <ctype.h>
 #include <stdarg.h>
 #include <time.h>
@@ -160,13 +161,34 @@ static bool auto_set(const char *name, bool on) {
     return ok;
 }
 
+// ---- the USB cable ----
+// Its lines come from other threads; the log is written by this program's main thread only.
+static struct { pthread_mutex_t lock; char line[8][200]; int count; } g_said = {.lock = PTHREAD_MUTEX_INITIALIZER};
+static void usb_says(const char *t) {
+    pthread_mutex_lock(&g_said.lock);
+    if (g_said.count < 8) snprintf(g_said.line[g_said.count++], sizeof g_said.line[0], "%s", t);
+    pthread_mutex_unlock(&g_said.lock);
+}
+static void usb_log(void) {
+    static int was = -1;
+    pthread_mutex_lock(&g_said.lock);
+    for (int i = 0; i < g_said.count; i++) note("%s", g_said.line[i]);
+    g_said.count = 0;
+    pthread_mutex_unlock(&g_said.lock);
+    if (usb_state() != was) { was = usb_state(); g_next = 0; g_dirty = true; }
+}
+
 // ---- jobs ----
 static void *work(void *a) {
     (void)a;
     char text[512] = "";
     bool ok, dead = false, still = false;
     uint32_t rc = 0;
-    if (g_job.reload) ok = sys_reload(text, sizeof text, &dead);
+    if (g_job.reload) {
+        sys_usb(false, NULL); // a reload ends the services that the cable needs
+        ok = sys_reload(text, sizeof text, &dead);
+        if (!dead) sys_usb(true, usb_says);
+    }
     else ok = (rc = sys_plugin_action(g_job.name, g_job.act, &still)) == 0;
     pthread_mutex_lock(&g_job.lock);
     if (g_job.running) { g_job.ok = ok; g_job.dead = dead; g_job.still = still; g_job.rc = rc; memcpy(g_job.text, text, sizeof text); g_job.done = true; }
@@ -275,6 +297,9 @@ static void home_rows(void) {
         add(R_AUTO, g_auto, "Start with kaiHEN", g_auto ? "The helper starts each time kaiHEN does" : "Start it here when you need it");
         if (g_key || g_key_off) add(R_SSH, g_key, "SSH and SFTP", !g_key ? "Off" : g_st.ssh_port ? "On, at port 2022" : "On. It runs once the helper has run for half a minute.");
         else add(0, -1, "SSH and SFTP", "Off. nx2upload on your computer turns it on when it connects.");
+        static const char *const CABLE[] = {"Off", "The console does not give this app the port. The Log page says more.", "Undock the console and connect it at the bottom. Keep this app open.", "A computer is connected. Open nx2upload there.", "nx2upload on your computer uses it. Keep this app open."};
+        int u = usb_state();
+        if ((r = add(0, -1, "USB cable", CABLE[u]))) r->tone = u == USB_LINKED ? GOOD : u == USB_FAILED ? WARN : DIM;
     }
 }
 static int by_title(const void *a, const void *b) { return strcasecmp(((const row *)a)->title, ((const row *)b)->title); }
@@ -1163,6 +1188,7 @@ void app_start(void) {
     load();
     note("---- app %s starts, kaiHEN %s, helper %s", sys_version(), sys_hen() ? "answers" : "does not answer", g_state == PLUG_RUNNING ? "runs" : g_there ? "does not run" : "is not installed");
     if (sys_hen() && g_there && g_state == PLUG_STOPPED && !g_off && !g_skipped) act(D_START, HELPER);
+    sys_usb(true, usb_says);
 }
 bool app_must_stay(void) { return g_job.running && g_job.reload; }
 bool app_ends_home(void) { return g_dead; }
@@ -1170,6 +1196,7 @@ bool app_dirty(void) { return g_dirty; }
 
 bool app_step(sys_input in) {
     job_check();
+    if (!g_dead) usb_log();
     if (!g_job.running && !g_dead && sys_ms() >= g_next) {
         bool fresh = g_next == 0;
         refresh();
@@ -1277,13 +1304,13 @@ static void draw_home(void) {
         gfx_text((float)c.x + 26, c.y + 146, 19, DIM, c.w - 52, t);
         return;
     }
-    bool up = g_state == PLUG_RUNNING, used = g_has_st && g_st.clients;
-    snprintf(t, sizeof t, !g_net ? "Not on a network" : used ? "Connected" : up ? "Ready for your computer" : "The helper is not running");
-    gfx_round((rect){c.x + 28, c.y + 30, 12, 12}, 6, g_net && up ? GOOD : WARN);
+    bool up = g_state == PLUG_RUNNING, used = g_has_st && g_st.clients, cable = usb_state() == USB_LINKED;
+    snprintf(t, sizeof t, cable ? "Connected by USB cable" : !g_net ? "Not on a network" : used ? "Connected" : up ? "Ready for your computer" : "The helper is not running");
+    gfx_round((rect){c.x + 28, c.y + 30, 12, 12}, 6, (g_net || cable) && up ? GOOD : WARN);
     gfx_text((float)c.x + 52, c.y + 36, 20, DIM, 0, t);
-    gfx_text((float)c.x + 26, c.y + 90, g_net ? 50 : 30, INK, c.w - 52, g_net ? g_addr : "Airplane mode may be on");
+    gfx_text((float)c.x + 26, c.y + 90, g_net ? 50 : 30, INK, c.w - 52, g_net ? g_addr : cable ? "No network needed" : "Airplane mode may be on");
     if (used) snprintf(t, sizeof t, "%u %s open from the computer", (unsigned)g_st.clients, g_st.clients == 1 ? "connection" : "connections");
-    else snprintf(t, sizeof t, !g_net ? "nx2upload on your computer needs both on the same network." : up ? "nx2upload on your computer finds this console by itself, or type this address." : g_there ? "Start it below." : "Install it from nx2upload on your computer.");
+    else snprintf(t, sizeof t, !g_net ? cable ? "Keep this app open while you use the cable." : "Connect a USB cable, or put both on the same network." : up ? "nx2upload on your computer finds this console by itself, or type this address." : g_there ? "Start it below." : "Install it from nx2upload on your computer.");
     gfx_text((float)c.x + 26, c.y + 142, 19, DIM, c.w - 52, t);
 }
 static void draw_rows(void) {

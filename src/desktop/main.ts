@@ -7,6 +7,7 @@ import { explain } from "../core/explain.js";
 import { errorOf, log, logTo } from "../core/log.js";
 import { thisCopy } from "../core/update.js";
 import { type AppState, createApi } from "./api.js";
+import { closeUsbWindow, tcpCable, usbCable } from "./cable.js";
 import { CLIP_SCHEME } from "./clips.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -85,6 +86,7 @@ function start(): void {
     startDrag: (files) => win?.webContents.startDrag({ file: files[0], files, icon: nativeImage.createFromPath(icon).resize({ width: 48 }) }),
     shrinkPicture: (b) => { const i = nativeImage.createFromBuffer(b); return i.isEmpty() ? null : (i.getSize().width > 256 ? i.resize({ width: 256, quality: "best" }) : i).toJPEG(88); },
     openLink: async (url) => { await shell.openExternal(url); }, // checked by the API: https only
+    cable: () => (process.env.NX2_USB_TCP ? tcpCable(Number(process.env.NX2_USB_TCP)) : usbCable(here)),
     openPath: async (p) => { await mkdir(p, { recursive: true }); const e = await shell.openPath(p); if (e) throw new Error(e); },
   }, (s) => { if (win && !win.isDestroyed()) win.webContents.send("nx2:state", s); show(s); });
 
@@ -109,15 +111,16 @@ function start(): void {
     win.once("ready-to-show", () => win?.show());
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
-    win.on("closed", () => log("window closed"));
+    win.on("closed", () => { log("window closed"); if (process.platform !== "darwin") closeUsbWindow(); }); // the hidden window alone must not keep the app open
     win.webContents.on("console-message", (e) => { if (e.level === "warning" || e.level === "error") log(`page ${e.level}`, { message: e.message, line: e.lineNumber }); });
     void win.loadFile(page);
   };
   // No Reload: it would throw away what is open. The page handles that shortcut as Refresh.
   Menu.setApplicationMenu(process.platform === "darwin" ? Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { label: "View", submenu: [{ role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "togglefullscreen" }] }, { role: "windowMenu" }]) : null);
   open();
+  core.startUsb();
   if (app.isPackaged) core.watchUpdates();
-  app.on("activate", () => { if (!BrowserWindow.getAllWindows().length) open(); });
+  app.on("activate", () => { if (!win || win.isDestroyed()) open(); });
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
 
   let leaving = false;

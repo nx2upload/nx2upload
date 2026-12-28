@@ -4,7 +4,8 @@ import { copyFileSync, mkdirSync } from "node:fs";
 mkdirSync("dist/ui", { recursive: true });
 await build({ entryPoints: ["src/ui/app.tsx"], outfile: "dist/ui/app.js", bundle: true, minify: true, jsx: "automatic", target: "chrome130", define: { "process.env.NODE_ENV": '"production"' } });
 await build({ entryPoints: ["src/desktop/preload.cts"], outfile: "dist/desktop/preload.cjs", bundle: true, platform: "node", format: "cjs", external: ["electron"] });
-for (const f of ["index.html", "style.css"]) copyFileSync(`src/ui/${f}`, `dist/ui/${f}`);
+await build({ entryPoints: ["src/desktop/usb-preload.cts"], outfile: "dist/desktop/usb-preload.cjs", bundle: true, platform: "node", format: "cjs", external: ["electron"] });
+for (const f of ["index.html", "style.css", "usb.html"]) copyFileSync(`src/ui/${f}`, `dist/ui/${f}`);
 copyFileSync("build/icon.png", "dist/ui/icon.png");
 // The licenses of what is inside go with the app.
 mkdirSync("dist/licenses", { recursive: true });

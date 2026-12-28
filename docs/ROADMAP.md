@@ -6,6 +6,8 @@ it for.
 
 ## Next: 0.1.1
 
+- **USB cable** instead of Wi-Fi, for everything, while nx2uploader Companion is open. Built on the USB code of
+  [s2xfer](https://github.com/imsynapse/s2xfer). *(done)*
 - **Faster transfers.** Better use of the network and the SD card when big files are sent. Interrupted uploads still
   continue where they stopped, and every file is still checked.
 - **One row per plugin** in the kaiHEN list, also when an app left a second copy of a plugin on the card. *(done)*
@@ -19,15 +21,13 @@ it for.
   - It goes one way, from the folder to the console.
   - It never deletes anything on the console by itself.
   - It leaves saves, captures and `/Nintendo` alone, and asks when a file changed on both sides.
-- **USB cable.** Everything over a cable instead of Wi-Fi, first while nx2uploader Companion is open. It would build on
-  the USB code of [s2xfer](https://github.com/imsynapse/s2xfer).
 
 ## Being looked at
 
 - **SW2Transfer inside the console service**, for its transfer speed, with its web page, command line and FTP. It
   depends on a licence that allows it, and on how much it adds to our own faster transfers.
 - **Starting games from the computer.** Apps can be started already.
-- **USB while a game runs.**
+- **USB while a game runs**, and USB on Windows without setting up a driver by hand.
 
 ## Later
 

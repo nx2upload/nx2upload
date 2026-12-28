@@ -64,8 +64,10 @@ function Connect({ s, ui }: { s: AppState; ui: Ui }) {
   const choose = (): void => { started = true; setAuto(false); };
   const go = (h: string): void => { started = true; void ui.run(async () => {
     setWay(null);
-    try { await call("connect", h); } catch (e) { if (/SW2Transfer.*password/i.test((e as Error).message)) { if (!(await enterSw2Password(ui, h))) { setAuto(false); throw e; } } else { setAuto(false); void check(h.trim()); throw e; } }
+    try { await call("connect", h); } catch (e) { if (/SW2Transfer.*password/i.test((e as Error).message)) { if (!(await enterSw2Password(ui, h))) { setAuto(false); throw e; } } else { setAuto(false); if (!/^usb(-|$)/.test(h)) void check(h.trim()); throw e; } }
   }); };
+  const cable = s.usb.phase === "ready";
+  useEffect(() => { if (cable && !started && !s.connecting) go("usb"); }, [cable]); // eslint-disable-line react-hooks/exhaustive-deps
   // Looks again every few seconds, so that a console shows up when it wakes. On the very first
   // use, with one console in sight, there is nothing to choose: connect.
   const now = useRef({ s, go, only });
@@ -74,7 +76,7 @@ function Connect({ s, ui }: { s: AppState; ui: Ui }) {
     let gone = false, t: ReturnType<typeof setTimeout> | undefined;
     const round = async (quiet: boolean): Promise<void> => {
       const one = now.current.only;
-      if (!started && one && !now.current.s.connecting) {
+      if (!started && one && !one.host.startsWith("usb-") && !now.current.s.connecting) {
         const way = await call("reach", one.host).catch(() => null);
         if (gone) return;
         if (!started && way && Object.values(way.services).some(Boolean)) { now.current.go(one.host); return again(); }
@@ -84,7 +86,7 @@ function Connect({ s, ui }: { s: AppState; ui: Ui }) {
       const hosts = [...new Set(l.map((f) => f.host))];
       if (!started && !now.current.s.consoles.length && !now.current.s.connecting && hosts.length === 1 && !typed.current) now.current.go(hosts[0]);
       // Something else answers and the paired one does not: its address may have changed.
-      if (!started && one && hosts.length && !hosts.includes(one.host)) setAuto(false);
+      if (!started && one && !one.host.startsWith("usb-") && hosts.length && !hosts.includes(one.host)) setAuto(false);
       again();
     };
     const again = (): void => { t = setTimeout(() => void round(true), 6000); };
@@ -94,15 +96,16 @@ function Connect({ s, ui }: { s: AppState; ui: Ui }) {
   const fresh = [...new Set((found ?? []).map((f) => f.host))].filter((h) => !s.consoles.some((c) => c.host === h));
   const busy = !!s.connecting, first = !s.consoles.some((c) => c.paired), [more, setMore] = useState(false);
   if (auto && only) return <div className="body"><div className="welcome"><div className="hello"><img src="icon.png" alt="" width={64} height={64} />
-    <h1 role="status">{busy ? `Connecting to ${only.name}…` : `Looking for ${only.name}…`}</h1><p className="dim">{busy || !found ? <span className="spin" style={{ display: "inline-block" }} /> : "It does not answer yet. It must be awake, with airplane mode off, and on the same network as this computer. This app connects as soon as it answers."}</p>
+    <h1 role="status">{busy ? `Connecting to ${only.name}…` : `Looking for ${only.name}…`}</h1><p className="dim">{busy || !found ? <span className="spin" style={{ display: "inline-block" }} /> : only.host.startsWith("usb-") ? "Open nx2uploader Companion on the console and connect the USB cable at its bottom." : "It does not answer yet. It must be awake, with airplane mode off, and on the same network as this computer. This app connects as soon as it answers."}</p>
     {!busy && <button className="btn" onClick={choose}>Choose another console</button>}</div></div></div>;
   return <div className="body"><div className="welcome">
-    <div className="hello"><img src="icon.png" alt="" width={64} height={64} /><h1>Connect to your Switch 2</h1><p className="dim">The console needs kaiHEN, and must be on the same network as this computer.</p></div>
+    <div className="hello"><img src="icon.png" alt="" width={64} height={64} /><h1>Connect to your Switch 2</h1><p className="dim">The console needs kaiHEN. Use the same network as this computer, or a USB cable.</p></div>
     <form className="inline" onSubmit={(e) => { e.preventDefault(); go(host); }} style={{ flexWrap: "wrap" }}><label htmlFor="address" className="dim small" style={{ flexBasis: "100%" }}>Not found below? Type the address that the console shows. A port is optional.</label>
       <input id="address" type="text" style={{ flex: 1 }} placeholder="192.168.1.20 or 192.168.1.20:5000" aria-label="Console address" value={host} onChange={(e) => { typed.current = true; setHost(e.target.value); }} spellCheck={false} />
       <button className="btn main-action" disabled={busy || !host.trim()}>{busy ? `Connecting to ${s.connecting}…` : "Connect"}</button>
     </form>
     {way ? <Checklist r={way} busy={checking} again={() => void check(asked.current)} /> : checking && <p className="dim" role="status"><span className="spin" style={{ display: "inline-block", verticalAlign: "-4px" }} /> Checking the way to the console…</p>}
+    <div className="rows"><div className="row"><span className={`mark ${cable ? "on" : ""}`}><Icon n="plugins" /></span><div className="grow"><b>USB cable</b><p className="dim small">{USB_SAYS[s.usb.phase]}</p></div>{cable && <button className="btn main-action" disabled={busy} onClick={() => go("usb")}>Connect</button>}</div></div>
     {(s.consoles.length > 0 || fresh.length > 0) && <div className="rows">
       {fresh.map((h) => <div className="row" key={h}><span className="mark on"><Icon n="connect" /></span><div className="grow"><b>{h}</b><p className="dim small">Found on this network{found?.filter((f) => f.host === h).map((f) => `, ${LINK[f.service]}`).join("")}</p></div><button className="btn" disabled={busy} onClick={() => go(h)}>Connect</button></div>)}
       {[...s.consoles].sort((a, b) => b.lastSeen - a.lastSeen).map((c) => <div className="row" key={c.host}><span className={`mark ${found?.some((f) => f.host === c.host) ? "on" : ""}`}><Icon n="games" /></span><div className="grow"><b className="cut">{c.name}</b><p className="dim small">{c.name !== c.host && `${c.host}, `}{found?.some((f) => f.host === c.host) ? "online" : `last used ${new Date(c.lastSeen).toLocaleDateString()}`}{c.paired && ", helper paired"}</p></div>
@@ -118,6 +121,14 @@ function Connect({ s, ui }: { s: AppState; ui: Ui }) {
       : <div className="inline"><button className="btn quiet" onClick={() => setMore(true)}><Icon n="plus" />Set up another console</button></div>}
   </div></div>;
 }
+
+const LINUX = (window as unknown as { nx2: { platform: string } }).nx2.platform === "linux", WINDOWS = (window as unknown as { nx2: { platform: string } }).nx2.platform === "win32";
+const USB_SAYS: Record<AppState["usb"]["phase"], string> = {
+  none: "Undock the console, connect the cable at its bottom, and open nx2uploader Companion.",
+  trying: "A console is connected. Waiting for nx2uploader Companion…",
+  ready: "A Switch 2 is connected and ready.",
+  blocked: `A console is connected, but ${WINDOWS ? "Windows needs a driver for it" : LINUX ? "Linux does not let this app use it" : "this computer does not let this app use it. Close other programs that use it, such as Android File Transfer"}.${WINDOWS || LINUX ? " It needs a setup, once: see docs/USB.md at github.com/nx2upload/nx2upload." : ""}`,
+};
 
 // ---- files ----
 const ARCHIVES = /\.(zip|7z|rar|tar|tgz|tar\.(gz|xz|bz2|zst))$/i;
@@ -1013,6 +1024,7 @@ function App() {
     <div className="foot"><Now s={s} open={() => setPage("transfers")} />{st && st.freeBytes !== null && <div className="space"><span className="small num"><Icon n="card" size={14} /> {size(st.freeBytes)} free{st.totalBytes && <span className="dim"> of {size(st.totalBytes)}</span>}</span>{st.totalBytes && <div className={`bar ${st.freeBytes / st.totalBytes < 0.05 ? "full" : ""}`}><i style={{ width: `${(1 - st.freeBytes / st.totalBytes) * 100}%` }} /></div>}</div>}</div>
   </aside><main className="main">
     <UpdateLine s={s} ui={ui} />
+    {s.status && !s.status.cable && s.usb.phase === "ready" && !s.connecting && <div className="note split" style={{ margin: "12px 20px 0" }}><span style={{ flex: 1 }}>A Switch 2 is connected by USB cable.</span><button className="link" onClick={() => void ui.run(() => call("connect", "usb"))}>Use the cable</button></div>}
     {st?.note && <div className="note split" style={{ margin: "12px 20px 0" }}><span>{st.note}</span>{/SW2Transfer.*password/i.test(st.note) && <button className="link" onClick={() => void ui.run(() => enterSw2Password(ui, st.host))}>Enter it</button>}</div>}
     {s.task && <div className="note split" style={{ margin: "12px 20px 0" }} role="status"><span className="cut">{s.task.what}: {s.task.detail}</span><button className="link" onClick={() => void call("taskCancel")}>Cancel</button></div>}
     <Fence key={page}>{!st && !local ? <Connect s={s} ui={ui} /> : page === "store" ? <Store s={s} ui={ui} /> : page === "transfers" ? <Transfers s={s} ui={ui} /> : page === "log" ? <LogPage s={s} ui={ui} save={() => void exportLogs(ui)} /> : page === "settings" ? <SettingsPage s={s} ui={ui} leave={() => void leave()} /> : page === "games" ? <Games s={s} ui={ui} /> : page === "home" ? <Home s={s} ui={ui} top={<HelperPanel s={s} ui={ui} open={() => setPage("plugins")} />} go={(p) => setPage(p as Page)} /> : page === "mods" ? <ModsPage s={s} ui={ui} /> : page === "cheats" ? <CheatsPage s={s} ui={ui} /> : page === "captures" ? <Captures s={s} ui={ui} /> : page === "library" ? <Library s={s} ui={ui} reveal={reveal} /> : page === "plugins" ? <KaihenPage s={s} ui={ui} openLog={() => setPage("log")} /> : page === "saves" ? <SavesPage s={s} ui={ui} /> : page === "backups" ? <Backups s={s} ui={ui} /> : <Files s={s} ui={ui} dir={dir} setDir={setDir} find={find} found={found} />}</Fence>

@@ -9,6 +9,7 @@
 #include "../source/server.h"
 #include "app.h"
 #include "gfx.h"
+#include "usb.h"
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -86,6 +87,7 @@ uint32_t sys_save_open(const sys_save *s, char *folder, size_t cap) {
     return 0;
 }
 void sys_save_close(void) {}
+void sys_usb(bool on, void (*say)(const char *)) { if (on) usb_start(g_port, say); else usb_stop(); }
 unsigned sys_memory_mb(void) { return getenv("MEMORY") ? (unsigned)atoi(getenv("MEMORY")) : 9100; }
 
 static uint32_t g_px[SCREEN_W * SCREEN_H];
@@ -139,6 +141,7 @@ int main(int argc, char **argv) {
         }
     }
     printf("ended %d home %d launch %s\n", !on, app_ends_home(), g_launch);
+    sys_usb(false, NULL);
     if (g_helper) { g_quit = true; plat_thread_join(g_helper); }
     free(font);
     return 0;

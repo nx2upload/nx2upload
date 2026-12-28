@@ -26,6 +26,7 @@ The app "nx2uploader Companion" in the homebrew menu.
 - Every file is checked by checksum, or read back over FTP, before it replaces the old one
 - Resume, retry with growing pauses, pause, "Send next" for a waiting file
 - Refuses what does not fit before sending, where the connection reports free space (FTP does not)
+- USB cable instead of Wi-Fi, for everything, while Companion is open on the console
 - Comparison before sending: new, other size, same size. Send all, only new, or new and changed
 - Speed, time so far, time left, and "Stalled" after 15 seconds without a byte
 - Keeps the computer awake while something runs. Progress on the dock or taskbar, notice at the end
@@ -185,6 +186,6 @@ PORTING.md lists what ps5upload has and which Switch 2 tools could provide it.
 | Start games from the app | Companion launches NROs only. Whether BreRun or SeedSwap accept a file to start is not known. |
 | Install NUP, NSZ and XCI | Their files are unsigned, compressed or signed for a card. See GAMES.md. |
 | Start a dump from this computer | KaiDump has no remote control. |
-| USB | Planned, see ROADMAP.md. s2xfer has a USB mode. It needs a native USB library on all three systems. |
+| USB while a game runs | The cable works while Companion is open. See ROADMAP.md. |
 | Mods straight from GameBanana | KaiMods on the console can. Here, download the file first. |
 | Phone and browser access | Would open the console to the network through this computer. Needs a login design first. |

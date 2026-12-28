@@ -1,6 +1,6 @@
 {
   "name": "nx2upload",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Desktop app and console companion for a Switch 2 with kaiHEN: files, homebrew, mods, cheats, saves and captures.",
   "author": {

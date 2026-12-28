@@ -43,4 +43,5 @@ typedef struct { uint64_t app; uint8_t uid[16]; char user[33]; } sys_save;
 int sys_saves(uint64_t app, sys_save *out, int max);
 uint32_t sys_save_open(const sys_save *s, char *folder, size_t cap); // 0: its files are in this folder
 void sys_save_close(void);
+void sys_usb(bool on, void (*say)(const char *line)); // the cable to the computer; off before this program's services end
 unsigned sys_memory_mb(void);                          // what the game under this app has; 0: unknown

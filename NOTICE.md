@@ -22,7 +22,7 @@ Written against: a7f151c36c46
 
 https://github.com/imsynapse/s2xfer
 By imsynapse. License: GPL-3.0.
-This app talks to it. Transfers, and the frame format of the helper.
+This app talks to it. Transfers, the frame format of the helper, and the USB cable: Companion's USB code is adapted from it.
 Written against: e2386e4350c8
 
 ## NXGallery

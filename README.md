@@ -1,6 +1,6 @@
 <p align="center"><img src="build/icon.png" width="128" alt=""></p>
 <h1 align="center">nx2upload</h1>
-<p align="center"><b>Manage your Switch 2 from your computer.</b><br>Files, homebrew, games, saves, mods, cheats and screenshots, over your home Wi-Fi.<br>For Windows, macOS and Linux.</p>
+<p align="center"><b>Manage your Switch 2 from your computer.</b><br>Files, homebrew, games, saves, mods, cheats and screenshots, over your home Wi-Fi or a USB cable.<br>For Windows, macOS and Linux.</p>
 <p align="center"><a href="https://github.com/nx2upload/nx2upload/releases"><b>Download</b></a> · <a href="#getting-started">Getting started</a> · <a href="#help">Help</a> · <a href="#credits"><b>Credits</b></a></p>
 
 > **You need a Switch 2 that already runs [kaiHEN](https://github.com/ouncebrew/kaihen).** nx2upload does not jailbreak a console.
@@ -55,6 +55,16 @@ nx2upload offers to install **nx2uploader Companion** on the console. Say yes. T
 
 That's it. nx2upload tells you when a new version is out, and updates itself with one click. From now on the console connects by itself whenever kaiHEN runs, and you don't need OunceShell for this any more.
 
+### Use a USB cable instead of Wi-Fi
+
+Once Companion is installed, you can also use a cable. The console doesn't need a network for this.
+
+1. Take the console out of the dock and connect a USB cable from your computer to the port at its **bottom**. The cable must be one for data, not only for charging.
+2. Open **nx2uploader Companion** on the console and keep it open.
+3. Open nx2upload on your computer. It connects by itself. If it's already connected over Wi-Fi, choose **Use the cable**.
+
+On a Mac this needs nothing else. **Windows and Linux need a [one-time setup](docs/USB.md).**
+
 ## Staying safe
 
 - **Don't update your console.** A system update can remove kaiHEN for good.
@@ -95,7 +105,7 @@ Choose **Export logs** on the **Log** page, then [open an issue](https://github.
 | **[KaiMods](https://github.com/jasdhfafdsf-web/KaiMods)** | jasdhfafdsf-web | Mods: conversion of downloads, conflicts, turning on and off, undo. Its files are compiled unchanged. |
 | **[ps5upload](https://github.com/phantomptr/ps5upload)** | phantomptr | The list of features to have, and the overall idea. |
 | **[SW2Transfer](https://github.com/Rodpad/SW2Transfer)** | Rodpad | Fast transfers. Written from the HTTP API in its README. |
-| **[s2xfer](https://github.com/imsynapse/s2xfer)** | imsynapse | Transfers, and the frame format of the helper. |
+| **[s2xfer](https://github.com/imsynapse/s2xfer)** | imsynapse | Transfers, the frame format of the helper, and the USB cable: Companion's USB code is adapted from it. |
 | **[NXGallery](https://github.com/wowilookgood/NXGallery)** | Jonathan Verbeek; Switch 2 port by wowilookgood | Screenshots and clips in the console's storage. |
 | **[switch-cheats-db](https://github.com/HamletDuFromage/switch-cheats-db)** | HamletDuFromage and the authors of the cheats | The cheats themselves. |
 | **[stb_truetype](https://github.com/nothings/stb)** | Sean Barrett | Draws the text of the app on the console. Public domain, or MIT. |
