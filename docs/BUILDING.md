@@ -43,5 +43,9 @@ which version, under which license, and where the source is.
 2. Rebuild the console programs and commit them.
 3. Run the build script on each system, and add the installers to a release on GitHub.
 
+Apps that are installed already look at the releases of this repository, find the newest full release (not a draft or
+a pre-release) and update themselves from it. For that, the tag has to be `v` and the version, and the files have to keep the
+names that the build scripts give them. The macOS app updates from the `.zip`, so add that one too.
+
 The parts of the app are described in [ARCHITECTURE.md](ARCHITECTURE.md), and how to follow changes in other projects
 in [PORTING.md](PORTING.md).

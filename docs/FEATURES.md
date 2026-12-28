@@ -31,6 +31,11 @@ The app "nx2uploader Companion" in the homebrew menu.
 - Keeps the computer awake while something runs. Progress on the dock or taskbar, notice at the end
 - Sends what is inside zip, 7z, rar and tar archives
 
+### Updates of this app
+- Looks for a new version when it starts and every six hours, and shows what is new. Can be turned off in Settings
+- Updates with one click: downloads, checks the checksum, replaces itself and reopens. Settings stay
+- The Linux .deb leads to the download page instead
+
 ### Files
 - Browse, filter, sort, rename, new folder, edit text files, checksum
 - Trash on the SD card with Undo and Put back. "Delete for good" is separate
@@ -182,5 +187,4 @@ PORTING.md lists what ps5upload has and which Switch 2 tools could provide it.
 | Start a dump from this computer | KaiDump has no remote control. |
 | USB | s2xfer has a USB mode. It needs a native USB library on all three systems. |
 | Mods straight from GameBanana | KaiMods on the console can. Here, download the file first. |
-| Updates of this app by itself | Planned. |
 | Phone and browser access | Would open the console to the network through this computer. Needs a login design first. |

@@ -42,5 +42,7 @@ export interface Settings {
   /** Keep the console from sleeping while this app is connected through the helper. */
   stayAwake: boolean;
   theme: "system" | "light" | "dark";
+  /** Look for new versions of this app. */ autoUpdate: boolean;
+  /** The version that the user does not want to hear about. */ updateIgnored: string;
   /** Let programs on this computer read the console through this app. */ agent: boolean;
 }

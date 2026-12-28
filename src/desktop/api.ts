@@ -40,6 +40,7 @@ import { portOpen, discover, findByAddress, Found, searched } from "../transport
 import { Nx2dClient } from "../transport/frame.js";
 import { Opened, openOnConsole } from "../core/open.js";
 import { makeKey } from "../transport/ssh.js";
+import { type Copy, Updater, type UpdateState } from "../core/update.js";
 import { assertSdPath, basenameSd, DirEntry, EntryType, HashResult, joinSd, Transport } from "../transport/types.js";
 
 export interface ModGame extends Face { mods: number }
@@ -49,6 +50,7 @@ export interface Shell {
   /** The system's dialog for saving. It asks before it replaces a file. */ saveAs(name: string): Promise<string | null>;
   openPath(p: string): Promise<void>;
   /** Hands files to the system's drag and drop. */ startDrag?(files: string[]): void;
+  /** How this copy of the app was installed. */ copy: Copy; quit(): void;
   /** For checks. */ agentPort?: number;
   /** For checks. */ kaidumpPort?: number; galleryPort?: number;
   openLink(url: string): Promise<void>;
@@ -56,7 +58,7 @@ export interface Shell {
 }
 export interface PublicConsole { host: string; name: string; paired: boolean; lastSeen: number }
 export interface AppState {
-  version: string; settings: Settings; consoles: PublicConsole[]; status: SessionStatus | null; connecting: string | null;
+  version: string; update: UpdateState; settings: Settings; consoles: PublicConsole[]; status: SessionStatus | null; connecting: string | null;
   jobs: Job[]; queuePaused: boolean; helperBundled: boolean; /** Ask whether to install the helper on this console. */ helperOffer: boolean; /** A newer helper is in this app. from null: unknown. */ helperUpdate: { from: string | null; to: string } | null;
   /** on: kept awake now. old: needs a newer helper. link: needs the helper. */ awake: "on" | "off" | "old" | "link" | "failed" | null;
   installs: Record<string, InstallState>; /** Grows when the store has news. */ storeTick: number; /** Grows when the helper on the card changed. */ helperTick: number; /** It was restarted and does not answer yet. */ helperRestarting: boolean;
@@ -87,7 +89,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
   const consoleStore = new JsonStore<ConsoleProfile[]>(shell.dataDir, "consoles.json", []);
   let settings: Settings = {
     downloadDir: join(shell.downloads, "nx2upload"), backupDir: join(shell.documents, "nx2upload backups"),
-    sshKeyPath: join(shell.home, ".ssh", "id_ed25519"), prefer: "auto", ftpReadBack: true, retries: 4, showTemp: false, autoSaves: true, stayAwake: true, agent: false,
+    sshKeyPath: join(shell.home, ".ssh", "id_ed25519"), prefer: "auto", ftpReadBack: true, retries: 4, showTemp: false, autoSaves: true, stayAwake: true, agent: false, autoUpdate: true, updateIgnored: "",
     libraryFolders: DEFAULT_FOLDERS, theme: "system", ...settingsStore.load(),
   };
   const consoles = consoleStore.load();
@@ -160,6 +162,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     if (steps.size > queue.jobs.length + 1000) { const have = new Set(queue.jobs.map((j) => j.id)); for (const id of steps.keys()) if (!have.has(id)) steps.delete(id); }
   };
   const changed = (): void => push(state());
+  const updater = new Updater({ version: shell.version, arch: process.arch, copy: shell.copy, fetcher: (...a) => fetch(...a), changed, busy: () => busy(), quit: shell.quit });
   const store = new Homebrew({ dataDir: shell.dataDir, queue, meta: nroMeta, changed, news: () => { storeTick++; changed(); } }, async (host) => { if (session?.profile.host !== host) throw new Error(`not connected to ${host}`); return session.main(); });
 
   const kaihen = new Kaihen({ dataDir: shell.dataDir, backupDir: () => settings.backupDir, github: store.github, changed: () => changed() });
@@ -219,7 +222,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
   const dropIncoming = async (): Promise<void> => { const i = incoming; incoming = null; if (i) await rm(i.stage, { recursive: true, force: true }); };
 
   const state = (): AppState => ({
-    agent: { url: agent.url, error: agent.error }, kaihenJob: kaihen.job, modJob: mods.job, task,
+    update: updater.state, agent: { url: agent.url, error: agent.error }, kaihenJob: kaihen.job, modJob: mods.job, task,
     installs: store.installs, storeTick, helperTick, helperRestarting, gameCheck, dumpChecks,
     version: shell.version, settings, status, connecting, jobs: queue.jobs, queuePaused: queue.paused, helperBundled: !!bundle,
     awake: awakeState(),
@@ -368,6 +371,9 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
 
   const api = {
     getState: async () => state(),
+    updateCheck: async () => updater.check(),
+    updateInstall: async () => updater.install(),
+    updateCancel: async () => updater.cancel(),
     refresh,
     discover: async (): Promise<{ found: Found[]; networks: string[] }> => {
       const found = (await Promise.all([discover(1800), findByAddress()])).flat(), networks = searched();
@@ -943,6 +949,8 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       if (patch.theme && ["system", "light", "dark"].includes(patch.theme)) n.theme = patch.theme;
       if (typeof patch.ftpReadBack === "boolean") n.ftpReadBack = patch.ftpReadBack;
       if (typeof patch.stayAwake === "boolean") n.stayAwake = patch.stayAwake;
+      if (typeof patch.autoUpdate === "boolean") n.autoUpdate = patch.autoUpdate;
+      if (typeof patch.updateIgnored === "string" && /^[\d.]{0,20}$/.test(patch.updateIgnored)) n.updateIgnored = patch.updateIgnored;
       if (typeof patch.autoSaves === "boolean") n.autoSaves = patch.autoSaves;
       if (typeof patch.showTemp === "boolean") n.showTemp = patch.showTemp;
       if (patch.retries !== undefined) n.retries = Math.max(0, Math.min(10, Math.trunc(Number(patch.retries)) || 0));
@@ -956,6 +964,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     open: async (what: unknown) => shell.openPath(what === "logs" ? shell.logDir : what === "backups" ? settings.backupDir : what === "saves" ? await mkdir(savesRoot(settings.backupDir), { recursive: true }).then(() => savesRoot(settings.backupDir)) : what === "dumps" ? dumpDir() : settings.downloadDir),
     joinPath: async (d: unknown, n: unknown) => { const p = joinSd(str(d, "folder"), str(n, "name")); assertSdPath(p); if (String(n).includes("/")) throw new Error("A name cannot contain /."); return p; },
   };
-  return { api, refresh, clip: (url: string, range: string | null) => clips.answer(url, range), replacing: () => !!kaihen.job || !!mods.job, poll: () => void saves(false).catch(() => {}), busy: () => !queue.idle || !!kaihen.job || !!mods.job || !!task, canPoll: () => !!session && (queue.idle || status?.kind !== "s2xfer"), async shutdown() { quit.abort(); await agent.stop(); await rm(dragRoot, { recursive: true, force: true }).catch(() => {}); await live?.t.close(); if (!queue.idle) queue.pauseAll(); await drop(); } };
+  const busy = (): boolean => !queue.idle || !!kaihen.job || !!mods.job || !!task;
+  return { api, refresh, watchUpdates: () => updater.start(() => settings.autoUpdate), clip: (url: string, range: string | null) => clips.answer(url, range), replacing: () => !!kaihen.job || !!mods.job, poll: () => void saves(false).catch(() => {}), busy, canPoll: () => !!session && (queue.idle || status?.kind !== "s2xfer"), async shutdown() { updater.end(); quit.abort(); await agent.stop(); await rm(dragRoot, { recursive: true, force: true }).catch(() => {}); await live?.t.close(); if (!queue.idle) queue.pauseAll(); await drop(); } };
 }
 export type Api = ReturnType<typeof createApi>["api"];

@@ -5,6 +5,7 @@ import { dirname, extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { explain } from "../core/explain.js";
 import { errorOf, log, logTo } from "../core/log.js";
+import { thisCopy } from "../core/update.js";
 import { type AppState, createApi } from "./api.js";
 import { CLIP_SCHEME } from "./clips.js";
 
@@ -21,6 +22,16 @@ protocol.registerSchemesAsPrivileged([{ scheme: CLIP_SCHEME, privileges: { strea
 if (!app.requestSingleInstanceLock()) app.quit();
 else void app.whenReady().then(start);
 
+/** A notice about a new version, when the window is not in front. In front, the window itself says so. */
+function tell(s: AppState): void {
+  const v = s.update.phase === "available" ? s.update.version : null;
+  if (!v || v === told || v === s.settings.updateIgnored) return;
+  told = v;
+  if (!win || win.isDestroyed() || win.isFocused() || !Notification.isSupported()) return;
+  const n = new Notification({ title: `nx2upload ${v} is available`, body: "Open nx2upload to see what is new and to update." });
+  n.on("click", () => { win?.show(); win?.focus(); });
+  n.show();
+}
 /** Progress on the dock or taskbar icon, and a notice when a queue ends behind other windows. */
 let since = 0;
 /** While something runs, the computer must not go to sleep. The screen may turn off. */
@@ -29,7 +40,9 @@ function stayAwake(on: boolean): void {
   if (on && awake === null) awake = powerSaveBlocker.start("prevent-app-suspension");
   else if (!on && awake !== null) { powerSaveBlocker.stop(awake); awake = null; }
 }
+let told = ""; // the new version that the user was told about
 function show(s: AppState): void {
+  tell(s);
   stayAwake(!!s.task || !!s.kaihenJob || !!s.modJob || s.jobs.some((j) => ["active", "verifying"].includes(j.state)));
   if (!win || win.isDestroyed()) return;
   const now = s.jobs.filter((j) => ["active", "verifying", "waiting"].includes(j.state)), total = now.reduce((n, j) => n + j.size, 0);
@@ -60,7 +73,7 @@ function start(): void {
   app.dock?.setIcon(icon); // also when packaged: macOS keeps showing an old icon after an update
   const core = createApi({
     dataDir: app.getPath("userData"), downloads: app.getPath("downloads"), documents: app.getPath("documents"), home: app.getPath("home"), version, logDir,
-    helperDir,
+    helperDir, copy: thisCopy(app.isPackaged, process.platform, process.execPath, process.env), quit: () => app.quit(),
     saveAs: async (name) => {
       const ext = extname(name).slice(1);
       const r = await dialog.showSaveDialog(win!, { defaultPath: join(saveDir ?? app.getPath("downloads"), name), filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }] : [] });
@@ -103,6 +116,7 @@ function start(): void {
   // No Reload: it would throw away what is open. The page handles that shortcut as Refresh.
   Menu.setApplicationMenu(process.platform === "darwin" ? Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { label: "View", submenu: [{ role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "togglefullscreen" }] }, { role: "windowMenu" }]) : null);
   open();
+  if (app.isPackaged) core.watchUpdates();
   app.on("activate", () => { if (!BrowserWindow.getAllWindows().length) open(); });
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
 

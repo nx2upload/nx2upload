@@ -53,7 +53,7 @@ Your computer warns you the first time, because the app has no paid certificate:
 
 nx2upload offers to install **nx2uploader Companion** on the console. Say yes. Then open it from the homebrew menu.
 
-That's it. From now on the console connects by itself whenever kaiHEN runs, and you don't need OunceShell for this any more.
+That's it. nx2upload tells you when a new version is out, and updates itself with one click. From now on the console connects by itself whenever kaiHEN runs, and you don't need OunceShell for this any more.
 
 ## Staying safe
 
