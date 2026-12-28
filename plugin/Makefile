@@ -14,9 +14,9 @@ wolf = $(patsubst ../vendor/%.c,build/$(1)/%.o,$(WOLF_SRC))
 
 ifneq ($(filter host clean,$(MAKECMDGOALS)),)
 host: build/nx2d-host build/nx2app-host
-SAN := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover
+SAN := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover -Wno-format-truncation
 build/nx2d-host: $(HOST_SRC) $(HEADERS) $(call wolf,host)
-	cc -std=gnu11 -Wall -Wextra -Werror $(SAN) $(VERSION_FLAG) $(WOLF_FLAGS) $(HOST_SRC) $(call wolf,host) -lpthread -o $@
+	cc -std=gnu11 -Wall -Wextra -Werror $(SAN) $(VERSION_FLAG) $(WOLF_FLAGS) $(HOST_SRC) $(call wolf,host) -lpthread -lm -o $@
 APP_HOST := $(wildcard app/*.c) $(filter-out source/main_%.c,$(HOST_SRC))
 build/nx2app-host: $(APP_HOST) $(HEADERS) $(wildcard app/*.h) $(call wolf,host)
 	cc -std=gnu11 -Wall -Wextra -Werror $(SAN) $(VERSION_FLAG) $(WOLF_FLAGS) $(APP_HOST) $(call wolf,host) -lpthread -lm -o $@
