@@ -15,15 +15,27 @@ jobs:
     env: { OUNCE: 707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b }
     steps:
       - uses: actions/checkout@v4
+      # Kept between runs: devkitPro's server does not always answer GitHub, and need not be asked each time.
+      # Raise the number at the end of the key to get newer packages.
+      - id: kept
+        uses: actions/cache/restore@v4
+        with: { path: /opt/devkitpro, key: "devkit-20260219-${{ env.OUNCE }}-1" }
       - name: Devkit
+        if: steps.kept.outputs.cache-hit != 'true'
         run: |
-          dkp-pacman -Sy --noconfirm devkitA64
           curl -fsSL -o /tmp/install.sh "https://raw.githubusercontent.com/ouncebrew/ounce-devkit/$OUNCE/install.sh"
-          sh /tmp/install.sh
-          dkp-pacman -Q | grep -iE "devkita64|ounce|switch-tools"
+          for wait in 30 90 180 0; do
+            if dkp-pacman -Sy --noconfirm devkitA64 && sh /tmp/install.sh; then break; fi
+            [ $wait = 0 ] && exit 1
+            sleep $wait
+          done
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: /opt/devkitpro, key: "devkit-20260219-${{ env.OUNCE }}-1" }
       - name: Build
         run: |
           export PATH="$DEVKITPRO/devkitA64/bin:$DEVKITPRO/tools/bin:$PATH"
+          dkp-pacman -Q | grep -iE "devkita64|ounce|switch-tools"
           make -j4 -C plugin
           ls -l plugin/nx2upload.nso plugin/nx2upload.nro
       - uses: actions/upload-artifact@v4
