@@ -44,8 +44,9 @@ which version, under which license, and where the source is.
 ## Making a release
 
 1. Set the number in `plugin/VERSION` and in `package.json`. The app and the console programs share it.
-2. Push to `main` and wait until the build is green.
-3. Push a tag such as `v0.1.0`. GitHub builds the console pack and all installers and puts them in a draft release, which you publish by hand.
+2. Write what is new in `.github/release-notes.md`. The table of files in it fills itself in.
+3. Push to `main` and wait until the build is green.
+4. Push a tag such as `v0.1.0`. GitHub builds the console pack and all installers and puts them in a draft release, which you publish by hand.
 
 Apps that are installed already look at the releases of this repository, find the newest full release (not a draft or
 a pre-release) and update themselves from it. For that, the tag has to be `v` and the version, and the files have to keep the

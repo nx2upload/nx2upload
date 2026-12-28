@@ -86,5 +86,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { path: files, pattern: nx2upload-*, merge-multiple: true }
-      - run: cd files && sha256sum * > SHA256SUMS.txt && gh release create "$GITHUB_REF_NAME" * --draft --title "nx2upload ${GITHUB_REF_NAME#v}" --notes "See the README for how to install."
+      - uses: actions/checkout@v4
+        with: { path: source }
+      - run: |
+          V="${GITHUB_REF_NAME#v}"
+          sed -e "s|@D@|https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME|g" -e "s|@V@|$V|g" source/.github/release-notes.md > notes.md
+          cd files
+          for f in $(grep -oE "nx2upload-$V-[A-Za-z0-9_.-]+" ../notes.md | sort -u); do test -f "$f" || { echo "The notes name $f, which was not built"; exit 1; }; done
+          sha256sum * > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" * --draft --title "nx2upload $V" --notes-file ../notes.md
         env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
