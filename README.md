@@ -57,7 +57,7 @@ That's it. nx2upload tells you when a new version is out, and updates itself wit
 
 ### Use a USB cable instead of Wi-Fi
 
-Once Companion is installed, you can also use a cable. The console doesn't need a network for this.
+Once Companion is installed, you can also use a cable, and the console doesn't need a network any more. The cable can't do the first install: use Wi-Fi as in step 2, or do it without Wi-Fi with the console's SD card in your computer. Either choose **With the SD card** in nx2upload, or unpack `nx2upload-…-console-sd-card.zip` from the [downloads](https://github.com/nx2upload/nx2upload/releases/latest) onto the card and let the folders merge.
 
 1. Take the console out of the dock and connect a USB cable from your computer to the port at its **bottom**. The cable must be one for data, not only for charging.
 2. Open **nx2uploader Companion** on the console and keep it open.

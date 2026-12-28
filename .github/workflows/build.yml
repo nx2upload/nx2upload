@@ -1,4 +1,5 @@
-# Checks every push. A tag such as v0.1.0 also makes a draft release with all installers.
+# Checks every push, and builds everything: the console programs first, then the app for each system
+# with them inside. A tag such as v0.1.0 also makes a draft release with all files.
 name: build
 on:
   push: { branches: [main], tags: ["v*"] }
@@ -7,7 +8,45 @@ on:
 permissions:
   contents: read
 jobs:
+  console:
+    runs-on: ubuntu-latest
+    # The same steps as ouncebrew/ounce-devkit's Dockerfile, at the versions named here.
+    container: devkitpro/devkita64:20260219@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
+    env: { OUNCE: 707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Devkit
+        run: |
+          dkp-pacman -Sy --noconfirm devkitA64
+          curl -fsSL -o /tmp/install.sh "https://raw.githubusercontent.com/ouncebrew/ounce-devkit/$OUNCE/install.sh"
+          sh /tmp/install.sh
+          dkp-pacman -Q | grep -iE "devkita64|ounce|switch-tools"
+      - name: Build
+        run: |
+          export PATH="$DEVKITPRO/devkitA64/bin:$DEVKITPRO/tools/bin:$PATH"
+          make -j4 -C plugin
+          ls -l plugin/nx2upload.nso plugin/nx2upload.nro
+      - uses: actions/upload-artifact@v4
+        with:
+          name: console-programs
+          if-no-files-found: error
+          path: |
+            plugin/nx2upload.nso
+            plugin/nx2upload.nro
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: make -j4 -C plugin host
+      - run: npm run test:usb
+        env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf }
   app:
+    needs: console
     strategy:
       fail-fast: false
       matrix:
@@ -21,8 +60,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
+      - uses: actions/download-artifact@v4
+        with: { name: console-programs, path: plugin }
       - run: ${{ matrix.run }}
-      - run: npm run typecheck
+      - name: Console pack
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          node scripts/console-pack.mjs
+          cd release/console && zip -r "../nx2upload-$(cat ../../plugin/VERSION)-console-sd-card.zip" . && unzip -l ../*-console-sd-card.zip
       - uses: actions/upload-artifact@v4
         with:
           name: nx2upload-${{ matrix.os }}
@@ -35,11 +80,11 @@ jobs:
             release/*.deb
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: app
+    needs: [app, test]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
       - uses: actions/download-artifact@v4
-        with: { path: files, merge-multiple: true }
+        with: { path: files, pattern: nx2upload-*, merge-multiple: true }
       - run: cd files && sha256sum * > SHA256SUMS.txt && gh release create "$GITHUB_REF_NAME" * --draft --title "nx2upload ${GITHUB_REF_NAME#v}" --notes "See the README for how to install."
         env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }

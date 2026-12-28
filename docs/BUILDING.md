@@ -1,7 +1,11 @@
 # Building nx2upload
 
-You need [Node.js](https://nodejs.org) 22 or newer and [Git](https://git-scm.com). The console programs are in the
-repository ready to use, so you don't need a console toolchain to build the desktop app.
+You need [Node.js](https://nodejs.org) 22 or newer and [Git](https://git-scm.com). GitHub Actions builds
+everything on each push to `main`: the console programs, then the app for all three systems, and the console pack for the
+SD card. Take the files from the run's page, or read on to build by hand.
+
+The installers need the console programs `plugin/nx2upload.nso` and `plugin/nx2upload.nro`. They are not in the repository:
+put the ones from the `console-programs` file of a run there, or build them, see below.
 
     git clone https://github.com/nx2upload/nx2upload.git
     cd nx2upload
@@ -32,7 +36,7 @@ Electron for the systems it packs. The settings are in `electron-builder.yml`. T
 
 `plugin/nx2upload.nso` (the helper) and `plugin/nx2upload.nro` (Companion) are built with devkitPro and the ounce
 devkit: see [plugin/README.md](../plugin/README.md). `make -C plugin host` builds both for your computer, which is how
-to try a change without a console.
+to try a change without a console. `npm run test:usb` checks the USB cable that way.
 
 `plugin/nx2-game.nro` and `plugin/kaicheat/subsdk9` come from other projects, unchanged. The files next to them say
 which version, under which license, and where the source is.
@@ -40,8 +44,8 @@ which version, under which license, and where the source is.
 ## Making a release
 
 1. Set the number in `plugin/VERSION` and in `package.json`. The app and the console programs share it.
-2. Rebuild the console programs and commit them.
-3. Push a tag such as `v0.1.0`. GitHub builds all installers and puts them in a draft release, which you publish by hand.
+2. Push to `main` and wait until the build is green.
+3. Push a tag such as `v0.1.0`. GitHub builds the console pack and all installers and puts them in a draft release, which you publish by hand.
 
 Apps that are installed already look at the releases of this repository, find the newest full release (not a draft or
 a pre-release) and update themselves from it. For that, the tag has to be `v` and the version, and the files have to keep the

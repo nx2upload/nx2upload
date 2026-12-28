@@ -16,5 +16,5 @@ prod.keys
 release/
 plugin/build/
 plugin/*.nso
-!plugin/nx2upload.nso
+plugin/nx2upload.nro
 consoles.json

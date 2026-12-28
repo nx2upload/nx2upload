@@ -408,6 +408,8 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
         await bundleRead;
         const h = lacksHelper || !bundle ? null : await s.main().then((t) => helperState(t, bundle)).catch(() => null);
         outdated = h?.change === "update" && h.installed && bundle ? { from: h.installed.version, to: bundle.version } : null;
+        // Known by the cable only: over the network the same helper is found by this token.
+        if (link && !known && !packStore.load().token) packStore.save({ token: link.token });
         const saved = profile(host);
         Object.assign(saved, p, { lastSeen: Date.now() });
         if (s.ports.ftp === DEFAULT_PORTS.ftp) delete saved.ftpPort; else saved.ftpPort = s.ports.ftp;

@@ -41,6 +41,7 @@ async function answers(t: Transport, name: string): Promise<void> {
   try { await Promise.race([asked, new Promise((_, no) => { timer = setTimeout(() => no(new SilentError(`${name} is open on the console but does not answer. Close it there, or open it again.`)), ANSWER_MS); })]); } finally { clearTimeout(timer); }
 }
 
+const HELPER_SILENT = (e: Error): string => `The cable works, but the helper on the console does not answer. Start it in nx2uploader Companion. (${e.message})`;
 export class Session {
   services: Services = { nx2d: false, s2xfer: false, sw2: false, ftp: false };
   kind!: TransportKind;
@@ -72,10 +73,16 @@ export class Session {
     if (this.cable) {
       this.services = { nx2d: true, s2xfer: false, sw2: false, ftp: false };
       this.kind = "nx2d";
-      const t = this.make("nx2d");
-      try { await t.connect(); await answers(t, NAMES.nx2d); } catch (e) {
+      // Companion starts the helper when it opens, so the cable can be ready a moment before the helper is.
+      let t = this.make("nx2d");
+      for (const end = Date.now() + 10_000; ; t = this.make("nx2d")) try { await t.connect(); break; } catch (e) {
         await t.close().catch(() => {});
-        throw new Error(e instanceof SilentError ? e.message : `The cable works, but the helper on the console does not answer. Start it in nx2uploader Companion. (${(e as Error).message})`);
+        if (!/closed the connection/.test((e as Error).message) || !this.cable.link || Date.now() > end) throw new Error(e instanceof SilentError ? e.message : HELPER_SILENT(e as Error));
+        await new Promise((r) => setTimeout(r, 400));
+      }
+      try { await answers(t, NAMES.nx2d); } catch (e) {
+        await t.close().catch(() => {});
+        throw new Error(e instanceof SilentError ? e.message : HELPER_SILENT(e as Error));
       }
       this.browse = t;
       return;
@@ -93,7 +100,7 @@ export class Session {
         const t = this.make(k);
         try { await t.connect(); this.browse = t; this.kind = k; this.note = null; return; } catch (e) { this.profile.token = own; log("the prepared card's token does not fit", { error: (e as Error).message }); }
       }
-      if (k === "nx2d" && !this.profile.token) { errors.push("The helper runs, but this app has no access token for it. Install it again on the kaiHEN page to pair."); continue; }
+      if (k === "nx2d" && !this.profile.token) { errors.push("The helper runs, but this app has no access token for it. Connect the console by USB cable once, or install the helper again on the kaiHEN page."); continue; }
       const t = this.make(k);
       try { await t.connect(); await answers(t, NAMES[k]); this.browse = t; this.kind = k; this.note = errors.join(" ") || null; return; } catch (e) {
         errors.push(e instanceof SilentError ? e.message : `${NAMES[k]}: ${(e as Error).message}`);

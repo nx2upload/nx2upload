@@ -3,6 +3,9 @@
 On macOS there is nothing to set up. For all systems: use a cable for data, the port at the **bottom** of the console,
 and keep **nx2uploader Companion** open on the console. The cable works only while Companion is open.
 
+Companion itself has to be put on the console once over Wi-Fi or with the SD card. Without it, nothing on the console
+answers at the cable.
+
 ## Windows
 
 Windows has no driver for this kind of device and needs to be told to use its own, WinUSB. You do this once.
@@ -25,8 +28,8 @@ sudo udevadm control --reload
 
 ## It does not connect
 
-- Companion's Home page has a line **USB cable** that says what it sees. Its Log page says more.
-- "Undock the console and connect it at the bottom" while the cable is in: try another cable. Many only charge.
+- Companion's Home page says **Connected via USB cable** when it works. Its Log page says more when it does not.
+- Companion does not notice the cable: try another cable. Many only charge.
 - Close other programs that use the console's USB port, such as s2xfer's client or Android File Transfer.
 - Starting another app or a game on the console closes Companion, and with it the connection.
 

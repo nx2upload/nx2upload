@@ -24,6 +24,7 @@ static int g_port;
 static uint64_t g_since; // a real helper starts at 0 each time, this one is a thread of the same program
 
 const char *sys_root(void) { return g_root; }
+void sys_random(void *o, size_t n) { plat_random(o, n); }
 const char *sys_version(void) { return getenv("APP_VERSION") ? getenv("APP_VERSION") : NX2D_VERSION; }
 uint64_t sys_ms(void) { return plat_now_ms(); }
 bool sys_local_time(int64_t *o) { return plat_local_time(o); }

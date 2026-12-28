@@ -19,6 +19,7 @@ bool sys_local_time(int64_t *seconds); // the wall clock where the console is, a
 int sys_users(char (*names)[33], int max); // of this console, to keep them out of exported logs
 const char *sys_version(void); // of this running app, whatever is on the card by now
 bool sys_address(char *out, size_t cap); // false: no network
+void sys_random(void *out, size_t n); // fit for keys
 
 // ---- kaiHEN ----
 bool sys_hen(void); // false: kaiHEN does not answer this program

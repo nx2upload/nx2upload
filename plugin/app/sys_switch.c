@@ -16,6 +16,7 @@ static bool g_has_hen, g_has_helper, g_nifm;
 static volatile bool g_closing; // the console wants to close this program
 
 const char *sys_root(void) { return "sdmc:"; }
+void sys_random(void *o, size_t n) { randomGet(o, n); }
 const char *sys_version(void) { return NX2D_VERSION; }
 uint64_t sys_ms(void) { return armTicksToNs(armGetSystemTick()) / 1000000; }
 bool sys_local_time(int64_t *o) {

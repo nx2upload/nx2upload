@@ -9,6 +9,7 @@
 #include <time.h>
 #include <dirent.h>
 #include <pthread.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -297,9 +298,6 @@ static void home_rows(void) {
         add(R_AUTO, g_auto, "Start with kaiHEN", g_auto ? "The helper starts each time kaiHEN does" : "Start it here when you need it");
         if (g_key || g_key_off) add(R_SSH, g_key, "SSH and SFTP", !g_key ? "Off" : g_st.ssh_port ? "On, at port 2022" : "On. It runs once the helper has run for half a minute.");
         else add(0, -1, "SSH and SFTP", "Off. nx2upload on your computer turns it on when it connects.");
-        static const char *const CABLE[] = {"Off", "The console does not give this app the port. The Log page says more.", "Undock the console and connect it at the bottom. Keep this app open.", "A computer is connected. Open nx2upload there.", "nx2upload on your computer uses it. Keep this app open."};
-        int u = usb_state();
-        if ((r = add(0, -1, "USB cable", CABLE[u]))) r->tone = u == USB_LINKED ? GOOD : u == USB_FAILED ? WARN : DIM;
     }
 }
 static int by_title(const void *a, const void *b) { return strcasecmp(((const row *)a)->title, ((const row *)b)->title); }
@@ -1182,11 +1180,31 @@ static bool requested(bool first) {
     refuse("Open nx2uploader Companion from the homebrew menu to start other programs with it.");
     return false;
 }
+// The helper serves nobody without an access token. nx2upload on the computer writes one when it
+// installs the helper; after an unpacked console pack there is none, so this app makes it. The
+// computer gets it over the USB cable. One that is there is never replaced.
+static void make_token(void) {
+    struct stat st;
+    if (!sys_hen() || !g_there || !stat(full(CONFIG "/token"), &st) || errno != ENOENT) return;
+    uint8_t r[32];
+    char t[65];
+    sys_random(r, sizeof r);
+    for (int i = 0; i < 32; i++) snprintf(t + 2 * i, 3, "%02x", r[i]);
+    mkdir(full("/config"), 0777);
+    mkdir(full(CONFIG), 0777);
+    FILE *f = fopen(full(CONFIG "/token"), "wb");
+    bool ok = f && fwrite(t, 1, 64, f) == 64;
+    if (f) ok = !fclose(f) && ok;
+    if (!ok) remove(full(CONFIG "/token"));
+    note(ok ? "made an access token for the helper" : "cannot write an access token for the helper");
+    if (ok && g_state == PLUG_RUNNING) act(D_RESTART, HELPER); // it reads the token when it starts
+}
 void app_start(void) {
     requested(true);
     refresh();
     load();
     note("---- app %s starts, kaiHEN %s, helper %s", sys_version(), sys_hen() ? "answers" : "does not answer", g_state == PLUG_RUNNING ? "runs" : g_there ? "does not run" : "is not installed");
+    make_token();
     if (sys_hen() && g_there && g_state == PLUG_STOPPED && !g_off && !g_skipped) act(D_START, HELPER);
     sys_usb(true, usb_says);
 }
@@ -1287,7 +1305,8 @@ static void draw_home(void) {
         char a[32], b[32], s[32];
         double p = g_st.total ? (double)g_st.done / (double)g_st.total : 0;
         if (p > 1) p = 1;
-        gfx_text((float)c.x + 26, c.y + 36, 20, ACCENT_INK, 0, WHAT[g_st.activity <= 4 ? g_st.activity : 0]);
+        snprintf(t, sizeof t, "%s%s", WHAT[g_st.activity <= 4 ? g_st.activity : 0], g_st.activity > 2 ? "" : usb_state() == USB_LINKED ? " via USB cable" : " via network");
+        gfx_text((float)c.x + 26, c.y + 36, 20, ACCENT_INK, 0, t);
         snprintf(t, sizeof t, "%d%%", (int)(p * 100));
         gfx_text((float)(c.x + c.w - 26) - gfx_width(t, 30), c.y + 40, 30, INK, 0, t);
         gfx_text((float)c.x + 26, c.y + 74, 26, INK, c.w - 52, base(g_file));
@@ -1304,14 +1323,28 @@ static void draw_home(void) {
         gfx_text((float)c.x + 26, c.y + 146, 19, DIM, c.w - 52, t);
         return;
     }
-    bool up = g_state == PLUG_RUNNING, used = g_has_st && g_st.clients, cable = usb_state() == USB_LINKED;
-    snprintf(t, sizeof t, cable ? "Connected by USB cable" : !g_net ? "Not on a network" : used ? "Connected" : up ? "Ready for your computer" : "The helper is not running");
-    gfx_round((rect){c.x + 28, c.y + 30, 12, 12}, 6, (g_net || cable) && up ? GOOD : WARN);
-    gfx_text((float)c.x + 52, c.y + 36, 20, DIM, 0, t);
-    gfx_text((float)c.x + 26, c.y + 90, g_net ? 50 : 30, INK, c.w - 52, g_net ? g_addr : cable ? "No network needed" : "Airplane mode may be on");
-    if (used) snprintf(t, sizeof t, "%u %s open from the computer", (unsigned)g_st.clients, g_st.clients == 1 ? "connection" : "connections");
-    else snprintf(t, sizeof t, !g_net ? cable ? "Keep this app open while you use the cable." : "Connect a USB cable, or put both on the same network." : up ? "nx2upload on your computer finds this console by itself, or type this address." : g_there ? "Start it below." : "Install it from nx2upload on your computer.");
-    gfx_text((float)c.x + 26, c.y + 142, 19, DIM, c.w - 52, t);
+    // One card for both ways in: the cable when it is linked, else the network.
+    bool up = g_state == PLUG_RUNNING, used = g_has_st && g_st.clients;
+    int usb = usb_state();
+    const char *state, *head, *more;
+    if (!up) {
+        state = "Not ready"; head = "The helper is not running";
+        more = g_there ? "Start it below." : "Install it from nx2upload on your computer.";
+    } else if (usb == USB_LINKED) {
+        state = "Ready"; head = "Connected via USB cable"; more = "Keep this app open while you use the cable.";
+    } else if (usb == USB_CABLE) {
+        state = "USB cable plugged in"; head = "Open nx2upload on your computer"; more = "It connects by itself. Keep this app open while you use the cable.";
+    } else if (g_net) {
+        state = used ? "Connected via network" : "Ready to connect"; head = g_addr;
+        more = used ? "You can close this app. The connection stays." : "nx2upload on your computer finds this address by itself. Or undock and connect a USB cable at the bottom.";
+    } else {
+        state = "Not connected"; head = "Connect a USB cable or Wi-Fi";
+        more = usb == USB_FAILED ? "The USB port is not available, see the Log page. For Wi-Fi, turn airplane mode off." : "Cable: undock, and use the port at the bottom. Wi-Fi: turn airplane mode off.";
+    }
+    gfx_round((rect){c.x + 28, c.y + 30, 12, 12}, 6, up && (g_net || usb >= USB_CABLE) ? GOOD : WARN);
+    gfx_text((float)c.x + 52, c.y + 36, 20, DIM, 0, state);
+    gfx_text((float)c.x + 26, c.y + 90, head == g_addr ? 50 : 34, INK, c.w - 52, head);
+    gfx_text((float)c.x + 26, c.y + 142, 19, DIM, c.w - 52, more);
 }
 static void draw_rows(void) {
     int n = visible(), top = g_top[g_page], all = listed();
