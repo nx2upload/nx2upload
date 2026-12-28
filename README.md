@@ -21,7 +21,7 @@ nx2upload exists because of the people who made **kaiHEN, nx2-flow, KaiCheat, Ka
 - 🚀 **Launch:** start an app on the console from your computer.
 - 🔧 **kaiHEN:** update it, and manage its plugins.
 
-[The full list of features](docs/FEATURES.md)
+[The full list of features](docs/FEATURES.md) · [What is coming next](docs/ROADMAP.md)
 
 ## Getting started
 

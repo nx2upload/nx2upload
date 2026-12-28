@@ -185,6 +185,6 @@ PORTING.md lists what ps5upload has and which Switch 2 tools could provide it.
 | Start games from the app | Companion launches NROs only. Whether BreRun or SeedSwap accept a file to start is not known. |
 | Install NUP, NSZ and XCI | Their files are unsigned, compressed or signed for a card. See GAMES.md. |
 | Start a dump from this computer | KaiDump has no remote control. |
-| USB | s2xfer has a USB mode. It needs a native USB library on all three systems. |
+| USB | Planned, see ROADMAP.md. s2xfer has a USB mode. It needs a native USB library on all three systems. |
 | Mods straight from GameBanana | KaiMods on the console can. Here, download the file first. |
 | Phone and browser access | Would open the console to the network through this computer. Needs a login design first. |
