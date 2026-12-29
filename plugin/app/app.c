@@ -822,10 +822,10 @@ static void table_rows(void) {
         char s[32];
         size_text(r->size, s, sizeof s);
         bool newest = !i && g_count > 1 && r->when;
-        snprintf(r->text, sizeof r->text, "%s%s%s", s, newest ? ",  newest" : "", r->act ? ",  last played here" : "");
-        if (newest) r->tone = GOOD;
+        snprintf(r->text, sizeof r->text, "%s%s", s, r->act ? ",  last played" : newest ? ",  newest" : "");
+        if (r->act || newest) r->tone = GOOD;
     }
-    row *r = add(R_SAVE, -1, "Start without a save", g_count ? "The others stay in this list" : unread ? "The console has a save that cannot be read now" : "There is no save of this game yet");
+    row *r = add(R_SAVE, -1, "Start without a save", g_count ? "The game begins anew. Your saves stay in this list." : unread ? "The console has a save that cannot be read now." : "There is no save of this game yet.");
     if (r) snprintf(r->path, sizeof r->path, "none");
 }
 static void table_open(uint64_t id, const char *title, const char *path) {
@@ -1334,9 +1334,10 @@ static int controls(const row *r, control *c) {
     if (r->what == R_APP) { c[n++] = (control){"Launch", D_LAUNCH, 2}; c[n++] = (control){"Files", D_FILES, 1}; c[n++] = (control){"Delete", D_DELETE, 0}; }
     if (r->what == R_SAVE) {
         bool none = !strcmp(r->path, "none"), home = !strncmp(r->path, "home:", 5);
+        if (none) { c[n++] = (control){"Start", D_USE, 0}; return n; }
         c[n++] = (control){"Play", D_USE, 2};
-        if (!none && !home && g_tab.id != CIV7) c[n++] = (control){"To HOME", D_HOME, 1};
-        if (!none && r->path[0] != 'b' && !(home && g_tab.id == CIV7)) c[n++] = (control){"Delete", D_DROP, 0};
+        if (!home && g_tab.id != CIV7) c[n++] = (control){"To HOME", D_HOME, 1};
+        if (r->path[0] != 'b' && !(home && g_tab.id == CIV7)) c[n++] = (control){"Delete", D_DROP, 0};
         return n;
     }
     if (r->what == R_TRASHED) { c[n++] = (control){"Put back", D_BACK, 1}; c[n++] = (control){"Delete", D_GONE, 0}; }
@@ -1458,14 +1459,19 @@ static void press(row *r) {
 #define X0 (NAV_W + 36)
 #define W0 (SCREEN_W - X0 - 36)
 #define ROW_H 74
-static int list_y(void) { return g_page == P_HOME ? 296 : g_page == P_APPS || g_tab.on ? 124 : 96; }
+static int list_y(void) { return g_page == P_HOME ? 296 : g_tab.on ? 164 : g_page == P_APPS ? 124 : 96; }
 #define SORT_RECT ((rect){X0 + W0 - 296, 24, 172, 44})
 #define TRASH_RECT ((rect){X0 + W0 - 112, 24, 112, 44})
 #define STRIP_H 58
-static bool strip(int i) { return i >= 0 && i < g_count && g_rows[i].what == R_OVERLAY; } // a setting of the page, below its list
+#define NEW_H 92
+static bool anew(int i) { return i >= 0 && i < g_count && g_rows[i].what == R_SAVE && !strcmp(g_rows[i].path, "none"); } // "Start without a save", apart from the saves
+static bool strip(int i) { return anew(i) || (i >= 0 && i < g_count && g_rows[i].what == R_OVERLAY); } // a setting of the page, below its list
 static int listed(void) { return g_count - strip(g_count - 1); }
-static int visible(void) { return (SCREEN_H - 64 - list_y() - (strip(g_count - 1) ? STRIP_H : 0)) / ROW_H; }
-static rect row_rect(int i) { return strip(i) ? (rect){X0, SCREEN_H - 64 - STRIP_H + 6, W0, STRIP_H - 6} : (rect){X0, list_y() + (i - g_top[g_page]) * ROW_H, W0, ROW_H - 8}; }
+static int visible(void) { return (SCREEN_H - 64 - list_y() - (anew(g_count - 1) ? NEW_H : strip(g_count - 1) ? STRIP_H : 0)) / ROW_H; }
+static rect row_rect(int i) {
+    if (anew(i)) { int n = listed() < visible() ? listed() : visible(); return (rect){X0, n ? list_y() + n * ROW_H + 16 : 124, W0, 68}; }
+    return strip(i) ? (rect){X0, SCREEN_H - 64 - STRIP_H + 6, W0, STRIP_H - 6} : (rect){X0, list_y() + (i - g_top[g_page]) * ROW_H, W0, ROW_H - 8};
+}
 static rect ctl_rect(rect b, const control *c) {
     int right = b.x + b.w - 22 - 124 * (c->slot > 1 ? 2 : c->slot);
     return c->act == D_AUTO ? (rect){right - 12 - 170, b.y, 170, b.h} : (rect){right - 112, b.y + 14, 112, b.h - 28};
@@ -1801,7 +1807,24 @@ static void draw_rows(void) {
         gfx_text((float)x, b.y + 47, 17, r->tone, right - x, r->text);
     }
     if (!g_count) gfx_text(X0, list_y() + 30, 20, DIM, W0, g_page == P_APPS ? g_mode == A_TRASH ? "No app is in the trash." : g_mode ? "This folder is empty." : "No homebrew was found in /switch." : g_tab.on ? "There is no save of this game." : g_page == P_GAMES ? "No NUP, NSP or XCI was found. Send one to /games from your computer." : "No plugins were found.");
-    if (all < g_count) {
+    if (anew(all)) { // an outline and a plus: not one of the saves
+        row *r = &g_rows[all];
+        rect b = row_rect(all);
+        bool on = !g_focus && all == g_sel[g_page];
+        control c[3];
+        controls(r, c);
+        rect k = ctl_rect(b, &c[0]);
+        int mid = b.y + b.h / 2;
+        gfx_round(b, 10, on ? ACCENT : LINE);
+        gfx_round((rect){b.x + 2, b.y + 2, b.w - 4, b.h - 4}, 8, on ? LIT : BG);
+        gfx_round((rect){b.x + 20, mid - 18, 36, 36}, 18, on ? ACCENT : LINE);
+        gfx_fill((rect){b.x + 30, mid - 1, 16, 2}, INK);
+        gfx_fill((rect){b.x + 37, mid - 8, 2, 16}, INK);
+        gfx_text((float)b.x + 72, b.y + 22, 21, INK, k.x - b.x - 88, r->title);
+        gfx_text((float)b.x + 72, b.y + 47, 17, DIM, k.x - b.x - 88, r->text);
+        gfx_round(k, 8, on ? ACCENT : LINE);
+        gfx_center(k.x + k.w / 2, k.y + k.h / 2, 19, INK, 0, c[0].label);
+    } else if (all < g_count) {
         row *r = &g_rows[all];
         rect b = row_rect(all);
         bool on = !g_focus && all == g_sel[g_page];
@@ -1849,13 +1872,21 @@ void app_draw(uint32_t *px, size_t stride) {
         gfx_text((float)r.x + 20, r.y + r.h / 2, 21, i == g_page ? ACCENT_INK : INK, 0, TITLES[i]);
     }
     { char t[60]; snprintf(t, sizeof t, "Version %.20s  %.12s", sys_version(), NX2D_BUILD); gfx_text(30, SCREEN_H - 29, 16, DIM, 0, t); }
-    gfx_text(X0, 48, 28, INK, g_tab.on ? W0 - 130 : 0, g_tab.on ? g_tab.title : TITLES[g_page]);
+    gfx_text(X0, g_tab.on ? 40 : 48, 28, INK, g_tab.on ? W0 - 130 : 0, g_tab.on ? g_tab.title : TITLES[g_page]);
     if (g_tab.on) {
         int e = X0 + W0 - 22 - 372;
-        gfx_text(X0 + 22, 104, 16, DIM, 0, "Play with which save?");
-        gfx_text((float)e - 330, 104, 16, DIM, 0, "Origin");
-        gfx_text((float)e - 238, 104, 16, DIM, 0, "Created");
-        gfx_text((float)e - 118, 104, 16, DIM, 0, "Last saved");
+        int saves = listed();
+        char t[120];
+        if (saves) snprintf(t, sizeof t, "Choose the save to play.  %d save%s, and a copy is kept before the game starts.", saves, saves == 1 ? "" : "s");
+        else snprintf(t, sizeof t, "There is no save to choose.");
+        gfx_text(X0, 74, 18, DIM, W0 - 130, t);
+        gfx_fill((rect){X0, 104, W0, 1}, LINE);
+        if (saves) {
+            gfx_text(X0 + 22, 138, 16, DIM, 0, "Save");
+            gfx_text((float)e - 330, 138, 16, DIM, 0, "Origin");
+            gfx_text((float)e - 238, 138, 16, DIM, 0, "Created");
+            gfx_text((float)e - 118, 138, 16, DIM, 0, "Last saved");
+        }
         gfx_round(TRASH_RECT, 9, LINE);
         gfx_center(TRASH_RECT.x + TRASH_RECT.w / 2, TRASH_RECT.y + TRASH_RECT.h / 2, 18, INK, 0, "Back");
     }
