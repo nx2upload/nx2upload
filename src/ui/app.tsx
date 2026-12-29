@@ -979,7 +979,6 @@ function SettingsPage({ s, ui, leave }: { s: AppState; ui: Ui; leave(): void }) 
     <UpdateSection s={s} ui={ui} />
     <section><h2>Troubleshooting</h2><div className="rows"><div className="row"><div className="grow"><b>Logs</b><p className="dim small">Saves this app's log and the console's in one text file. Your account, console and user names, addresses and keys are taken out. Names of games and files stay in.</p></div><button className="btn" onClick={() => void ui.run(() => call("open", "logs"))}>Open folder</button><button className="btn" onClick={() => void exportLogs(ui)}><Icon n="download" />Export logs</button></div></div></section>
     <AgentSection s={s} ui={ui} />
-    <Credits s={s} ui={ui} />
   </div></div></>;
 }
 
@@ -996,10 +995,10 @@ function AgentSection({ s, ui }: { s: AppState; ui: Ui }) {
 }
 
 // ---- frame ----
-type Page = "home" | "mods" | "cheats" | "captures" | "games" | "store" | "files" | "transfers" | "library" | "plugins" | "saves" | "backups" | "log" | "settings";
-/** Files and their way here, then what to play, then the system. A new group starts at each of GROUPS. */
-const GROUPS: Page[] = ["games", "store", "settings"];
-const ORDERED: Array<[Page, string]> = [["home", "Home"], ["files", "Files"], ["transfers", "Transfers"], ["games", "Games"], ["library", "Apps"], ["saves", "Saves"], ["mods", "Mods"], ["cheats", "Cheats"], ["captures", "Captures"], ["store", "Store"], ["plugins", "kaiHEN"], ["backups", "Backups"], ["log", "Log"], ["settings", "Settings"]];
+type Page = "home" | "mods" | "cheats" | "captures" | "games" | "store" | "files" | "transfers" | "library" | "plugins" | "saves" | "backups" | "log" | "credits" | "settings";
+/** Files and their way here, then what to play, then the system. A new group starts at each of GROUPS. LAST stays at the bottom of the menu. */
+const GROUPS: Page[] = ["games", "store"], LAST: Page[] = ["credits", "settings"];
+const ORDERED: Array<[Page, string]> = [["home", "Home"], ["files", "Files"], ["transfers", "Transfers"], ["games", "Games"], ["library", "Apps"], ["saves", "Saves"], ["mods", "Mods"], ["cheats", "Cheats"], ["captures", "Captures"], ["store", "Store"], ["plugins", "kaiHEN"], ["backups", "Backups"], ["log", "Log"], ["credits", "Credits"], ["settings", "Settings"]];
 const NEEDS_CONSOLE: Page[] = ["home", "mods", "cheats", "captures", "library", "games", "plugins", "saves", "backups"];
 /** The running transfer, in view on every page. */
 function Now({ s, open }: { s: AppState; open(): void }) {
@@ -1064,7 +1063,8 @@ function App() {
   });
   if (!s) return null;
   const st = s.status, left = s.jobs.filter((j) => ["active", "verifying", "waiting"].includes(j.state)).length, failed = s.jobs.filter((j) => j.state === "failed").length;
-  const local = page === "store" || page === "transfers" || page === "settings" || page === "log";
+  const link = ([p, t]: [Page, string], i: number): ReactNode => <button key={p} className={`nav ${i && GROUPS.includes(p) ? "first" : ""}`} aria-current={page === p ? "page" : undefined} title={i < 9 ? `${MOD}${i + 1}` : undefined} onClick={() => setPage(p)}><Icon n={p === "files" && !st ? "connect" : p} size={18} /><span className="grow">{p === "files" && !st ? "Connect" : t}</span>{p === "transfers" && (failed ? <span className="badge bad">{failed} failed</span> : left > 0 && <span className="badge">{left}</span>)}</button>;
+  const local = page === "store" || page === "transfers" || page === "settings" || page === "credits" || page === "log";
   const name = s.consoles.find((c) => c.host === st?.host)?.name ?? st?.host ?? "";
   const rename = async (): Promise<void> => { const r = await ui.ask({ title: "Name of this console", input: name, actions: [{ label: "Save", value: "y", style: "main-action" }] }); if (r) void ui.run(() => call("renameConsole", st!.host, r.text)); };
   const leave = async (): Promise<void> => { if (left && !(await ui.ask({ title: "Disconnect during a transfer?", body: "The transfers pause. They can resume after you connect again.", actions: [{ label: "Disconnect", value: "y", style: "danger" }] }))) return; void ui.run(() => call("disconnect")); };
@@ -1085,14 +1085,14 @@ function App() {
   return <div className="app"><aside className="side">
     <div className="who"><span className={`dot ${st ? (st.note ? "warn" : "on") : ""}`} /><div className="grow">{st ? <><button className="link name" title={`${st.server}. Click to rename`} onClick={() => void rename()}>{name}</button><span className="dim small cut"><Icon n={st.cable ? "plugins" : "connect"} size={12} /> {st.cable ? "USB cable" : st.kind === "nx2d" ? "Network" : `Network, ${LINK[st.kind]}`}{st.runningApp && ", app running"}</span></> : <><b>nx2upload</b><span className="dim small">Not connected</span></>}</div>
       <IconBtn n="search" label={`Go to or do anything (${MOD}K)`} onClick={() => setOver("palette")} />{st && <><IconBtn n="power" label="Disconnect" onClick={() => void leave()} /></>}</div>
-    <nav className="menu" aria-label="Pages">{pages.map(([p, t], i) => <button key={p} className={`nav ${i && GROUPS.includes(p) ? "first" : ""}`} aria-current={page === p ? "page" : undefined} title={i < 9 ? `${MOD}${i + 1}` : undefined} onClick={() => setPage(p)}><Icon n={p === "files" && !st ? "connect" : p} size={18} /><span className="grow">{p === "files" && !st ? "Connect" : t}</span>{p === "transfers" && (failed ? <span className="badge bad">{failed} failed</span> : left > 0 && <span className="badge">{left}</span>)}</button>)}</nav>
+    <nav className="side-nav" aria-label="Pages"><div className="menu">{pages.map((x, i) => !LAST.includes(x[0]) && link(x, i))}</div><div className="menu last">{pages.map((x, i) => LAST.includes(x[0]) && link(x, i))}</div></nav>
     <div className="foot"><Now s={s} open={() => setPage("transfers")} />{st && st.freeBytes !== null && <div className="space"><span className="small num"><Icon n="card" size={14} /> {size(st.freeBytes)} free{st.totalBytes && <span className="dim"> of {size(st.totalBytes)}</span>}</span>{st.totalBytes && <div className={`bar ${st.freeBytes / st.totalBytes < 0.05 ? "full" : ""}`}><i style={{ width: `${(1 - st.freeBytes / st.totalBytes) * 100}%` }} /></div>}</div>}</div>
   </aside><main className="main">
     <UpdateLine s={s} ui={ui} />
     {s.status && !s.status.cable && s.usb.phase === "ready" && !s.connecting && <div className="note split" style={{ margin: "12px 20px 0" }}><span style={{ flex: 1 }}>A Switch 2 is connected by USB cable.</span><button className="link" onClick={() => void ui.run(() => call("connect", "usb"))}>Use the cable</button></div>}
     {st?.note && <div className="note split" style={{ margin: "12px 20px 0" }}><span>{st.note}</span>{st.cable && !st.host.startsWith("usb-") && s.usb.phase !== "ready" && <button className="link" onClick={() => void ui.run(() => call("connect", st.host))}>Use the network</button>}{/SW2Transfer.*password/i.test(st.note) && <button className="link" onClick={() => void ui.run(() => enterSw2Password(ui, st.host))}>Enter it</button>}</div>}
     {s.task && <div className="note split" style={{ margin: "12px 20px 0" }} role="status"><span className="cut">{s.task.what}: {s.task.detail}</span><button className="link" onClick={() => void call("taskCancel")}>Cancel</button></div>}
-    <Fence key={page}>{!st && !local ? <Connect s={s} ui={ui} /> : page === "store" ? <Store s={s} ui={ui} /> : page === "transfers" ? <Transfers s={s} ui={ui} /> : page === "log" ? <LogPage s={s} ui={ui} save={() => void exportLogs(ui)} /> : page === "settings" ? <SettingsPage s={s} ui={ui} leave={() => void leave()} /> : page === "games" ? <Games s={s} ui={ui} /> : page === "home" ? <Home s={s} ui={ui} top={<HelperPanel s={s} ui={ui} open={() => setPage("plugins")} />} go={(p) => setPage(p as Page)} /> : page === "mods" ? <ModsPage s={s} ui={ui} /> : page === "cheats" ? <CheatsPage s={s} ui={ui} /> : page === "captures" ? <Captures s={s} ui={ui} /> : page === "library" ? <Library s={s} ui={ui} reveal={reveal} /> : page === "plugins" ? <KaihenPage s={s} ui={ui} openLog={() => setPage("log")} /> : page === "saves" ? <SavesPage s={s} ui={ui} /> : page === "backups" ? <Backups s={s} ui={ui} /> : <Files s={s} ui={ui} dir={dir} setDir={setDir} find={find} found={found} />}</Fence>
+    <Fence key={page}>{!st && !local ? <Connect s={s} ui={ui} /> : page === "store" ? <Store s={s} ui={ui} /> : page === "transfers" ? <Transfers s={s} ui={ui} /> : page === "log" ? <LogPage s={s} ui={ui} save={() => void exportLogs(ui)} /> : page === "credits" ? <Credits s={s} ui={ui} /> : page === "settings" ? <SettingsPage s={s} ui={ui} leave={() => void leave()} /> : page === "games" ? <Games s={s} ui={ui} /> : page === "home" ? <Home s={s} ui={ui} top={<HelperPanel s={s} ui={ui} open={() => setPage("plugins")} />} go={(p) => setPage(p as Page)} /> : page === "mods" ? <ModsPage s={s} ui={ui} /> : page === "cheats" ? <CheatsPage s={s} ui={ui} /> : page === "captures" ? <Captures s={s} ui={ui} /> : page === "library" ? <Library s={s} ui={ui} reveal={reveal} /> : page === "plugins" ? <KaihenPage s={s} ui={ui} openLog={() => setPage("log")} /> : page === "saves" ? <SavesPage s={s} ui={ui} /> : page === "backups" ? <Backups s={s} ui={ui} /> : <Files s={s} ui={ui} dir={dir} setDir={setDir} find={find} found={found} />}</Fence>
   </main>
     {over === "palette" && <Palette commands={commands()} close={() => setOver(null)} />}{over === "keys" && <Shortcuts close={() => setOver(null)} />}
     {ask && <AskDialog key={ask.ask.title} ask={ask.ask} end={ask.end} />}

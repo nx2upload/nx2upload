@@ -8,15 +8,15 @@ tried with this app.
 
 The aim is to reuse, with credit, and to take later fixes with little work. `src/core/credits.ts`
 lists every project, its license, the commit this app was written against and how it is used. The
-Credits list in Settings and NOTICE.md come from it.
+Credits page and NOTICE.md come from it.
 
 - `node scripts/upstream.mjs` shows what changed upstream in the parts that matter here, and whether
   our copies of files are still unchanged.
 - `node scripts/upstream.mjs --take KaiMods` brings in its newest files. Then read the difference, run
   `node scripts/engine.mjs`, and compare the result with a native build of KaiMods.
 - KaiCheat is GPL-2.0-only, which cannot be combined with this app's GPL-3.0-or-later. Its module comes along
-  as a separate, unchanged program with its source (`plugin/kaicheat`). SW2Transfer and switch-cheats-db state
-  no license. No code of KaiCheat, and nothing of the other two, is in the app itself. The app follows their
+  as a separate, unchanged program with its source (`plugin/kaicheat`). SW2Transfer is GPL-3.0; none of its
+  code is used so far. switch-cheats-db states no license. No code of KaiCheat, and nothing of the other two, is in the app itself. The app follows their
   documentation and file formats.
 
 ## Files on the SD card only: built
