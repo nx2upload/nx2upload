@@ -48,9 +48,10 @@ bool nx2d_fast_wanted(void) {
     return true;
 }
 
+bool nx2d_fast_mark(void) { plat_file *f; return !plat_open_write(FAST_MARK, 0, &f) && !plat_close(f, true); }
+void nx2d_fast_unmark(void) { plat_unlink(FAST_MARK); }
 void nx2d_fast_serve(volatile bool *quit) {
-    plat_file *f;
-    if (plat_open_write(FAST_MARK, 0, &f) || plat_close(f, true)) { nx2d_fast_refused("the SD card cannot be written"); return; }
+    if (!nx2d_fast_mark()) { nx2d_fast_refused("the SD card cannot be written"); return; }
     const char *root = plat_stdio_open();
     if (!root || !sw2_open(root, g_password, nx2d_fast_port())) {
         if (root) plat_stdio_close();

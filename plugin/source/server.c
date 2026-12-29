@@ -1108,7 +1108,7 @@ static void client_main(void *arg) {
         plat_mutex_unlock(g_xfer_lock);
     }
     logf_("client left");
-    close(c->fd);
+    nx2d_close(c->fd, *g_quit);
     free(c);
     __atomic_store_n(&s->state, 2, __ATOMIC_RELEASE);
 }
@@ -1151,6 +1151,11 @@ bool nx2d_shut(int port, uint16_t *from) {
     close(fd);
     if (err) logf_("port %d does not answer the helper itself (%d)", port, err);
     return err && err != ETIMEDOUT; // too busy is not shut
+}
+void nx2d_close(int fd, bool ending) {
+    struct linger now = {.l_onoff = 1};
+    if (ending) setsockopt(fd, SOL_SOCKET, SO_LINGER, &now, sizeof now);
+    close(fd);
 }
 int nx2d_accept(int listener, uint16_t knock) {
     struct sockaddr_in a = {0};

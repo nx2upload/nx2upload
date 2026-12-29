@@ -95,8 +95,9 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     sshKeyPath: join(shell.home, ".ssh", "id_ed25519"), prefer: "auto", ftpReadBack: true, retries: 4, showTemp: false, autoSaves: true, stayAwake: true, agent: false, autoUpdate: true, updateIgnored: "",
     libraryFolders: DEFAULT_FOLDERS, theme: "system", ...settingsStore.load(),
   };
-  const consoles = consoleStore.load();
-  const hideConsoles = (): void => hide(consoles.map((c) => c.name), "<console>");
+  const consoles = consoleStore.load(), UNNAMED = ["Switch 2", "Switch 2 by USB"];
+  for (const c of consoles) if (c.name === c.host) c.name = UNNAMED[0];
+  const hideConsoles = (): void => hide(consoles.map((c) => c.name).filter((n) => !UNNAMED.includes(n)), "<console>");
   /** Names of the console's users, from the backups that carry them. */
   const hideUsers = async (): Promise<void> => {
     const files = await readdir(savesRoot(settings.backupDir), { recursive: true }).catch(() => [] as string[]);
@@ -300,12 +301,14 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     finally { if (refreshing === s) refreshing = null; }
     changed();
     void toCable();
+    if (session === s) void toNetwork(s);
   };
   /** Plugging the cable in is the wish to use it: once each time, and never away from another console or from work in progress. */
   let lost = false, plugged = false, phase = "none";
   const usbChanged = (): void => {
     const now = usb?.state.phase ?? "none";
     if (now === "ready" && phase !== "ready") { plugged = true; void toCable(); }
+    if (now !== "ready" && phase === "ready" && session?.cable) void refresh(); // says so at once
     phase = now;
     changed();
   };
@@ -318,11 +321,31 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     log("changes to the cable", { from: session ? "network" : "nothing", lost });
     await api.connect("usb").catch((e: Error) => log("change to the cable", errorOf(e)));
   };
+  const NEAR = 1200;
+  /** Is this console on the network now? It may have another address than last time: then that one is used from now on. */
+  const onNetwork = async (p: ConsoleProfile): Promise<void> => {
+    if (await portOpen(p.host, DEFAULT_PORTS.nx2d, NEAR)) return;
+    const far = (await reach(p.host, DEFAULT_PORTS, NEAR)), here = far.mine.join(", ");
+    if (Object.values(far.services).some(Boolean)) return;
+    throw new Error(!far.mine.length ? "This computer is not on a network. Connect it to the console's Wi-Fi, or plug the cable in again."
+      : far.sameNetwork === false ? `The console was last at ${p.host}, but this computer is at ${here}, on another network. Connect both to the same Wi-Fi, or plug the cable in again.`
+        : far.console === "yes" ? `The console answers at ${p.host}, but the helper does not run. Open nx2uploader Companion on it.`
+          : `The console does not answer at ${p.host}. Turn on its Wi-Fi (airplane mode turns it off), or plug the cable in again.`);
+  };
+  /** The cable is out: goes on over the network by itself, as soon as the console is there. */
+  const toNetwork = async (s: Session): Promise<void> => {
+    const { host } = s.profile;
+    if (!s.cable || s.cable.link || host.startsWith("usb-") || connecting || busy() || !(await portOpen(host, DEFAULT_PORTS.nx2d, NEAR))) return;
+    if (session !== s || s.cable.link || connecting || busy()) return;
+    log("changes to the network", { host });
+    await api.connect(host).catch((e: Error) => log("change to the network", errorOf(e)));
+  };
   /** A console that was first known by its cable and then by its address is one console. */
   const oneEach = (): void => {
     for (const c of consoles.filter((x) => x.host.startsWith("usb-") && x.token && x.host !== session?.profile.host)) {
       const same = consoles.find((x) => !x.host.startsWith("usb-") && x.token === c.token);
       if (!same) continue;
+      if (UNNAMED.includes(same.name) && !UNNAMED.includes(c.name)) same.name = c.name; // a name that the user gave stays
       same.sshPaired ??= c.sshPaired; same.noHelperOffer ??= c.noHelperOffer; same.lastSeen = Math.max(same.lastSeen, c.lastSeen);
       consoles.splice(consoles.indexOf(c), 1);
     }
@@ -433,10 +456,13 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       const host = link ? consoles.find((c) => c.token === link.token)?.host ?? `usb-${createHash("sha256").update(link.token).digest("hex").slice(0, 8)}` : to.host;
       connecting = host;
       changed();
+      // From a cable that was pulled out to the network: the page stays, and the old connection ends only when the new one works.
+      const stay = !link && session?.cable && session.profile.host === host ? session : null;
       try {
+        if (stay) await onNetwork(stay.profile);
         await drop();
         const known = consoles.find((c) => c.host === host);
-        const p = known ?? { host, name: link ? "Switch 2 by USB" : host, token: link?.token ?? null, sshKey: null, lastSeen: 0 };
+        const p = known ?? { host, name: UNNAMED[link ? 1 : 0], token: link?.token ?? null, sshKey: null, lastSeen: 0 };
         const s = new Session(p, settings.prefer, to.ports(p.ftpPort), sw2Passwords.get(host) ?? null, packStore.load().token || null, link ? usb : null);
         await s.open();
         session = s;
@@ -457,7 +483,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
         if (status.kind === "nx2d") await pair(await s.main(), host);
         savesAt = 0;
         void saves(false).catch(() => {}); // the next connection tries again
-      } catch (e) { await drop(); throw e; } finally { connecting = null; changed(); void toCable(); }
+      } catch (e) { if (!stay || session !== stay) await drop(); throw e; } finally { connecting = null; changed(); void toCable(); }
     },
     /** How far the way to a console works. */
     reach: async (h: unknown): Promise<Reach> => { const to = parseAddress(str(h, "address")); return reach(to.host, to.ports(consoles.find((c) => c.host === to.host)?.ftpPort)); },

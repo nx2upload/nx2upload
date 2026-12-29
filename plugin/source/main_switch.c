@@ -86,13 +86,17 @@ int main(void) {
                 if (R_SUCCEEDED(rc) && R_FAILED(rc = threadStart(&watcher))) threadClose(&watcher);
                 if (R_SUCCEEDED(rc)) {
                     bool fast = nx2d_fast_wanted();
-                    if (fast && !plat_grow()) { nx2d_fast_refused("the console has too little free memory"); fast = false; }
+                    if (fast && !nx2d_fast_mark()) { nx2d_fast_refused("the SD card cannot be written"); fast = false; }
+                    if (fast) nx2d_log("more memory and larger network buffers for faster transfers");
+                    if (fast && !plat_grow()) { nx2d_fast_refused("the console has too little free memory"); nx2d_fast_unmark(); fast = false; }
                     rc = sockets_init(fast);
-                    if (fast && R_FAILED(rc)) { nx2d_fast_refused("the network did not get its memory"); rc = sockets_init(false); }
+                    if (fast && R_FAILED(rc)) { nx2d_fast_refused("the network did not get its memory"); nx2d_fast_unmark(); rc = sockets_init(false); }
                     if (R_SUCCEEDED(rc)) {
                         nx2d_log("sockets ready");
                         nx2d_serve(NX2D_PORT, NX2D_SSH_PORT, &g_quit);
+                        if (fast) nx2d_fast_unmark(); // it was asked to close
                         socketExit();
+                        nx2d_log("network closed");
                     } else {
                         nx2d_log("sockets failed: 0x%x", rc);
                     }

@@ -691,8 +691,8 @@ static void session_main(void *arg) {
     } else nx2d_log("ssh: not enough memory for a session");
     if (ssh) wolfSSH_free(ssh);
     free(s);
-    shutdown(t->fd, SHUT_RDWR);
-    close(t->fd);
+    if (!stopping()) shutdown(t->fd, SHUT_RDWR);
+    nx2d_close(t->fd, stopping());
     nx2d_log("ssh: session ends");
     __atomic_store_n(&t->state, 2, __ATOMIC_RELEASE);
 }

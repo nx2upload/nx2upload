@@ -146,3 +146,4 @@ th button { color: inherit; font: inherit; white-space: nowrap; } th button:hove
 .side-nav { flex: 1; min-height: 0; display: flex; flex-direction: column; } .side-nav .menu { flex: 0 1 auto; align-content: start; } .side-nav .last { flex: none; margin-top: auto; padding-top: 7px; border-top: 1px solid var(--line); } .foot { margin-top: 0; }
 /* What belongs to a row, such as its progress, lines up with its name. */
 .shelf .what { flex-wrap: nowrap; } .shelf .what > .about { flex: 1; } .shelf .about .num { text-align: left; }
+.shelf.credits td { vertical-align: top; } .shelf.credits .long { white-space: normal; min-width: 260px; } .shelf.credits td:nth-child(2), .shelf.credits td:nth-child(7) { white-space: normal; overflow-wrap: anywhere; }

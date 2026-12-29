@@ -7,6 +7,9 @@
 - **Delete a save** from the same table. A copy is always kept first.
 - **Send again:** on the kaiHEN page, copies nx2uploader Companion to the console once more, if its files are missing or damaged.
 - **Companion opens on its menu**, so up and down choose a page right away.
+- **New captures appear by themselves** while the Captures page is open.
+- **From the cable to the network without a stop:** pull the cable out and the app goes on over Wi-Fi, if the console is there. If it can't, it stays on the page and says why.
+- **The helper restarts reliably:** it now closes its connections at once. Before, a restart could leave it stopped.
 - **Always the newest parts:** each release is built with the newest version of the software in it. The Credits page shows which.
 
 ## Good to know

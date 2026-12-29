@@ -2,7 +2,7 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { AppState } from "../desktop/api.js";
 import type { Capture } from "../core/captures.js";
-import { bundled, CREDITS, USES } from "../core/credits.js";
+import { bundled, CREDITS, USES, type Use } from "../core/credits.js";
 import type { Installed } from "../core/homebrew.js";
 import type { KaihenState } from "../core/kaihen.js";
 import type { PluginList } from "../core/plugins.js";
@@ -122,23 +122,33 @@ export function Captures({ s, ui }: { s: AppState; ui: Ui }) {
   const [on, setOn] = useState<Set<string>>(new Set());
   const [max, setMax] = useState(120);
   const turn = useRef(0);
-  const load = useCallback(async () => {
-    const mine = ++turn.current;
-    setItems(null); setError(null); setOn(new Set()); setMax(120); setView(null);
+  /** quiet: only looks for new ones. What is on the page stays until there is something else to show. */
+  const load = useCallback(async (quiet = false) => {
+    const mine = quiet ? turn.current : ++turn.current;
+    const show = (l: Capture[]): void => setItems((was) => (was && was.length === l.length && was.every((c, i) => c.key === l[i].key) ? was : l));
+    if (!quiet) { setItems(null); setError(null); setOn(new Set()); setMax(120); setView(null); }
     try {
-      if (tab === "card") { const r = await call("captures", year); if (mine === turn.current) { setYears(r.years); setItems(r.items); } }
-      else if (tab === "console") { const l = await call("capturesConsole"); if (mine === turn.current) setItems(l); }
+      if (tab === "card") { const r = await call("captures", year); if (mine === turn.current) { setYears(r.years); show(r.items); } }
+      else if (tab === "console") { const l = await call("capturesConsole"); if (mine === turn.current) show(l); }
       else {   // everything: the card's for the year, and the console's (when it can be read) for the same year
-        const [r, l] = await Promise.all([call("captures", year), call("capturesConsole").catch(() => [] as Capture[])]);
+        const [r, l] = await Promise.all([call("captures", year), call("capturesConsole").catch((e: Error) => { if (quiet) throw e; return [] as Capture[]; })]);
         const ys = [...new Set([...r.years, ...l.map((c) => String(new Date(c.taken).getFullYear()))])].sort().reverse(), y = year && ys.includes(year) ? year : ys[0];
         const mineY = (c: Capture): boolean => !y || String(new Date(c.taken).getFullYear()) === y;
         const card = y && y !== (year ?? r.years[0]) ? (await call("captures", y)).items : r.items;
-        if (mine === turn.current) { setYears(ys); setItems([...card, ...l].filter(mineY).sort((a, b) => b.taken - a.taken)); }
+        if (mine === turn.current) { setYears(ys); show([...card, ...l].filter(mineY).sort((a, b) => b.taken - a.taken)); }
       }
-    } catch (e) { if (mine === turn.current) setError((e as Error).message); }
+    } catch (e) { if (!quiet && mine === turn.current) setError((e as Error).message); }
   }, [tab, year]);
   useEffect(() => { void load(); }, [load]);
   const [view, setView] = useState<number | null>(null);
+  const idle = !!items && view === null && !on.size && !s.helperRestarting; // the list keeps still while it is in use
+  useEffect(() => {
+    if (!idle) return;
+    let t: ReturnType<typeof setTimeout>, live = true;
+    const next = (): void => { t = setTimeout(async () => { if (!document.hidden) await load(true); if (live) next(); }, 5000); };
+    next();
+    return () => { live = false; clearTimeout(t); };
+  }, [idle, load]);
   const flip = (c: Capture): void => setOn((was) => { const n = new Set(was); if (!n.delete(c.key)) n.add(c.key); return n; });
   const picked = (items ?? []).filter((c) => on.has(c.key));
   const remove = async (l: Capture[]): Promise<boolean> => {
@@ -162,6 +172,10 @@ export function Captures({ s, ui }: { s: AppState; ui: Ui }) {
 }
 
 // ---- credits ----
+const HOW: Record<Use, string> = { code: "Part of this app", protocol: "Talks to it", format: "Reads its files", data: "On request", design: "Idea", bundled: "Included" };
 export function Credits({ s, ui }: { s: AppState; ui: Ui }) {
-  return <><div className="head"><h1>Credits</h1></div><div className="body"><div className="stack"><section><p className="dim">nx2upload {s.version} is free software under the GPL, version 3 or later. It builds on the work of others:</p><div className="rows">{CREDITS.map((c) => <div className="row" key={c.name}><div className="grow"><b>{c.name}</b> <span className="dim small">by {c.by}</span><p className="small">{c.what}</p><p className="dim small">{USES[c.use]}. License: {c.license ?? "none stated"}.{bundled(c.name) && ` Version ${bundled(c.name)!.version}, ${bundled(c.name)!.date}.`}</p></div>{c.repo && <IconBtn n="external" label={`Open ${c.name} on GitHub`} onClick={() => void ui.run(() => call("openLink", `https://github.com/${c.repo}`))} />}</div>)}</div></section></div></div></>;
+  return <><div className="head"><h1>Credits</h1></div><div className="body"><p className="dim sum">nx2upload {s.version} is free software under the GPL, version 3 or later. It builds on the work of others:</p>
+    <div className="tablewrap"><table className="shelf credits"><thead><tr><th>Project</th><th>By</th><th>What for</th><th>Use</th><th>Version</th><th>Date</th><th>License</th><th aria-label="GitHub" /></tr></thead><tbody>{CREDITS.map((c) => { const v = bundled(c.name), none = <span className="dim">–</span>; return <tr key={c.name}>
+      <td><b>{c.name}</b></td><td>{c.by}</td><td className="long">{c.what}</td><td title={USES[c.use]}>{HOW[c.use]}</td><td>{v ? v.version.replace(/ \(.*\)$/, "") : none}</td><td>{v ? v.date : none}</td><td>{c.license ?? <span className="dim">None stated</span>}</td>
+      <td className="end">{c.repo && <IconBtn n="external" label={`Open ${c.name} on GitHub`} onClick={() => void ui.run(() => call("openLink", `https://github.com/${c.repo}`))} />}</td></tr>; })}</tbody></table></div></div></>;
 }

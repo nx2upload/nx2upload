@@ -21,6 +21,10 @@ void nx2d_serve(int port, int ssh_port, volatile bool *quit);
 #define NX2D_KNOCK_MS 3000
 bool nx2d_shut(int port, uint16_t *from);
 void nx2d_listener(int fd); // makes it one that never keeps its thread waiting
+// Closes a connection. While the helper ends, without waiting for the other side: the console keeps the
+// memory of the network until every connection is through, and kaiHEN does not start the helper again
+// when that takes too long.
+void nx2d_close(int fd, bool ending);
 int nx2d_accept(int listener, uint16_t knock); // -1: nobody, or the knock
 
 // The log: the last 8 KiB in memory, and on the SD card in NX2D_CONFIG_DIR/helper.log, where it
