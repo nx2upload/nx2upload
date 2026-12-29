@@ -147,3 +147,4 @@ th button { color: inherit; font: inherit; white-space: nowrap; } th button:hove
 /* What belongs to a row, such as its progress, lines up with its name. */
 .shelf .what { flex-wrap: nowrap; } .shelf .what > .about { flex: 1; } .shelf .about .num { text-align: left; }
 .shelf.credits td { vertical-align: top; } .shelf.credits .long { white-space: normal; min-width: 260px; } .shelf.credits td:nth-child(2), .shelf.credits td:nth-child(7) { white-space: normal; overflow-wrap: anywhere; }
+.link.new { color: var(--accent-text); } .link.new:hover { text-decoration: underline; }

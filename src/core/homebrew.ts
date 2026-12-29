@@ -7,7 +7,7 @@ import { basename, isAbsolute, join } from "node:path";
 import { assertSdPath, basenameSd, dirnameSd, EntryType, Transport } from "../transport/types.js";
 import { compareVersions, exeName, Link, mergeOffers, Offer, parseCatalog, Parsed, SourceDef, SOURCES, StoreApp, StorePackage, webUrl } from "./catalog.js";
 import { readSmall, writeSmall } from "./files.js";
-import { GitHub, Popularity } from "./github.js";
+import { GitHub, Popularity, ReleaseNotes } from "./github.js";
 import { requireAllowed } from "./guard.js";
 import { isSwitch2Nro, NroMeta, scan } from "./library.js";
 import { assertCompleteNso, listPlugins } from "./plugins.js";
@@ -241,6 +241,7 @@ export class Homebrew {
     return app?.packages.find((p) => p.key === `${now}#${name}`) ?? (app?.packages.length === 1 ? app.packages[0] : undefined);
   }
 
+  releaseNotes(key: string, since: string): Promise<ReleaseNotes[]> { return key.startsWith("github.com/") ? this.github.notes(key, since) : Promise.resolve([]); }
   icon(key: string): Promise<string | null> {
     const url = this.apps.find((a) => a.key === key)?.icon;
     if (!url) return Promise.resolve(null);

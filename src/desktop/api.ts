@@ -654,6 +654,8 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
 
     // ---- homebrew ----
     store: async (force?: unknown): Promise<Storefront> => store.store(force === true),
+    /** What changed in an app since the version on the console. */
+    storeNotes: async (k: unknown, since: unknown) => store.releaseNotes(str(k, "app"), typeof since === "string" ? since : ""),
     storeIcon: async (k: unknown): Promise<string | null> => store.icon(str(k, "app")),
     storeSources: async (): Promise<SourceState[]> => store.sources(),
     storeSource: async (op: unknown, v: unknown, on?: unknown): Promise<SourceState | void> => {

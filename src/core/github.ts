@@ -1,7 +1,7 @@
 // Stars and downloads from GitHub, without an account. Stars come 40 repositories at a time.
 // Downloads need one request per repository and GitHub allows 60 an hour, so they are filled in
 // over time, the most starred first, and kept. A daily record shows how an app gains users.
-import { offer, Offer, repoOf } from "./catalog.js";
+import { compareVersions, offer, Offer, repoOf } from "./catalog.js";
 import type { JsonStore } from "./store.js";
 
 const HOUR = 3_600_000;
@@ -19,6 +19,8 @@ export interface Repo {
   /** [day number, stars, downloads] */
   history: Array<[number, number | null, number | null]>;
 }
+/** What a project says about one release. */
+export interface ReleaseNotes { tag: string; published: number | null; notes: string }
 export interface Popularity { stars: number | null; downloads: number | null; starsWeek: number | null; downloadsWeek: number | null; tag: string }
 type Json = Record<string, unknown>;
 
@@ -102,6 +104,7 @@ export class GitHub {
   }
 
   private readonly looked = new Map<string, number>();
+  private readonly told = new Map<string, ReleaseNotes[]>(); // read with the releases, not kept on the disk
   /** Looks whether these projects released something since. The page of the latest release tells it and
    *  does not count for GitHub's limit, so only a new release costs a request. True: there is one. */
   async newer(keys: string[]): Promise<boolean> {
@@ -118,6 +121,13 @@ export class GitHub {
     return news;
   }
 
+  /** The releases since this version, newest first. Without a version that can be compared: the newest one. */
+  async notes(key: string, since: string): Promise<ReleaseNotes[]> {
+    if (!this.told.has(key)) { await this.releases(key); this.store.save(this.data); }
+    const all = this.told.get(key) ?? [], tag = this.data[key]?.tag, l = all.filter((r) => compareVersions(since, r.tag) === -1 && (!tag || compareVersions(tag, r.tag) !== -1));
+    return l.length ? l : all.filter((r) => r.tag === tag).slice(0, 1);
+  }
+
   /** Reads a repository's releases: downloads in total, and the files of the newest usable one. */
   async releases(key: string, spare = 0): Promise<Repo> {
     const r = this.entry(key);
@@ -125,6 +135,7 @@ export class GitHub {
     try { list = (await this.api(`repos/${key.slice(11)}/releases?per_page=100`, spare)) as Json[]; } catch (e) { if ((e as { gone?: boolean }).gone) { r.gone = true; r.downloadsAt = Date.now(); } throw e; }
     const files = (x: Json): Asset[] => ((x.assets as Json[] | undefined) ?? []).map((a) => ({ url: String(a.browser_download_url), name: String(a.name), sha256: /^sha256:([0-9a-f]{64})$/.exec(String(a.digest))?.[1] ?? null, size: Number(a.size) || 0, downloads: Number(a.download_count) || 0 }));
     const ready = list.filter((x) => !x.draft);
+    this.told.set(key, ready.slice(0, 30).map((x) => ({ tag: String(x.tag_name), published: Date.parse(String(x.published_at)) || null, notes: String(x.body ?? "").slice(0, 20_000) })));
     r.downloads = ready.reduce((n, x) => n + files(x).reduce((m, a) => m + a.downloads, 0), 0);
     const usable = (x: Json): boolean => files(x).some((a) => /\.(nro|zip)$/i.test(a.name));
     const top = ready.find((x) => !x.prerelease && usable(x)) ?? ready.find(usable);

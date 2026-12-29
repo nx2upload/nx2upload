@@ -9,6 +9,7 @@ import { HomeGames } from "./homegames.js";
 import { Head, Item, Shelf, ShelfBar, sorted, SortHead, useOrder } from "./shelf.js";
 import type { InstallFile } from "../desktop/api.js";
 import type { OwnTitle } from "../transport/frame.js";
+import type { ReleaseNotes } from "../core/github.js";
 import type { Installed, Listed, SourceState, Storefront } from "../core/homebrew.js";
 import type { LibraryItem, NroMeta } from "../core/library.js";
 import type { Build, Fork, KaihenState } from "../core/kaihen.js";
@@ -583,10 +584,19 @@ const STORE_HEADS: Head[] = [{ label: "Author", by: "author", wide: true }, { la
 const MINE_HEADS: Head[] = [{ label: "Version", by: "version" }, { label: "Status", by: "status" }, { label: "Size", by: "size", down: true, num: true }];
 const counts = (a?: Listed): ReactNode[] => { const p = a?.popularity; return [a?.category, p && p.downloads !== null ? <>{short(p.downloads)}{!!p.downloadsWeek && <p className="small" title="This week" style={{ color: "var(--good)" }}>+{short(p.downloadsWeek)}</p>}</> : null, p && p.stars !== null ? <>{short(p.stars)}{!!p.starsWeek && <p className="small" title="This week" style={{ color: "var(--good)" }}>+{short(p.starsWeek)}</p>}</> : null]; };
 const STATE: Record<Installed["state"], (m: Installed) => string> = {
-  current: () => "up to date", newer: (m) => `newer than the store (${m.latest})`, update: () => "update available", unlisted: () => "not in the Store", unknown: (m) => `version cannot be compared (store: ${m.latest || "none"})`,
-  likely: (m) => `looks like ${m.store} from the store`, copy: (m) => `another copy of ${m.store}`,
+  current: () => "Up to Date", newer: (m) => `Newer Than the Store (${m.latest})`, update: () => "Update Available", unlisted: () => "Not in the Store", unknown: (m) => `Cannot Be Compared (Store: ${m.latest || "None"})`,
+  likely: (m) => `Looks Like ${m.store}`, copy: (m) => `Another Copy of ${m.store}`,
 };
-const statusOf = (m: Installed, a?: Listed): string => (m.state === "update" && a?.blocked ? "update by hand" : STATE[m.state](m));
+const statusOf = (m: Installed, a?: Listed): string => (m.state === "update" && a?.blocked ? "Update by Hand" : STATE[m.state](m));
+/** What changed in an app between the version on the console and the newest one. */
+function AppNotes({ a, m, ui, close }: { a: Listed; m: Installed; ui: Ui; close(): void }) {
+  const [l, setL] = useState<ReleaseNotes[] | null>(null), [error, setError] = useState("");
+  useEffect(() => { let on = true; call("storeNotes", a.key, m.version).then((x) => { if (on) setL(x); }, (e: Error) => { if (on) setError(e.message); }); return () => { on = false; }; }, [a.key, m.version]);
+  const open = (u: string): void => void ui.run(() => call("openLink", u));
+  return <Modal wide label="Release notes" onClose={close}><h1>What's new in {m.title}</h1><p className="dim">{m.version ? `You have ${m.version}. ` : ""}The newest version is {m.latest}.</p>
+    <div className="sel" style={{ maxHeight: "55vh", overflow: "auto" }}>{error ? <p>{error}</p> : !l ? <Busy>Loading…</Busy> : !l.length ? <p className="dim">This project has no release notes.</p> : l.map((r) => <section key={r.tag} style={{ marginBottom: 18 }}><h2>{r.tag}{r.published && <span className="dim small"> {new Date(r.published).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>}</h2>{r.notes.trim() ? <Markdown text={r.notes} open={open} /> : <p className="dim">This release has no notes.</p>}</section>)}</div>
+    <footer><button className="btn" onClick={() => open(a.key.startsWith("github.com/") ? `https://${a.key}/releases` : a.link)}><Icon n="external" />{a.key.startsWith("github.com/") ? "Open on GitHub" : "Open project page"}</button><button className="btn" onClick={close}>Close</button></footer></Modal>;
+}
 function Store({ s, ui }: { s: AppState; ui: Ui }) {
   const [only, setOnly] = useState(false); // what is on the console, instead of the whole store
   const [settings, setSettings] = useState(false);
@@ -631,6 +641,7 @@ function Store({ s, ui }: { s: AppState; ui: Ui }) {
   };
   const app = front?.apps.find((a) => a.key === open);
   const [pick, setPick] = useState<Installed | null>(null);
+  const [news, setNews] = useState<{ a: Listed; m: Installed } | null>(null);
   const [pickQ, setPickQ] = useState("");
   const listing = (m: Installed): { a?: Listed; p?: StorePackage } => { const a = front?.apps.find((x) => x.packages.some((p) => p.key === m.key)); return { a, p: a?.packages.find((x) => x.key === m.key) }; };
   const updatable = (mine ?? []).filter((m) => { const { a, p } = listing(m); return m.state === "update" && a && !a.blocked && p && (!s.installs[p.key] || s.installs[p.key].phase === "failed"); });
@@ -660,13 +671,14 @@ function Store({ s, ui }: { s: AppState; ui: Ui }) {
     const notes = <>{i?.error && <p className="small" style={{ color: "var(--bad)" }}>{i.error}</p>}
       {m.switch2 === false && <p className="small" style={{ color: "var(--warn)" }}>Built for Switch 1. It can crash a Switch 2.</p>}
       {m.skipped.length > 0 && <p className="small" style={{ color: "var(--warn)" }}>Left out, because they belong outside /switch: {m.skipped.slice(0, 3).join(", ")}{m.skipped.length > 3 && ` and ${m.skipped.length - 3} more`}</p>}</>;
+    const told = (t: ReactNode): ReactNode => (m.state === "update" && a ? <button className="link new" title="What's new" onClick={() => setNews({ a, m })}>{t}</button> : t);
     const status = statusOf(m, a);
-    const version = <>{m.version}{m.state === "update" && ` → ${m.latest}`}</>;
+    const version = <>{m.version}{m.state === "update" && <> → {told(m.latest)}</>}</>;
     const buttons = <>{a && p && (m.state === "update" || m.state === "unknown" || i) && action(a, p)}
       {!m.plugin && (m.tracked ? m.files === 1 : m.state === "unlisted" || m.state === "likely") && <button className="btn" title="Say which app in the Store this is, so that it gets updates" disabled={busy} onClick={() => { setPick(m); setPickQ(""); }}>{m.tracked ? "Change Store link" : "Link to Store"}</button>}
       {(m.tracked || !m.plugin) && <IconBtn n="trash" label={`Remove ${m.title}`} danger disabled={busy} onClick={() => void remove(m)} />}</>;
     return <Item key={m.path} art={<AppIcon a={a ?? { key: m.path, title: m.title, icon: null }} />} title={m.title} open={a && (() => setOpen(a.key))} sub={<span title={m.path}>{m.path}</span>} notes={notes}
-      tag={m.state === "update" ? <span className="tag up">Update</span> : undefined} cells={[version, <span title={status}>{status}</span>, size(m.size)]} facts={[[m.version && version, size(m.size)].filter(Boolean).map((x, k) => <Fragment key={k}>{k > 0 && ", "}{x}</Fragment>), m.state === "update" && !a?.blocked ? null : status]} actions={buttons} />;
+      tag={m.state === "update" ? told(<span className="tag up">Update</span>) : undefined} cells={[version, <span title={status}>{told(status)}</span>, size(m.size)]} facts={[[m.version && version, size(m.size)].filter(Boolean).map((x, k) => <Fragment key={k}>{k > 0 && ", "}{x}</Fragment>), m.state === "update" && !a?.blocked ? null : status]} actions={buttons} />;
   };
 
   return <><div className="head"><h1>Store</h1>{busy ? <span className="spin" role="status" aria-label="Working" /> : <Refresh onClick={() => void (async () => { setBusy(true); await load(true); await loadMine(); setBusy(false); })()} />}<IconBtn n="cog" label="Store sources" onClick={() => setSettings(true)} /></div>
@@ -676,8 +688,8 @@ function Store({ s, ui }: { s: AppState; ui: Ui }) {
       {!only && <>
         {!on && <p className="note">Connect to a console to install apps.</p>}
         {front && <p className="dim small" style={{ marginBottom: 8 }}>{shown.length} apps.{front.unread > 0 && ` ${front.unread} linked projects are still to be looked up on GitHub.`}{front.waitUntil && ` GitHub allows more lookups at ${new Date(front.waitUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`}{order.by === "rising" && " Weekly changes appear once the app has numbers from two days."}</p>}
-        {!front ? <Busy>Loading the catalogs…</Busy> : shown.length ? <Shelf view={view} first="App" heads={STORE_HEADS} order={order} setOrder={setOrder}>{shown.map((a) => { const has = a.packages.some((x) => have.has(x.key)), up = a.packages.some((x) => have.get(x.key)?.state === "update"), version = a.packages.length === 1 ? a.packages[0].version : null; return <Item key={a.key} art={<AppIcon a={a} />} title={a.title} open={() => setOpen(a.key)}
-          sub={view === "grid" ? a.author : <span title={a.description}>{a.description || a.author}</span>} tag={has && <span className={`tag ${up ? "up" : ""}`}>{up ? "Update" : "Installed"}</span>} cells={[a.author, version, ...counts(a)]} facts={[version, <Numbers a={a} />]}
+        {!front ? <Busy>Loading the catalogs…</Busy> : shown.length ? <Shelf view={view} first="App" heads={STORE_HEADS} order={order} setOrder={setOrder}>{shown.map((a) => { const has = a.packages.some((x) => have.has(x.key)), up = a.packages.some((x) => have.get(x.key)?.state === "update"), version = a.packages.length === 1 ? a.packages[0].version : null, old = up && version ? have.get(a.packages[0].key) : undefined, news = old && <button className="link new" title="What's new" onClick={() => setNews({ a, m: old })}>{version}</button>; return <Item key={a.key} art={<AppIcon a={a} />} title={a.title} open={() => setOpen(a.key)}
+          sub={view === "grid" ? a.author : <span title={a.description}>{a.description || a.author}</span>} tag={has && <span className={`tag ${up ? "up" : ""}`}>{up ? "Update" : "Installed"}</span>} cells={[a.author, news ?? version, ...counts(a)]} facts={[news ?? version, <Numbers a={a} />]}
           actions={a.packages.length > 1 ? <button className="btn" onClick={() => setOpen(a.key)}>{a.packages.length} apps</button> : action(a, a.packages[0])} />; })}</Shelf> : <Empty icon="search"><p>No app matches.</p></Empty>}</>}
       {only && (!on ? <Empty icon="connect"><p>Connect to a console to see its apps.</p></Empty> : !mine ? <Busy>Reading the SD card…</Busy> : !mine.length ? <Empty icon="store"><p>No homebrew found in /switch.</p></Empty> : <>
         <div className="inline wrap" style={{ marginBottom: 10 }}><p className="dim small">{mineShown.length} in /switch and /kaihen/plugins, whoever installed them.{!updatable.length && " Nothing to update."}</p>{updatable.length > 0 && <button className="btn main-action" disabled={busy} onClick={() => void updateAll()}>{`Update ${updatable.length === 1 ? "1 app" : `all ${updatable.length} apps`}`}</button>}</div>
@@ -687,6 +699,7 @@ function Store({ s, ui }: { s: AppState; ui: Ui }) {
         <div className="rows" style={{ maxHeight: "50vh", overflow: "auto" }}>{sources.map((x) => <div className="row" key={x.id}><input type="checkbox" aria-label={`Use ${x.name}`} checked={x.enabled} disabled={busy} onChange={(e) => void change("set", x.id, e.target.checked)} /><div className="grow"><b>{x.name}</b><p className="dim small cut" title={x.url}>{x.url}</p><p className="dim small">{x.enabled ? `${x.count} ${x.count === 1 ? "app" : "apps"}${x.links ? `, ${x.links} linked ${x.links === 1 ? "project" : "projects"}` : ""}${x.fetchedAt ? `, read ${new Date(x.fetchedAt).toLocaleString()}` : ""}` : "Off"}</p>{x.error && x.enabled && <p className="small" style={{ color: "var(--warn)" }}>{x.fetchedAt ? "Using the last copy" : "Not available"}: {x.error}</p>}</div>{!x.builtin && <button className="btn danger" disabled={busy} onClick={() => void change("remove", x.id)}>Remove</button>}</div>)}</div>
         <div className="inline" style={{ marginTop: 10 }}><button className="btn main-action" disabled={busy} onClick={() => void addLink()}><Icon n="plus" />{busy ? "Working…" : "Add a source"}</button><button className="btn" disabled={busy} onClick={async () => { const [f] = (await ui.run(() => call("pick", "files"))) ?? []; if (f) await add(f); }}>Add a file</button></div>
       <footer><button className="btn" onClick={() => setSettings(false)}>Close</button></footer></Modal>}
+    {news && <AppNotes {...news} ui={ui} close={() => setNews(null)} />}
     {pick && <Modal wide label="Choose the store app" onClose={() => setPick(null)}><h1>Link {pick.title} to the Store</h1><p className="dim">nx2upload does not recognise this app, so it cannot offer updates. Choose the Store app that it is. Nothing changes on the console now. The next update replaces <span className="sel">{pick.path}</span> with the app that you choose.</p>
       <input type="text" placeholder="Search apps" aria-label="Search apps" value={pickQ} onChange={(e) => setPickQ(e.target.value)} />
       <div className="rows" style={{ maxHeight: "50vh", overflow: "auto" }}>{(front?.apps ?? []).flatMap((a) => a.packages.filter((p) => p.kind !== "plugin" && `${p.title} ${a.title} ${a.author} ${a.key}`.toLowerCase().includes(pickQ.toLowerCase())).map((p) => ({ a, p }))).slice(0, 60).map(({ a, p }) => <div className="row" key={p.key}><div className="grow"><b>{p.title}</b><p className="dim small cut">{a.key}, {p.version}</p></div><button className="btn" onClick={() => { const m = pick; setPick(null); void link(m.path, p.key); }}>This one</button></div>)}</div>
@@ -1019,8 +1032,8 @@ function AgentSection({ s, ui }: { s: AppState; ui: Ui }) {
 // ---- frame ----
 type Page = "home" | "mods" | "cheats" | "captures" | "games" | "store" | "files" | "transfers" | "library" | "plugins" | "saves" | "backups" | "log" | "credits" | "settings";
 /** Files and their way here, then what to play, then the system. A new group starts at each of GROUPS. LAST stays at the bottom of the menu. */
-const GROUPS: Page[] = ["games", "store"], LAST: Page[] = ["credits", "settings"];
-const ORDERED: Array<[Page, string]> = [["home", "Home"], ["files", "Files"], ["transfers", "Transfers"], ["games", "Games"], ["library", "Apps"], ["saves", "Saves"], ["mods", "Mods"], ["cheats", "Cheats"], ["captures", "Captures"], ["store", "Store"], ["plugins", "kaiHEN"], ["backups", "Backups"], ["log", "Log"], ["credits", "Credits"], ["settings", "Settings"]];
+const GROUPS: Page[] = ["games", "store"], LAST: Page[] = ["credits", "log", "settings"];
+const ORDERED: Array<[Page, string]> = [["home", "Home"], ["files", "Files"], ["transfers", "Transfers"], ["games", "Games"], ["library", "Apps"], ["saves", "Saves"], ["mods", "Mods"], ["cheats", "Cheats"], ["captures", "Captures"], ["store", "Store"], ["plugins", "kaiHEN"], ["backups", "Backups"], ["credits", "Credits"], ["log", "Log"], ["settings", "Settings"]];
 const NEEDS_CONSOLE: Page[] = ["home", "mods", "cheats", "captures", "library", "games", "plugins", "saves", "backups"];
 /** The running transfer, in view on every page. */
 function Now({ s, open }: { s: AppState; open(): void }) {

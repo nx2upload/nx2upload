@@ -20,11 +20,12 @@ const sha = (b) => crypto.createHash("sha256").update(b).digest("hex"), HP = 287
 
 // ---- a catalog that is behind its project ----
 { const dir = fs.mkdtempSync(path.join(process.cwd(), "behind-")), at = "https://github.com/some/app/releases", file = (v) => `${at}/download/${v}/app-${v}.zip`, asked = [], hash = "a".repeat(64);
-  const list = JSON.stringify([{ tag_name: "1.10.0", published_at: "2026-01-02T00:00:00Z", assets: [{ name: "app-1.10.0.zip", browser_download_url: file("1.10.0"), size: 5, digest: `sha256:${hash}` }] }]);
+  const list = JSON.stringify([{ tag_name: "1.10.0", published_at: "2026-01-02T00:00:00Z", body: "- New", assets: [{ name: "app-1.10.0.zip", browser_download_url: file("1.10.0"), size: 5, digest: `sha256:${hash}` }] }]);
   const store = new Homebrew({ dataDir: dir, changed() {}, news() {}, queue: { jobs: [], on() {} }, fetch: async (u) => { asked.push(u); if (u === at + "/latest") { const r = new Response(""); Object.defineProperty(r, "url", { value: at + "/tag/1.10.0" }); return r; } return new Response(u.startsWith("https://api.github.com/repos/some/app/releases") ? list : "", { status: u.startsWith("https://api.") ? 200 : 404 }); } }, async () => { throw new Error("no console"); });
   const o = { source: "x", id: "app", title: "App", author: "", description: "", category: "Other", version: "1.9.0", repo: "github.com/some/app", link: at, kind: "zip", url: file("1.9.0"), sha256: "b".repeat(64), size: 4, member: "switch/app.nro", memberSha: "c".repeat(64), roots: [], target: "/switch/app", exeSize: null, icon: null, published: null, stars: null, downloads: null };
   store.lists = [[o]]; ok("a new release is noticed", await store.github.newer([o.repo]) && !(await store.github.newer([o.repo])) && asked.length === 2, asked.join()); await store.build(); const p = store.apps[0].packages[0];
   ok("and offered, with its checksum", p.version === "1.10.0" && p.url === file("1.10.0") && p.sha256 === hash && p.memberSha === null, JSON.stringify(p));
+  const said = await store.releaseNotes(o.repo, "1.9.0"); ok("with what is new in it", said.length === 1 && said[0].tag === "1.10.0" && said[0].notes === "- New" && asked.length === 2, JSON.stringify(said));
   store.lists = [[{ ...o, member: "app-1.9.0/app.nro" }]]; await store.build(); ok("not when its place in the archive changes", store.apps[0].packages[0].version === "1.9.0"); }
 
 // ---- backups: one thing, one version ----

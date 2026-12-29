@@ -7,7 +7,7 @@
 - **Delete a save** from the same table. A copy is always kept first.
 - **Send again:** on the Home page, copies nx2uploader Companion to the console once more, if its files are missing or damaged.
 - **Companion opens on its menu**, so up and down choose a page right away.
-- **App updates are found sooner:** the app looks at the newest release of the apps that you have, also when the catalogs are behind. The Store shows their number in the menu.
+- **App updates are found sooner:** the app looks at the newest release of the apps that you have, also when the catalogs are behind. The Store shows their number in the menu, and a click on the new version shows what changed.
 - **New captures appear by themselves** while the Captures page is open.
 - **From the cable to the network without a stop:** pull the cable out and the app goes on over Wi-Fi, if the console is there. If it can't, it stays on the page and says why.
 - **The helper restarts reliably:** it now closes its connections at once. Before, a restart could leave it stopped.
