@@ -81,10 +81,12 @@ export function Search({ value, set, label, width }: { value: string; set(v: str
 export function Tabs<K extends string>({ tab, set, list }: { tab: K; set(k: K): void; list: ReadonlyArray<readonly [K, ReactNode]> }) {
   return <div className="tabs" role="group">{list.map(([k, t]) => <button key={k} aria-pressed={tab === k} onClick={() => set(k)}>{t}</button>)}</div>;
 }
-/** Takes dropped files. Moving over the parts inside does not count as leaving. */
+/** What is dragged comes from the card. The page may read this type while the drag goes on, but not what it holds. */
+export const FROM_CARD = "application/x-nx2-card";
+/** Takes dropped files. Moving over the parts inside does not count as leaving. A part with data-into takes them itself. */
 export function Drop({ children, hint, onFiles }: { children: ReactNode; hint: string; onFiles(l: string[]): void }) {
   const [over, setOver] = useState(false);
-  return <div className="body" onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }} onDrop={(e) => { e.preventDefault(); setOver(false); const own = e.dataTransfer.getData("application/x-nx2"); if (own) { const d = JSON.parse(own) as { from: string; paths: string[] }; if (d.from === "computer") onFiles(d.paths); return; } onFiles([...e.dataTransfer.files].map((f) => window.nx2.pathOf(f)).filter(Boolean)); }}>
+  return <div className="body" onDragOver={(e) => { const own = (e.target as Element).closest("[data-into]") || e.dataTransfer.types.includes(FROM_CARD); if (!own) e.preventDefault(); setOver(!own); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }} onDrop={(e) => { e.preventDefault(); setOver(false); if ((e.target as Element).closest("[data-into]")) return; const own = e.dataTransfer.getData("application/x-nx2"); if (own) { const d = JSON.parse(own) as { from: string; paths: string[] }; if (d.from === "computer") onFiles(d.paths); return; } onFiles([...e.dataTransfer.files].map((f) => window.nx2.pathOf(f)).filter(Boolean)); }}>
     {children}{over && <div className="dropping"><Icon n="upload" size={28} /><b>{hint}</b></div>}</div>;
 }
 export const MOD = /mac|darwin/i.test(window.nx2.platform) ? "⌘" : "Ctrl+";

@@ -57,6 +57,8 @@ jobs:
       - run: make -j4 -C plugin host
       - run: npm run test:setup
         env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf }
+      - run: xvfb-run -a npm run test:window
+        env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf }
       - run: npm run test:usb
         env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf }
   app:

@@ -41,6 +41,7 @@ The app "nx2uploader Companion" in the homebrew menu.
 - Browse, filter, sort, rename, new folder, edit text files, checksum
 - Trash on the SD card with Undo and Put back. "Delete for good" is separate
 - Two panes: this computer beside the SD card, with drag and drop between them
+- Drop files on a folder to send them into it. Drag what is on the card to a folder, or to the path at the top, to move it there, with Undo
 - Drag out to the desktop: the first drag fetches a copy, the second carries it
 - Right-click menu, pinned and recent folders
 - Copy on the console

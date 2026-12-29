@@ -139,3 +139,4 @@ th button { color: inherit; font: inherit; white-space: nowrap; } th button:hove
 .logs { display: flex; flex-direction: column; min-height: 0; } .logs > p { margin: 8px 0; } .logs select { max-width: 240px; }
 .logbox { position: relative; flex: 1; min-height: 160px; display: flex; } .loglines { flex: 1; min-width: 0; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); font: 12px/1.55 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; } .loglines .bad { color: var(--bad); }
 .newest { position: absolute; right: 18px; bottom: 14px; }
+[data-into="on"], tbody tr[data-into="on"] { background: var(--soft); outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }

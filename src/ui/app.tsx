@@ -1,4 +1,4 @@
-import { Fragment, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DragEvent, Fragment, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { AppState } from "../desktop/api.js";
 import type { BackupInfo } from "../core/backup.js";
@@ -23,8 +23,8 @@ import { fileIcon, Icon } from "./icons.js";
 import { Markdown } from "./markdown.js";
 import { LogPage } from "./logs.js";
 import { UpdateLine, UpdateSection } from "./update.js";
-import { AskDialog, base, Busy, call, clearance, DIR, Drop, Empty, IconBtn, join, LINK, MOD, Modal, Refresh, Search, size, Tabs, time, ToolInstall, useKept, keep, when, type Ask, type Ui, useView } from "./kit.js";
-import { Checklist, Command, DRAG, Dragged, Fence, LocalPane, Menu, MenuAt, MenuItem, Palette, Shortcuts, spent, stalled, TrashDialog, useClock, usePlaces } from "./extra.js";
+import { AskDialog, base, Busy, call, clearance, DIR, Drop, Empty, FROM_CARD, IconBtn, join, LINK, MOD, Modal, Refresh, Search, size, Tabs, time, ToolInstall, useKept, keep, when, type Ask, type Ui, useView } from "./kit.js";
+import { Checklist, Command, DRAG, dragged, Dragged, Fence, LocalPane, Menu, MenuAt, MenuItem, Palette, Shortcuts, spent, stalled, TrashDialog, useClock, usePlaces } from "./extra.js";
 import { Captures, Credits, enterSw2Password, Home } from "./more.js";
 import { CheatsPage, ModsPage } from "./mods.js";
 
@@ -171,11 +171,11 @@ function Files({ s, ui, dir, setDir, find, found }: { s: AppState; ui: Ui; dir: 
     last.current = name;
     setPicked(n);
   };
-  const upload = async (locals: string[]): Promise<boolean> => {
+  const upload = async (locals: string[], to = dir): Promise<boolean> => {
     if (!locals.length) return false;
-    const ok = await clearance(ui, locals.map((l) => join(dir, base(l))), "write");
+    const ok = await clearance(ui, locals.map((l) => join(to, base(l))), "write");
     if (ok === null) return false;
-    const p = await ui.run(() => call("preview", locals, dir));
+    const p = await ui.run(() => call("preview", locals, to));
     if (!p) return false;
     const there = p.changed + p.same, fit = (m: Conflict): boolean => p.free === null || p.need[m] <= p.free, count = (n: number, one: string, many: string): ReactNode => n > 0 && <li>{n} {n === 1 ? one : many}</li>;
     let mode: Conflict = "replace";
@@ -198,7 +198,7 @@ function Files({ s, ui, dir, setDir, find, found }: { s: AppState; ui: Ui; dir: 
       if (!r) return false;
       open = r.value === "yes";
     }
-    return !!(await ui.run(async () => { const n = await call(open ? "sendUnpacked" : "upload", locals, dir, open ? "replace" : mode, ok); ui.say(n ? `${n} ${n === 1 ? "file" : "files"} added to transfers` : "Nothing to send: the folder is empty", !n); return true; }));
+    return !!(await ui.run(async () => { const n = await call(open ? "sendUnpacked" : "upload", locals, to, open ? "replace" : mode, ok); ui.say(n ? `${n} ${n === 1 ? "file" : "files"} added to transfers` : "Nothing to send: the folder is empty", !n); return true; }));
   };
   const named = async (title: string, input: string, label: string): Promise<string | null> => { const r = await ui.ask({ title, input, actions: [{ label, value: "y", style: "main-action" }] }); return r ? ((await ui.run(() => call("joinPath", dir, r.text.trim()))) ?? null) : null; };
   const makeFolder = async (): Promise<void> => { const p = await named("New folder", "", "Create"); if (!p) return; const ok = await clearance(ui, [p], "write"); if (ok !== null) { await ui.run(() => call("mkdir", p, ok)); void load(); } };
@@ -217,6 +217,27 @@ function Files({ s, ui, dir, setDir, find, found }: { s: AppState; ui: Ui; dir: 
     setPicked(new Set());
     void load();
   };
+  // Dropping on a folder: files from this computer are sent into it, and those from the card move there.
+  const held = useRef<string[]>([]), [target, setTarget] = useState<string | null>(null);
+  const into = (to: string): Record<string, unknown> => ({
+    "data-into": target === to ? "on" : "",
+    onDragOver: (e: DragEvent) => {
+      const own = e.dataTransfer.types.includes(FROM_CARD);
+      if (own && (to === dir || held.current.some((p) => p === to))) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = own ? "move" : "copy";
+      if (target !== to) setTarget(to);
+    },
+    onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setTarget(null); },
+    onDrop: (e: DragEvent) => {
+      e.preventDefault();
+      setTarget(null);
+      const d = dragged(e);
+      held.current = [];
+      if (d?.from === "card") void move(d.paths, to);
+      else void upload(d ? d.paths : [...e.dataTransfer.files].map((x) => window.nx2.pathOf(x)).filter(Boolean), to);
+    },
+  });
   const copy = async (): Promise<void> => { const p = await named("Copy on the console", one!.name.replace(/(\.[^.]*)?$/, " copy$1"), "Copy"); if (p) { await ui.run(() => call("copy", paths[0], p), "Copied"); void load(); } };
   const remove = async (forGood = false): Promise<void> => {
     const ok = await clearance(ui, paths, "remove");
@@ -282,7 +303,7 @@ function Files({ s, ui, dir, setDir, find, found }: { s: AppState; ui: Ui; dir: 
   const head = (by: "name" | "size", t: string): ReactNode => <button onClick={() => setSort({ by, up: sort.by === by ? !sort.up : by === "name" })}>{t}{sort.by === by && (sort.up ? " ↑" : " ↓")}</button>;
 
   return <>
-    <div className="head"><IconBtn n="up" label={`Parent folder (${MOD}↑)`} disabled={!parts.length} onClick={() => setDir("/" + parts.slice(0, -1).join("/"))} /><nav className="crumbs" aria-label="Folder" title={dir}><button aria-label="SD card" onClick={() => setDir("/")}><Icon n="card" />{parts.length < 3 && " SD card"}</button>{parts.length > 2 && <span className="mid"><i>/</i><button aria-label="Folders between" onClick={(e) => below(e, parts.slice(0, -1).map((p, i) => ({ label: p, n: "files" as const, run: () => setDir("/" + parts.slice(0, i + 1).join("/")) })))}>…</button></span>}{parts.map((p, i) => i >= parts.length - (parts.length > 2 ? 1 : 2) && <span key={i}><i>/</i><button onClick={() => setDir("/" + parts.slice(0, i + 1).join("/"))}>{p}</button></span>)}</nav>
+    <div className="head"><IconBtn n="up" label={`Parent folder (${MOD}↑)`} disabled={!parts.length} onClick={() => setDir("/" + parts.slice(0, -1).join("/"))} /><nav className="crumbs" aria-label="Folder" title={dir}><button aria-label="SD card" {...into("/")} onClick={() => setDir("/")}><Icon n="card" />{parts.length < 3 && " SD card"}</button>{parts.length > 2 && <span className="mid"><i>/</i><button aria-label="Folders between" onClick={(e) => below(e, parts.slice(0, -1).map((p, i) => ({ label: p, n: "files" as const, run: () => setDir("/" + parts.slice(0, i + 1).join("/")) })))}>…</button></span>}{parts.map((p, i) => i >= parts.length - (parts.length > 2 ? 1 : 2) && <span key={i}><i>/</i><button {...into("/" + parts.slice(0, i + 1).join("/"))} onClick={() => setDir("/" + parts.slice(0, i + 1).join("/"))}>{p}</button></span>)}</nav>
       {paths.length ? <><span className="dim small num">{paths.length} selected{total > 0 && `, ${size(total)}`}</span><IconBtn n="close" label="Clear the selection (Esc)" onClick={() => setPicked(new Set())} />
         <button className="btn" onClick={() => void download()}><Icon n="download" />Download</button>
         {paths.length > 0 && <IconBtn n="move" label="Move to another folder" onClick={() => setMoving(paths)} />}
@@ -301,10 +322,10 @@ function Files({ s, ui, dir, setDir, find, found }: { s: AppState; ui: Ui; dir: 
     <Drop hint={`Send to ${dir === "/" ? "the SD card" : dir}`} onFiles={(l) => void upload(l)}>
       {error ? <Empty icon="warn"><p>{error}</p><button className="btn" onClick={() => void load()}>Try again</button></Empty> : !items ? <Busy>Loading…</Busy> : !shown.length ? <Empty icon={filter ? "search" : "files"}><p>{filter ? "No name matches the filter." : "This folder is empty. Drop files here to send them."}</p></Empty> :
         <table><thead><tr><th className="c"><input type="checkbox" aria-label="Select all" checked={picked.size > 0 && picked.size === shown.length} onChange={(e) => setPicked(new Set(e.target.checked ? shown.map((x) => x.name) : []))} /></th><th aria-sort={sort.by !== "name" ? undefined : sort.up ? "ascending" : "descending"}>{head("name", "Name")}</th><th className="r" style={{ width: 120 }} aria-sort={sort.by !== "size" ? undefined : sort.up ? "ascending" : "descending"}>{head("size", "Size")}</th></tr></thead>
-          <tbody>{shown.map((e) => <tr key={e.name} data-name={e.name} className={picked.has(e.name) ? "pick" : ""} onClick={(ev) => toggle(e.name, ev.shiftKey)} onDoubleClick={() => { if (e.type === DIR) setDir(join(dir, e.name)); }}
+          <tbody>{shown.map((e) => <tr key={e.name} data-name={e.name} {...(e.type === DIR ? into(join(dir, e.name)) : {})} className={picked.has(e.name) ? "pick" : ""} onClick={(ev) => toggle(e.name, ev.shiftKey)} onDoubleClick={() => { if (e.type === DIR) setDir(join(dir, e.name)); }}
             onContextMenu={(ev) => { ev.preventDefault(); const at = { x: ev.clientX, y: ev.clientY }; if (!picked.has(e.name)) setPicked(new Set([e.name])); setAsked(at); }}
-            draggable onDragStart={(ev) => { const l = picked.has(e.name) ? paths : [join(dir, e.name)]; if (ready === JSON.stringify(l)) { ev.preventDefault(); setReady(""); void drag(l); return; } ev.dataTransfer.setData(DRAG, JSON.stringify({ from: "card", paths: l } satisfies Dragged)); ev.dataTransfer.effectAllowed = "copy"; }}
-            onDragEnd={(ev) => { if (ev.dataTransfer.dropEffect === "none" && (ev.clientX <= 0 || ev.clientY <= 0 || ev.clientX >= innerWidth || ev.clientY >= innerHeight)) void drag(picked.has(e.name) ? paths : [join(dir, e.name)]); }}>
+            draggable onDragStart={(ev) => { const l = picked.has(e.name) ? paths : [join(dir, e.name)]; if (ready === JSON.stringify(l)) { ev.preventDefault(); setReady(""); void drag(l); return; } held.current = l; ev.dataTransfer.setData(DRAG, JSON.stringify({ from: "card", paths: l } satisfies Dragged)); ev.dataTransfer.setData(FROM_CARD, "1"); ev.dataTransfer.effectAllowed = "copyMove"; }}
+            onDragEnd={(ev) => { held.current = []; setTarget(null); if (ev.dataTransfer.dropEffect === "none" && (ev.clientX <= 0 || ev.clientY <= 0 || ev.clientX >= innerWidth || ev.clientY >= innerHeight)) void drag(picked.has(e.name) ? paths : [join(dir, e.name)]); }}>
             <td className="c"><input type="checkbox" aria-label={`Select ${e.name}`} checked={picked.has(e.name)} onClick={(ev) => { ev.stopPropagation(); toggle(e.name, ev.shiftKey); }} readOnly /></td>
             <td title={e.name}><span className={`kind ${e.type === DIR ? "dir" : ""}`}><Icon n={e.type === DIR ? "files" : fileIcon(e.name)} size={17} /></span>{e.type === DIR ? <button className="link folder" onClick={(ev) => { ev.stopPropagation(); setDir(join(dir, e.name)); }}>{e.name}</button> : TEXT.test(e.name) ? <button className="link" onClick={(ev) => { ev.stopPropagation(); void openText(join(dir, e.name)); }}>{e.name}</button> : e.name}</td>
             <td className="r num dim">{e.type === DIR ? "" : size(e.size)}</td></tr>)}</tbody></table>}
