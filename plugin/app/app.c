@@ -1512,6 +1512,7 @@ static bool touch(sys_input *in) { // true: a tap, at in->x, in->y
         if (!g_finger.moved && (abs(in->x - g_finger.x) > 16 || abs(in->y - g_finger.from) > 16)) { g_finger.moved = true; g_finger.from = g_finger.y = in->y; }
         if (g_finger.moved && g_finger.list && !g_dlg.open) {
             if (dt > 0) g_finger.speed = g_finger.speed * .6f + (float)(g_finger.y - in->y) / dt * .4f;
+            if (g_focus && g_page != P_LOG) { g_focus = 0; g_dirty = true; } // the buttons go on from there
             if (in->y != g_finger.y) list_to(g_finger.pos + (float)(g_finger.from - in->y));
         }
         g_finger.y = in->y;

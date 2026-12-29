@@ -166,11 +166,12 @@ int main(int argc, char **argv) {
         case '+': in.keys = KEY_PLUS; break;
         case 'x': in.keys = KEY_X; break;
         case 'y': in.keys = KEY_Y; break;
-        case 't': in.touch = true; in.x = (int)strtol(s + 1, (char **)&s, 10); in.y = (int)strtol(s + 1, (char **)&s, 10); on = app_step(in) && on; in.touch = false; break;
+        case 't': in.touch = true; in.x = (int)strtol(s + 1, (char **)&s, 10); in.y = (int)strtol(s + 1, (char **)&s, 10); s--; on = app_step(in) && on; in.touch = false; break;
         case 'm': { // a finger from x, y1 to y2, lifted there: m600 600 200
             in.touch = true;
             in.x = (int)strtol(s + 1, (char **)&s, 10);
             int from = (int)strtol(s + 1, (char **)&s, 10), to = (int)strtol(s + 1, (char **)&s, 10);
+            s--; // the loop goes on to the next one
             for (int i = 0; i <= 10; i++) { in.y = from + (to - from) * i / 10; on = app_step(in) && on; frame(); }
             in.touch = false;
             for (int i = 0; i < 90; i++) { on = app_step(in) && on; frame(); }

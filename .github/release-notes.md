@@ -11,6 +11,8 @@
 - **Saves of games that run from the card** (nx2-flow, and BreRun when it plays them directly) are on the Saves page of the app on your computer too. Back them up, or copy one to HOME.
 - **Delete a save** from the same table. A copy is always kept first.
 - **Send again:** on the Home page, copies nx2uploader Companion to the console once more, if its files are missing or damaged.
+- **Companion scrolls by touch:** swipe through any list, and tap to choose. Its menu has the icons of the app on your computer.
+- **A cleaner window:** the connected console is at the bottom left, and the free space on the SD card is at the top of Files.
 - **Search and column heads stay in view** while you scroll a list.
 - **Copy buttons work again**, and so does the report that "Report a problem" puts on the clipboard.
 - **Companion notices its own update:** when the app on your computer sends a new one, the open one offers to change over.

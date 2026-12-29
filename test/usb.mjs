@@ -16,7 +16,7 @@ ok("Companion answers",await until(()=>tun.link)); ok("hands over the token",tun
 const prof={host:"usb-x",name:"x",token:TOKEN,sshKey:null,lastSeen:0}; const s=new Session(prof,"auto",undefined,null,null,tun);
 await until(()=>tun.answers(500)); await s.open(); const st=await s.status(); ok("helper through the cable",st.kind==="nx2d"&&st.cable===true,st.server);
 ok("the helper answers",await tun.answers(1500)===true);
-const t=await s.main(); ok("lists the card",(await t.list("/")).some(e=>e.name==="config"));
+const t=await s.main(); ok("lists the card",(await t.list("/")).some(e=>e.name==="switch"));
 const N=48*1024*1024+12345, big=randomBytes(N); const x=await s.forTransfer(); let t0=Date.now();
 const src2=()=>Readable.from((function*(){for(let i=0;i<N;i+=65536)yield big.subarray(i,i+65536)})());
 await x.mkdir("/t"); const c=await x.put("/t/big.bin",src2(),N,{size:N}); ok("48 MB up, checked",c===crc32(big)&&fs.readFileSync(R+"/t/big.bin").equals(big),(N/1e6/(Date.now()-t0)*1000).toFixed(0)+" MB/s here");
