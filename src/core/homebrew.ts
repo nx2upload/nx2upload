@@ -37,7 +37,7 @@ export interface Storefront { apps: Listed[]; /** Linked projects that GitHub ha
 export const ownPack = (p: string): boolean => /^\/switch\/nx2upload\/nx2(upload|-game)\.nro$/i.test(p);
 type Status = Pick<SourceState, "count" | "links" | "error" | "fetchedAt">;
 interface Copy { at: number; url: string; body: string; extra?: string }
-interface Deps { dataDir: string; queue: TransferQueue; /** Install progress. */ changed: () => void; /** New catalog data or numbers. */ news: () => void; meta: (t: Transport, path: string, size: number) => Promise<NroMeta | null>; fetch?: typeof fetch }
+interface Deps { dataDir: string; queue: TransferQueue; /** Install progress. */ changed: () => void; /** New catalog data or numbers. */ news: () => void; /** An app was installed. */ finished?: () => void; meta: (t: Transport, path: string, size: number) => Promise<NroMeta | null>; fetch?: typeof fetch }
 
 export class Homebrew {
   installs: Record<string, InstallState> = {};
@@ -188,11 +188,20 @@ export class Homebrew {
     await this.build();
     this.count();
   }
+  /** The same file from the project's newest release, when the catalog is behind. It needs GitHub's checksum. */
+  private ahead(o: Offer): Offer {
+    const r = this.github.repo(this.github.canon(o.repo)), at = /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\/[^/]+\/([^/?#]+)$/.exec(o.url);
+    if (!r?.tag || !at || !/\d/.test(o.version) || compareVersions(o.version, r.tag) !== -1) return o;
+    const number = (v: string): string => v.replace(/^\D+/, ""), old = number(o.version), name = decodeURIComponent(at[1]), next = name.split(old).join(number(r.tag));
+    if (o.member?.includes(old)) return o; // its place in the archive changes with the version
+    const a = r.assets.find((x) => x.name === name) ?? r.assets.find((x) => x.name === next);
+    return a?.sha256 ? { ...o, version: /^\d/.test(o.version) ? number(r.tag) : r.tag, url: a.url, sha256: a.sha256, size: a.size, memberSha: null, exeSize: o.kind === "nro" ? a.size : null, published: r.published } : o;
+  }
   /** Joins the catalogs with what GitHub said about the projects that are only linked. */
   private async build(): Promise<void> {
     const listed = new Set(this.lists.flat().map((o) => this.github.canon(o.repo)));
     const linked = await Promise.all(this.links.filter((l) => !listed.has(this.github.canon(l.repo))).map((l) => this.github.offers(l, (u) => this.isSwitch2(u)).catch(() => [])));
-    this.apps = mergeOffers([...this.lists, ...linked], this.notes, this.github.canon);
+    this.apps = mergeOffers([...this.lists.map((l) => l.map((o) => this.ahead(o))), ...linked], this.notes, this.github.canon);
     this.heads.save(this.switch2);
   }
   /** Updates stars and downloads in the background. */
@@ -381,6 +390,7 @@ export class Homebrew {
     this.pendingStore.save(this.pending);
     await rm(p.stage, { recursive: true, force: true }).catch(() => {});
     this.d.changed();
+    this.d.finished?.();
   }
   /** Forgets installs whose transfers the user removed from the queue. */
   private prune(): void {
@@ -456,9 +466,17 @@ export class Homebrew {
   }
   private async scan(t: Transport): Promise<Array<{ path: string; size: number }>> { return (await t.stat("/switch")).type === EntryType.Dir ? (await scan(t, ["/switch"])).filter((i) => i.format === "nro" && !ownPack(i.path)) : []; }
 
+  /** What is on the card, compared with the catalogs and with the newest releases of these projects. */
   async installed(t: Transport): Promise<Installed[]> {
     this.prune();
     await this.load(false);
+    const l = await this.present(t);
+    if (!(await this.github.newer(l.flatMap((i) => (i.key ? [i.key.split("#")[0]] : []))))) return l;
+    await this.build();
+    this.d.news();
+    return this.present(t);
+  }
+  private async present(t: Transport): Promise<Installed[]> {
     const [recs, nros] = [await this.records(t), await this.scan(t)];
     const out: Installed[] = [];
     const used = new Set<string>();

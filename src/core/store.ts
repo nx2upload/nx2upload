@@ -26,6 +26,7 @@ export interface ConsoleProfile {
   lastSeen: number;
   /** Where FTP answers, when it is not the ftpd plugin's port. */ ftpPort?: number;
   /** This computer's SSH key was put on it once. Turned off later, it is not put there again. */ sshPaired?: boolean;
+  /** Apps on it that the store can update, when they were last compared. */ updates?: number;
   /** The user does not want to be asked about the helper on this console. */ noHelperOffer?: boolean;
 }
 export interface Settings {

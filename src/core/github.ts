@@ -101,6 +101,23 @@ export class GitHub {
     return news;
   }
 
+  private readonly looked = new Map<string, number>();
+  /** Looks whether these projects released something since. The page of the latest release tells it and
+   *  does not count for GitHub's limit, so only a new release costs a request. True: there is one. */
+  async newer(keys: string[]): Promise<boolean> {
+    let news = false;
+    await Promise.all([...new Set(keys)].filter((k) => k.startsWith("github.com/") && Date.now() - (this.looked.get(k) ?? 0) > HOUR).map(async (k) => {
+      try {
+        const r = await this.fetcher(`https://${k}/releases/latest`, { method: "HEAD", headers: { "user-agent": "nx2upload" }, signal: AbortSignal.timeout(5000) });
+        const tag = r.ok ? /\/releases\/tag\/([^/?#]+)$/.exec(r.url)?.[1] : undefined;
+        if (tag && decodeURIComponent(tag) !== this.data[k]?.tag) { await this.releases(k); news = true; }
+        this.looked.set(k, Date.now());
+      } catch { /* the next look tries again */ }
+    }));
+    if (news) this.store.save(this.data);
+    return news;
+  }
+
   /** Reads a repository's releases: downloads in total, and the files of the newest usable one. */
   async releases(key: string, spare = 0): Promise<Repo> {
     const r = this.entry(key);

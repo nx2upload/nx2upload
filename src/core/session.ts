@@ -101,7 +101,7 @@ export class Session {
         const t = this.make(k);
         try { await t.connect(); this.browse = t; this.kind = k; this.note = null; return; } catch (e) { this.profile.token = own; log("the prepared card's token does not fit", { error: (e as Error).message }); }
       }
-      if (k === "nx2d" && !this.profile.token) { errors.push("The helper runs, but this app has no access token for it. Connect the console by USB cable once, or install the helper again on the kaiHEN page."); continue; }
+      if (k === "nx2d" && !this.profile.token) { errors.push("The helper runs, but this app has no access token for it. Connect the console by USB cable once, or install the helper again on the Home page."); continue; }
       const t = this.make(k);
       try { await t.connect(); await answers(t, NAMES[k]); this.browse = t; this.kind = k; this.note = errors.join(" ") || null; return; } catch (e) {
         errors.push(e instanceof SilentError ? e.message : `${NAMES[k]}: ${(e as Error).message}`);

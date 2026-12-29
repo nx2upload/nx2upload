@@ -1,12 +1,13 @@
 ## What's new
 
-- **Faster transfers over Wi-Fi**, with [SW2Transfer](https://github.com/Rodpad/SW2Transfer) by Rodpad inside the helper. Turn it on under kaiHEN in the app, or in nx2uploader Companion. Large files then go over many connections at once, and an interrupted one still continues.
+- **Faster transfers over Wi-Fi**, with [SW2Transfer](https://github.com/Rodpad/SW2Transfer) by Rodpad inside the helper. Turn it on under Home in the app, or in nx2uploader Companion. Large files then go over many connections at once, and an interrupted one still continues.
 - **SW2Transfer's web page, command line and FTP** come with it, for phones and other computers on your network. A password protects them.
 - **All saves of a game in one table**, before you start it in nx2uploader Companion and on the new Saves page there. It shows the user, HOME or nx2-flow, when it was made, when it was last saved and its size. The one played last comes first.
 - **Saves of games that run from the card** (nx2-flow, and BreRun when it plays them directly) are on the Saves page too, on the console and on your computer. Back them up, or copy one to HOME.
 - **Delete a save** from the same table. A copy is always kept first.
-- **Send again:** on the kaiHEN page, copies nx2uploader Companion to the console once more, if its files are missing or damaged.
+- **Send again:** on the Home page, copies nx2uploader Companion to the console once more, if its files are missing or damaged.
 - **Companion opens on its menu**, so up and down choose a page right away.
+- **App updates are found sooner:** the app looks at the newest release of the apps that you have, also when the catalogs are behind. The Store shows their number in the menu.
 - **New captures appear by themselves** while the Captures page is open.
 - **From the cable to the network without a stop:** pull the cable out and the app goes on over Wi-Fi, if the console is there. If it can't, it stays on the page and says why.
 - **The helper restarts reliably:** it now closes its connections at once. Before, a restart could leave it stopped.

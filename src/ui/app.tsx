@@ -704,7 +704,7 @@ function Store({ s, ui }: { s: AppState; ui: Ui }) {
 const AWAKE = {
   on: "It is kept awake now, with the screen on. It sleeps as usual once this app is closed or disconnected. The power button still works.",
   off: "Works through the nx2upload helper. The screen stays on, which uses the battery: plug the console in for long sessions.",
-  old: "The helper on the console is too old for this. Update it on the kaiHEN page.",
+  old: "The helper on the console is too old for this. Update it on the Home page.",
   link: "This needs a connection through the nx2upload helper. It has no effect on the connection that is used now.",
   failed: "The console refused it. The helper log has the code.",
 };
@@ -727,8 +727,8 @@ async function helperRestart(ui: Ui, live: boolean, restart: () => Promise<unkno
   if (!live) { ui.say(`${what} Now open nx2uploader Companion on the console.`); return; }
   if (await ui.ask({ title: "Restart the helper now?", cancel: "Later", body: `${what} The connection drops for a few seconds. Otherwise it changes over at the next kaiHEN start.`, actions: [{ label: "Restart the helper", value: "y", style: "main-action" }] })) await restart();
 }
-/** On Home: the steps that are left until the helper runs in the right version, or how it is doing. */
-function HelperPanel({ s, ui, open }: { s: AppState; ui: Ui; open(): void }) {
+/** On Home: the steps that are left until the helper runs in the right version. */
+function HelperPanel({ s, ui }: { s: AppState; ui: Ui }) {
   const st = s.status!, run = st.kind === "nx2d" ? st.helper : undefined;
   const [h, setH] = useState<HelperState | null>(null), [bad, setBad] = useState(""), [busy, setBusy] = useState(false);
   const look = useCallback(async () => { setBad(""); await call("helper").then(setH, (e: Error) => setBad(e.message || "unknown error")); }, []);
@@ -737,12 +737,12 @@ function HelperPanel({ s, ui, open }: { s: AppState; ui: Ui; open(): void }) {
   const v = h?.installed?.version, name = "nx2uploader Companion on the console";
   if (s.helperRestarting) return <section className="rows"><div className="row" role="status"><span className="mark on"><span className="spin" /></span><div className="grow"><b>Restarting {name}…</b><p className="dim small">{v ? `Version ${v} takes over. ` : ""}This takes a few seconds, and the connection comes back by itself.</p></div></div></section>;
   if (!h) {
-    if (run) return <section className="rows"><div className="row"><span className="mark good"><Icon n="check" /></span><div className="grow"><b>{name} is running</b><p className="dim small">Version {run.version}</p></div></div></section>;
+    if (run) return null;
     return <section className="rows"><div className="row"><span className="mark">{bad ? <Icon n="warn" /> : <span className="spin" />}</span><div className="grow"><b>{name}</b><p className="dim small">{bad ? `The console's SD card could not be read: ${bad} Keep the transfer app open on the console and try again. Or disconnect, and set the console up with NetLoader or the SD card.` : "Checking…"}</p></div>{bad && <button className="btn" onClick={() => void look()}>Try again</button>}</div></section>;
   }
   const old = h.change === "update", put = h.change === "install" || old, stale = !!run && !!v && run.version !== v;
-  if (run && !put) return <section className="rows"><div className="row"><span className={`mark ${stale ? "warn" : "good"}`}>{busy ? <span className="spin" /> : <Icon n={stale ? "refresh" : "check"} />}</span><div className="grow"><b>{stale ? `Restart the helper to use version ${v}` : `${name} is running`}</b><p className="dim small">{stale ? `Version ${run.version} still runs. The connection drops for a few seconds.` : `Version ${run.version}. Connected through it.${h.change === "newer" ? ` This app has the older ${h.bundled}: update the app on this computer.` : ""}`}</p></div>
-    {stale ? <button className="btn main-action" disabled={busy} onClick={() => void act(() => call("pluginAction", "nx2upload", "restart"), "The helper was restarted")}>Restart the helper</button> : <button className="btn" onClick={open}>Manage</button>}</div></section>;
+  if (run && !put) return !stale ? null : <section className="rows"><div className="row"><span className="mark warn">{busy ? <span className="spin" /> : <Icon n="refresh" />}</span><div className="grow"><b>{`Restart the helper to use version ${v}`}</b><p className="dim small">Version {run.version} still runs. The connection drops for a few seconds.</p></div>
+    <button className="btn main-action" disabled={busy} onClick={() => void act(() => call("pluginAction", "nx2upload", "restart"), "The helper was restarted")}>Restart the helper</button></div></section>;
   const Step = ({ n, state, title, children, action }: { n: number; state: "done" | "now" | "later"; title: string; children?: ReactNode; action?: ReactNode }) => <div className="row" aria-current={state === "now" ? "step" : undefined}><span className={`mark ${state === "done" ? "good" : state === "now" ? "on" : ""}`}>{state === "done" ? <Icon n="check" /> : <b>{n}</b>}</span><div className={`grow ${state === "later" ? "dim" : ""}`}><b>{title}</b>{children && <p className="dim small">{children}</p>}</div>{action}</div>;
   const next = put ? "later" : "now";
   return <section><h2>{old ? "Update nx2uploader Companion on the console" : put ? "Set up nx2uploader Companion on the console" : "Start nx2uploader Companion on the console"}</h2><p className="dim small">{run ? "This app comes with a newer version than the one on the console." : `This app works through its helper on the console. Until that runs, the ${LINK[st.kind]} connection is only good for setting it up and for simple file transfers.`}</p><div className="rows" style={{ marginTop: 8 }}>
@@ -750,17 +750,19 @@ function HelperPanel({ s, ui, open }: { s: AppState; ui: Ui; open(): void }) {
     {run ? <Step n={2} state="later" title="Restart the helper">This app asks you when the update is on the card.</Step> : <>
       <Step n={2} state={next} title="Open nx2uploader Companion on the console">{next === "now" && <><span className="spin" style={{ display: "inline-block", width: 11, height: 11, verticalAlign: "-1px", marginRight: 6 }} />Waiting for it. </>}It is in the homebrew menu, and opening it starts the helper. If the menu was open during the {old ? "update" : "installation"}, close it and open it again. This page changes by itself.</Step></>}</div></section>;
 }
-function HelperSection({ s, ui, live, busy, act, restart, showLog, reload }: { s: AppState; ui: Ui; live: boolean; busy: boolean; act<T>(what: string, f: () => Promise<T>, done?: string): Promise<T | undefined>; restart(): Promise<unknown>; showLog(): void; reload: unknown }) {
+/** On Home: the console app and its helper, once they are on the card. */
+function HelperSection({ s, ui, showLog }: { s: AppState; ui: Ui; showLog(): void }) {
+  const [busy, setBusy] = useState(false), [turn, setTurn] = useState(0), live = s.status?.kind === "nx2d";
+  const act = async <T,>(_: string, f: () => Promise<T>, done?: string): Promise<T | undefined> => { setBusy(true); const r = await ui.run(f, done); setBusy(false); setTurn((n) => n + 1); return r; };
+  const restart = async (how: PluginAction = "restart"): Promise<void> => {
+    const r = await act("nx2upload", () => call("pluginAction", "nx2upload", how));
+    if (r === "done") ui.say("The helper was restarted");
+    if (r === "closing" && await ui.ask({ title: "The helper is still closing", body: "It did not finish within 5 seconds. Forcing it is safe when no transfer runs.", cancel: "Wait", actions: [{ label: "Force", value: "y", style: "danger" }] })) await restart("force-restart");
+  };
   const [h, setH] = useState<HelperState | null>(null);
-  useEffect(() => { let on = true; void call("helper").then((x) => { if (on) setH(x); }, () => {}); return () => { on = false; }; }, [reload, s.status?.kind, s.helperTick]);
-  const needsStart = !!h?.installed && !s.status?.services.nx2d;
+  useEffect(() => { let on = true; void call("helper").then((x) => { if (on) setH(x); }, () => {}); return () => { on = false; }; }, [turn, s.status?.kind, s.helperTick]);
   const run = s.status?.helper, there = h?.installed, v = there?.version, host = s.status?.host ?? "";
   const waits = run && v && run.version !== v ? ` Version ${run.version} runs until it restarts.` : "";
-  const install = async (): Promise<void> => {
-    const up = !!there;
-    if (!(await ui.ask({ title: up ? `Update the helper to ${h?.bundled}?` : "Install the helper?", body: up ? <><p>{v ? `Version ${v} is installed. A copy of it stays on the SD card, so that you can go back.` : "The installed one has no version record."}</p><p>If kaiHEN has trouble starting afterwards, delete the folder /kaihen/plugins/nx2upload from the SD card on a computer.</p></> : HELPER_NOTE, actions: [{ label: up ? "Update" : "Install", value: "y", style: "main-action" }] }))) return;
-    if (await act("nx2upload", async () => { await call("installHelper"); return true; })) await helperRestart(ui, live, restart, up ? "Updated." : "Installed.");
-  };
   const again = async (): Promise<void> => {
     if (!(await ui.ask({ title: "Send Companion again?", body: <p>nx2uploader Companion {h?.bundled}, the helper and the game loader are copied to the console once more. This repairs a copy that is missing or damaged. Your settings and saves stay.</p>, actions: [{ label: "Send again", value: "y", style: "main-action" }] }))) return;
     if (await act("nx2upload", async () => { await call("installHelper", true); return true; })) await helperRestart(ui, live, restart, "Companion was sent again.");
@@ -783,14 +785,13 @@ function HelperSection({ s, ui, live, busy, act, restart, showLog, reload }: { s
     if (await ui.ask({ title: "Send files from another device", body: <><p>For a phone or another computer on your network. This app signs in by itself.</p><p>Address: <code>{page}</code><br />Password: <code>{h?.fast}</code></p><p className="dim small">FTP programs use port 6700 and the same password.</p></>, actions: [{ label: "Copy the password", value: "y", style: "main-action" }] })) await ui.run(() => navigator.clipboard.writeText(h?.fast ?? ""), "Copied");
   };
   const cmd = `ssh ${/[\\/]\.ssh[\\/]id_ed25519$/.test(s.settings.sshKeyPath) ? "" : `-i "${s.settings.sshKeyPath}" `}-p ${run?.sshPort || 2022} switch@${host}`;
-  return <section><h2>nx2uploader Companion on the console</h2><p className="dim">An app for the homebrew menu, and a helper that keeps this computer connected while you play. It also starts and stops plugins, copies files on the console, and can let SSH and SFTP programs in.</p>
+  if (!there) return null;
+  return <section><h2>nx2uploader Companion</h2><p className="dim">An app for the homebrew menu, and a helper that keeps this computer connected while you play. It also starts and stops plugins, copies files on the console, and can let SSH and SFTP programs in.</p>
     <div className="rows"><div className="row"><div className="grow">{!h ? <b>Checking…</b> : there ? <><b>{v ? `Version ${v}` : "Installed, version unknown"}</b>{h.change === "update" && <span className="tag up">{h.bundled} available</span>}<p className="dim small">{s.status?.kind === "nx2d" ? "Connected through it now." : s.status?.services.nx2d ? "Running. Reconnect to use it." : "The helper is not running."}{waits}{h.change === "newer" && ` This app has the older ${h.bundled}.`}</p></> : <><b>Not installed</b>{h.bundled ? <p className="dim small">Version {h.bundled} is in this app.</p> : <p className="dim small">This copy of the app does not contain the helper. Build it first: see plugin/README.md.</p>}</>}</div>
       {there && <button className="btn" onClick={showLog}><Icon n="log" />Log</button>}
       {there && h?.previous && h.previous !== v && <button className="btn" disabled={busy} onClick={() => void back()}>Go back to {h.previous}</button>}
       {there && <button className="btn danger" disabled={busy} onClick={async () => { if (await ui.ask({ title: "Remove the helper?", body: "It keeps running until the console restarts.", actions: [{ label: "Remove", value: "y", style: "danger" }] })) await act("nx2upload", () => call("removeHelper"), "Removed"); }}>Remove</button>}
-      {h && (h.change === "install" || h.change === "update") && <button className="btn main-action" disabled={busy || !h.bundled} onClick={() => void install()}>{there ? "Update" : "Install"}</button>}
       {h?.change === "none" && h.bundled && <button className="btn" title="Copies Companion and the helper to the console once more" disabled={busy} onClick={() => void again()}>Send again</button>}</div>
-      {needsStart && <div className="row"><div className="grow"><b>Start it on the console</b><p className="dim small">Open nx2uploader Companion in the homebrew menu. That starts it, without a restart. This app then changes over to it by itself.</p></div></div>}
       {there && <div className="row"><div className="grow"><b>SSH and SFTP</b><p className="dim small">{!h?.ssh ? "Off. Lets ssh, scp, sftp and programs like Cyberduck reach the SD card." : run?.sshKey ? <>On: <code>{cmd}</code><br />Key of the console: {run.sshKey}</> : run ? "On. It starts within a few seconds, or half a minute after the helper started." : "On. It runs once the helper runs."}</p></div>
         {h?.ssh && run?.sshKey && <IconBtn n="copy" label="Copy the ssh command" onClick={() => void ui.run(() => navigator.clipboard.writeText(cmd), "Copied")} />}
         <button className="switch" role="switch" aria-label="SSH and SFTP" aria-checked={!!h?.ssh} disabled={busy || !h} onClick={() => void ssh()} /></div>}
@@ -802,7 +803,7 @@ function HelperSection({ s, ui, live, busy, act, restart, showLog, reload }: { s
 }
 
 /** The page kaiHEN: its plugins, then its version. */
-function KaihenPage({ s, ui, openLog }: { s: AppState; ui: Ui; openLog(): void }) {
+function KaihenPage({ s, ui }: { s: AppState; ui: Ui }) {
   const [turn, setTurn] = useState(0);
   const [by, setBy] = useOrder("plugins", "name");
   const [d, setD] = useState<PluginList | null>(null);
@@ -846,7 +847,7 @@ function KaihenPage({ s, ui, openLog }: { s: AppState; ui: Ui; openLog(): void }
   };
   const on = d?.plugins.filter((p) => p.running).length ?? 0;
   return <><div className="head"><h1>kaiHEN</h1><Refresh onClick={() => { void load(); setTurn((n) => n + 1); }} /></div><Drop hint="Install this plugin" onFiles={(l) => { if (!busy) void add(l[0]); }}><div className="stack">
-    <section><div className="part"><h2>Plugins</h2><button className="btn main-action" disabled={!!busy || !d} onClick={() => void add()}>{busy === "add" ? <span className="spin" /> : <Icon n="plus" />}Install from file</button></div><p className="dim">{live ? `${on} running now. ` : "Results are from the last kaiHEN start. "}The switch sets whether a plugin starts with kaiHEN.{!live && d && (d.noControl === "helper" ? " To start and stop plugins from here, connect through the helper below." : ` Starting and stopping is not available: ${d.noControl}.`)}</p>
+    <section><div className="part"><h2>Plugins</h2><button className="btn main-action" disabled={!!busy || !d} onClick={() => void add()}>{busy === "add" ? <span className="spin" /> : <Icon n="plus" />}Install from file</button></div><p className="dim">{live ? `${on} running now. ` : "Results are from the last kaiHEN start. "}The switch sets whether a plugin starts with kaiHEN.{!live && d && (d.noControl === "helper" ? " To start and stop plugins from here, connect through the helper: see Home." : ` Starting and stopping is not available: ${d.noControl}.`)}</p>
       {!d ? <Busy>Loading…</Busy> : d.plugins.length ? <div className="rows wide-table"><table className="plugins" style={{ minWidth: live ? 760 : 620 }}>
         <colgroup><col /><col style={{ width: live ? "22%" : "25%" }} /><col style={{ width: 64 }} /><col style={{ width: 84 }} /><col style={{ width: 118 }} /><col style={{ width: live ? 220 : 98 }} /></colgroup>
         <thead><tr>{([["Name", "name"], [live ? "Now" : "Last start", "now"], ["Order", "order", "r"], ["Size", "size", "r"], ["With kaiHEN", "auto"]] as const).map(([label, col, c]) => <SortHead key={col} className={c} h={{ label, by: col, down: col === "size" }} order={by} set={setBy} />)}<th aria-label="Actions" /></tr></thead>
@@ -865,7 +866,6 @@ function KaihenPage({ s, ui, openLog }: { s: AppState; ui: Ui; openLog(): void }
               {!self && <IconBtn n="trash" danger label={`Delete ${p.name}`} disabled={lock} onClick={() => void del(p)} />}
             </div></td></tr>; })}</tbody></table></div> : <Empty icon="plugins"><p>No plugins found. Install one from a file, or from the Store.</p></Empty>}</section>
     <Version s={s} ui={ui} turn={turn} />
-    <HelperSection s={s} ui={ui} live={live} busy={!!busy} act={act} restart={() => control({ name: "nx2upload" }, "restart")} showLog={openLog} reload={d} />
   </div></Drop></>;
 }
 
@@ -1086,7 +1086,7 @@ function App() {
   });
   if (!s) return null;
   const st = s.status, left = s.jobs.filter((j) => ["active", "verifying", "waiting"].includes(j.state)).length, failed = s.jobs.filter((j) => j.state === "failed").length;
-  const link = ([p, t]: [Page, string], i: number): ReactNode => <button key={p} className={`nav ${i && GROUPS.includes(p) ? "first" : ""}`} aria-current={page === p ? "page" : undefined} title={i < 9 ? `${MOD}${i + 1}` : undefined} onClick={() => setPage(p)}><Icon n={p === "files" && !st ? "connect" : p} size={18} /><span className="grow">{p === "files" && !st ? "Connect" : t}</span>{p === "transfers" && (failed ? <span className="badge bad">{failed} failed</span> : left > 0 && <span className="badge">{left}</span>)}</button>;
+  const link = ([p, t]: [Page, string], i: number): ReactNode => <button key={p} className={`nav ${i && GROUPS.includes(p) ? "first" : ""}`} aria-current={page === p ? "page" : undefined} title={i < 9 ? `${MOD}${i + 1}` : undefined} onClick={() => setPage(p)}><Icon n={p === "files" && !st ? "connect" : p} size={18} /><span className="grow">{p === "files" && !st ? "Connect" : t}</span>{p === "transfers" && (failed ? <span className="badge bad">{failed} failed</span> : left > 0 && <span className="badge">{left}</span>)}{p === "store" && !!s.updates && <span className="badge" title={`${s.updates} app ${s.updates === 1 ? "update" : "updates"}`}>{s.updates}</span>}</button>;
   const local = page === "store" || page === "transfers" || page === "settings" || page === "credits" || page === "log";
   const name = s.consoles.find((c) => c.host === st?.host)?.name ?? st?.host ?? "";
   const rename = async (): Promise<void> => { const r = await ui.ask({ title: "Name of this console", input: name, actions: [{ label: "Save", value: "y", style: "main-action" }] }); if (r) void ui.run(() => call("renameConsole", st!.host, r.text)); };
@@ -1115,7 +1115,7 @@ function App() {
     {s.status && !s.status.cable && s.usb.phase === "ready" && !s.connecting && <div className="note split" style={{ margin: "12px 20px 0" }}><span style={{ flex: 1 }}>A Switch 2 is connected by USB cable.</span><button className="link" onClick={() => void ui.run(() => call("connect", "usb"))}>Use the cable</button></div>}
     {st?.note && <div className="note split" style={{ margin: "12px 20px 0" }}><span>{st.note}</span>{st.cable && !st.host.startsWith("usb-") && s.usb.phase !== "ready" && <button className="link" disabled={!!s.connecting} onClick={() => void ui.run(() => call("connect", st.host))}>{s.connecting ? "Connecting…" : "Use the network"}</button>}{/SW2Transfer.*password/i.test(st.note) && <button className="link" onClick={() => void ui.run(() => enterSw2Password(ui, st.host))}>Enter it</button>}</div>}
     {s.task && <div className="note split" style={{ margin: "12px 20px 0" }} role="status"><span className="cut">{s.task.what}: {s.task.detail}</span><button className="link" onClick={() => void call("taskCancel")}>Cancel</button></div>}
-    <Fence key={page}>{!st && !local ? <Connect s={s} ui={ui} /> : page === "store" ? <Store s={s} ui={ui} /> : page === "transfers" ? <Transfers s={s} ui={ui} /> : page === "log" ? <LogPage s={s} ui={ui} save={() => void exportLogs(ui)} /> : page === "credits" ? <Credits s={s} ui={ui} /> : page === "settings" ? <SettingsPage s={s} ui={ui} leave={() => void leave()} /> : page === "games" ? <Games s={s} ui={ui} /> : page === "home" ? <Home s={s} ui={ui} top={<HelperPanel s={s} ui={ui} open={() => setPage("plugins")} />} go={(p) => setPage(p as Page)} /> : page === "mods" ? <ModsPage s={s} ui={ui} /> : page === "cheats" ? <CheatsPage s={s} ui={ui} /> : page === "captures" ? <Captures s={s} ui={ui} /> : page === "library" ? <Library s={s} ui={ui} reveal={reveal} /> : page === "plugins" ? <KaihenPage s={s} ui={ui} openLog={() => setPage("log")} /> : page === "saves" ? <SavesPage s={s} ui={ui} /> : page === "backups" ? <Backups s={s} ui={ui} /> : <Files s={s} ui={ui} dir={dir} setDir={setDir} find={find} found={found} sent={() => setPage("transfers")} />}</Fence>
+    <Fence key={page}>{!st && !local ? <Connect s={s} ui={ui} /> : page === "store" ? <Store s={s} ui={ui} /> : page === "transfers" ? <Transfers s={s} ui={ui} /> : page === "log" ? <LogPage s={s} ui={ui} save={() => void exportLogs(ui)} /> : page === "credits" ? <Credits s={s} ui={ui} /> : page === "settings" ? <SettingsPage s={s} ui={ui} leave={() => void leave()} /> : page === "games" ? <Games s={s} ui={ui} /> : page === "home" ? <Home s={s} ui={ui} top={<><HelperPanel s={s} ui={ui} /><HelperSection s={s} ui={ui} showLog={() => setPage("log")} /></>} go={(p) => setPage(p as Page)} /> : page === "mods" ? <ModsPage s={s} ui={ui} /> : page === "cheats" ? <CheatsPage s={s} ui={ui} /> : page === "captures" ? <Captures s={s} ui={ui} /> : page === "library" ? <Library s={s} ui={ui} reveal={reveal} /> : page === "plugins" ? <KaihenPage s={s} ui={ui} /> : page === "saves" ? <SavesPage s={s} ui={ui} /> : page === "backups" ? <Backups s={s} ui={ui} /> : <Files s={s} ui={ui} dir={dir} setDir={setDir} find={find} found={found} sent={() => setPage("transfers")} />}</Fence>
   </main>
     {over === "palette" && <Palette commands={commands()} close={() => setOver(null)} />}{over === "keys" && <Shortcuts close={() => setOver(null)} />}
     {ask && <AskDialog key={ask.ask.title} ask={ask.ask} end={ask.end} />}

@@ -64,7 +64,7 @@ export interface AppState {
   version: string; update: UpdateState; usb: UsbState; settings: Settings; consoles: PublicConsole[]; status: SessionStatus | null; connecting: string | null;
   jobs: Job[]; queuePaused: boolean; helperBundled: boolean; /** Ask whether to install the helper on this console. */ helperOffer: boolean; /** A newer helper is in this app. from null: unknown. */ helperUpdate: { from: string | null; to: string } | null;
   /** on: kept awake now. old: needs a newer helper. link: needs the helper. */ awake: "on" | "off" | "old" | "link" | "failed" | null;
-  installs: Record<string, InstallState>; /** Grows when the store has news. */ storeTick: number; /** Grows when the helper on the card changed. */ helperTick: number; /** It was restarted and does not answer yet. */ helperRestarting: boolean;
+  installs: Record<string, InstallState>; /** Grows when the store has news. */ storeTick: number; /** Apps with an update, as last seen on this console. */ updates: number; /** Grows when the helper on the card changed. */ helperTick: number; /** It was restarted and does not answer yet. */ helperRestarting: boolean;
   kaihenJob: KaihenJob | null; modJob: ModJob | null; /** Why the last restore of a backup did not happen. */ restoreError: string | null;
   /** The card is being searched, or an archive unpacked. */ task: { what: string; detail: string } | null;
   /** Dumps copied to this computer since the app started. */ dumpChecks: DumpCheck[];
@@ -132,6 +132,8 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     if (!meta.has(k)) meta.set(k, await readNro(t, p, size));
     return meta.get(k) ?? null;
   };
+  let updatesAt = 0;
+  const lookForUpdates = (): void => { if (session) void api.storeInstalled().catch((e: Error) => log("updates of apps", errorOf(e))); };
   let storeTick = 0, helperTick = 0, helperRestarting = false;
   let gameCheck: AppState["gameCheck"] = null;
   let gameAbort: AbortController | null = null;
@@ -167,7 +169,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
   };
   const changed = (): void => push(state());
   const updater = new Updater({ version: shell.version, arch: process.arch, copy: shell.copy, fetcher: (...a) => fetch(...a), changed, busy: () => busy(), quit: shell.quit });
-  const store = new Homebrew({ dataDir: shell.dataDir, queue, meta: nroMeta, changed, news: () => { storeTick++; changed(); } }, async (host) => { if (session?.profile.host !== host) throw new Error(`not connected to ${host}`); return session.main(); });
+  const store = new Homebrew({ dataDir: shell.dataDir, queue, meta: nroMeta, changed, news: () => { storeTick++; changed(); }, finished: () => lookForUpdates() }, async (host) => { if (session?.profile.host !== host) throw new Error(`not connected to ${host}`); return session.main(); });
 
   const kaihen = new Kaihen({ dataDir: shell.dataDir, backupDir: () => settings.backupDir, github: store.github, changed: () => changed() });
   let current: KaihenState | null = null;
@@ -228,7 +230,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
   let restoreError: string | null = null;
   const state = (): AppState => ({ restoreError,
     usb: usb?.state ?? { phase: "none", app: null }, update: updater.state, agent: { url: agent.url, error: agent.error }, kaihenJob: kaihen.job, modJob: mods.job, task,
-    installs: store.installs, storeTick, helperTick, helperRestarting, gameCheck, dumpChecks,
+    installs: store.installs, storeTick, updates: (session && consoles.find((c) => c.host === session?.profile.host)?.updates) ?? 0, helperTick, helperRestarting, gameCheck, dumpChecks,
     version: shell.version, settings, status, connecting, jobs: queue.jobs, queuePaused: queue.paused, helperBundled: !!bundle,
     awake: awakeState(),
     helperUpdate: session && !offered.has(session.profile.host) ? outdated : null,
@@ -302,6 +304,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     changed();
     void toCable();
     if (session === s) void toNetwork(s);
+    if (session === s && !lost && !busy() && Date.now() - updatesAt > 3_600_000) lookForUpdates(); // the number in the menu stays right
   };
   /** Plugging the cable in is the wish to use it: once each time, and never away from another console or from work in progress. */
   let lost = false, plugged = false, phase = "none";
@@ -661,7 +664,13 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     },
     storeInstall: async (k: unknown, ok?: unknown, unverified?: unknown) => store.install(str(k, "app"), need().profile.host, await tx(), ok === true, unverified === true),
     storeCancel: async (k: unknown) => store.cancel(str(k, "app")),
-    storeInstalled: async (): Promise<Installed[]> => store.installed(await tx()),
+    storeInstalled: async (): Promise<Installed[]> => {
+      updatesAt = Date.now();
+      const s = need(), l = await store.installed(await tx()), n = l.filter((a) => a.state === "update" && !a.manual).length;
+      const p = consoles.find((c) => c.host === s.profile.host);
+      if (p && p.updates !== n) { p.updates = n; consoleStore.save(consoles); changed(); }
+      return l;
+    },
     storeAdopt: async (items: unknown): Promise<number> => { if (!Array.isArray(items) || !items.length) throw new Error("missing apps"); return store.adopt(await tx(), items.map((i: { path?: unknown; key?: unknown }) => ({ path: str(i?.path, "path"), key: str(i?.key, "app") }))); },
     storeUninstall: async (p: unknown, ok?: unknown) => { if (!queue.idle) throw new Error("Wait for the transfers to finish first."); await store.uninstall(await tx(), str(p, "app"), ok === true); },
     openLink: async (v: unknown) => { const u = webUrl(v); if (!u) throw new Error("not a web address"); await shell.openLink(u.href); },
