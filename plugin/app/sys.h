@@ -11,7 +11,7 @@
 #define SCREEN_H 720
 
 enum { KEY_UP = 1, KEY_DOWN = 2, KEY_A = 4, KEY_B = 8, KEY_L = 16, KEY_R = 32, KEY_PLUS = 64, KEY_LEFT = 128, KEY_RIGHT = 256, KEY_X = 512, KEY_Y = 1024 };
-typedef struct { unsigned keys; bool tap; int x, y; } sys_input;
+typedef struct { unsigned keys; bool touch; int x, y; } sys_input; // touch: a finger is on the screen, at x, y
 
 const char *sys_root(void); // "sdmc:" on the console: a path is this and "/..."
 uint64_t sys_ms(void);

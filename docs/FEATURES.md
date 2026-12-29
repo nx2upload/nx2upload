@@ -19,7 +19,7 @@ The app "nx2uploader Companion" in the homebrew menu.
 - Reloads kaiHEN without a restart of the console
 - Starts, stops and restarts other plugins
 - Lists the homebrew on the card and opens it. Asks first for programs made for Switch 1
-- Shows the helper's log. Buttons and touch
+- Shows the helper's log. Buttons and touch: tap to choose, swipe to scroll
 
 ### Transfers
 - Files and folders both ways, in a queue that survives a restart of the app

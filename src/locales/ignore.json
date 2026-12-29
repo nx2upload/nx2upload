@@ -77,5 +77,6 @@
  "unusable file name: {0}",
  "warn",
  "{0} {1}",
- "{0}/api and {1}/mcp"
+ "{0}/api and {1}/mcp",
+ "nx2uploader"
 ]

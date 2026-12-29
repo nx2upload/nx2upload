@@ -254,7 +254,7 @@ static void run(Framebuffer *fb) {
     padInitializeDefault(&pad);
     hidInitializeTouchScreen();
     padUpdate(&pad); // buttons that are still held from starting this program do not count
-    bool touched = true, blocked = false, awake = false;
+    bool touched = true /* since before the start: it does not count */, blocked = false, awake = false;
     app_start();
     for (;;) {
         if (!appletMainLoop()) g_closing = true;
@@ -262,8 +262,8 @@ static void run(Framebuffer *fb) {
         padUpdate(&pad);
         HidTouchScreenState t = {0};
         hidGetTouchScreenStates(&t, 1);
-        sys_input in = {.keys = keys_of(padGetButtonsDown(&pad)), .tap = t.count && !touched, .x = (int)t.touches[0].x, .y = (int)t.touches[0].y};
-        touched = t.count != 0;
+        sys_input in = {.keys = keys_of(padGetButtonsDown(&pad)), .touch = t.count && !touched, .x = (int)t.touches[0].x, .y = (int)t.touches[0].y};
+        if (!t.count) touched = false;
         bool on = app_step(in);
         if (app_must_stay() != blocked) { // HOME must not end this program in the middle of a reload
             blocked = !blocked;

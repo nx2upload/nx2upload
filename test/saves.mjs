@@ -19,6 +19,10 @@ const run = async (R, script, name) => { const out = `${process.cwd()}/out-${pat
   if (SHOTS && name) for (const f of fs.readdirSync(out)) fs.copyFileSync(`${out}/${f}`, `${SHOTS}/${name}-${f}`); return { code, t }; };
 const flow = (R, p) => read(`${R}/nx2-flow/${ID}/${p}`), PLAYED = `launch game ${GAME}`, OPEN = "wdr..a..";
 await Promise.all([
+  async () => { const R = card("touch"); for (let i = 10; i < 40; i++) put(`${R}/switch/app${i}/app${i}.nro`, "x"); const at = (r) => Number(/launch \S*app(\d\d)\.nro/.exec(r.t)?.[1] ?? 0);
+    // the finger starts on a button: that must not press it
+    const r = await run(R, "wdd..m918 600 250sa..", "swipe"); ok("a finger that moves scrolls the apps and opens none", at(r) > 14, r.t.slice(-600)); },
+  async () => { const R = card("tap"); for (let i = 10; i < 40; i++) put(`${R}/switch/app${i}/app${i}.nro`, "x"); const r = await run(R, "wdd..m918 600 250m918 250 700m918 250 700t918 157..", "tap"); ok("back at the top, a finger that stays in place opens the first app", /launch \S*app10\.nro/.test(r.t), r.t.slice(-600)); },
   async () => { const R = card("newest"), r = await run(R, OPEN + "sa..", "table"); ok("the save played last comes first, and is played", r.code === 0 && r.t.includes(PLAYED) && flow(R, "save/sub/main.sav") === "flow", r.t.slice(-600)); ok("with a copy of it first", flow(R, "save-backups/0001/sub/main.sav") === "flow"); },
   async () => { const R = card("home"), r = await run(R, OPEN + "da.."); ok("HOME's save is copied and played", r.code === 0 && r.t.includes(PLAYED) && flow(R, "save/main.sav") === "home" && flow(R, "save.who") === "Ann", r.t.slice(-600)); ok("the other one stays in the table", flow(R, "save-slots/0001/sub/main.sav") === "flow");
     const b = await run(R, OPEN + "dsa..", "slots"); ok("and can be played again", b.t.includes(PLAYED) && flow(R, "save/sub/main.sav") === "flow" && flow(R, "save-slots/0002/main.sav") + flow(R, "save-slots/0001/main.sav") !== "nullnull", b.t.slice(-600)); },

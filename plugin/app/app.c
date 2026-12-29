@@ -13,6 +13,7 @@
 #include <pthread.h>
 #include <errno.h>
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -20,6 +21,7 @@
 #include <unistd.h>
 
 #include "logo.h"
+#include "icons.h"
 
 #define HELPER "nx2upload"
 #define CONFIG "/config/nx2upload"
@@ -37,7 +39,7 @@
 #define WARN RGB(226, 178, 86)
 #define BAD RGB(255, 143, 171)
 
-enum { P_HOME, P_GAMES, P_APPS, P_PLUGINS, P_LOG, PAGES };
+enum { P_HOME, P_GAMES, P_APPS, P_PLUGINS, P_LOG, PAGES }; // the icons in icons.h have the same order
 static const char *const TITLES[PAGES] = {"Home", "Games", "Apps", "kaiHEN", "Log"};
 enum { R_HELPER = 1, R_AUTO, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL, R_SAVE };
 typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size, id; int64_t when, made; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
@@ -1428,6 +1430,7 @@ static void press(row *r) {
 #define X0 (NAV_W + 36)
 #define W0 (SCREEN_W - X0 - 36)
 #define ROW_H 74
+static float g_shift; // how many pixels of its first row a list that moves is past
 static int list_y(void) { return g_page == P_HOME ? 296 : g_tab.on ? 164 : g_page == P_APPS ? 124 : 96; }
 #define SORT_RECT ((rect){X0 + W0 - 296, 24, 172, 44})
 #define TRASH_RECT ((rect){X0 + W0 - 112, 24, 112, 44})
@@ -1439,7 +1442,7 @@ static int listed(void) { return g_count - strip(g_count - 1); }
 static int visible(void) { return (SCREEN_H - 64 - list_y() - (anew(g_count - 1) ? NEW_H : strip(g_count - 1) ? STRIP_H : 0)) / ROW_H; }
 static rect row_rect(int i) {
     if (anew(i)) { int n = listed() < visible() ? listed() : visible(); return (rect){X0, n ? list_y() + n * ROW_H + 16 : 124, W0, 68}; }
-    return strip(i) ? (rect){X0, SCREEN_H - 64 - STRIP_H + 6, W0, STRIP_H - 6} : (rect){X0, list_y() + (i - g_top[g_page]) * ROW_H, W0, ROW_H - 8};
+    return strip(i) ? (rect){X0, SCREEN_H - 64 - STRIP_H + 6, W0, STRIP_H - 6} : (rect){X0, list_y() + (i - g_top[g_page]) * ROW_H - (int)g_shift, W0, ROW_H - 8};
 }
 static rect ctl_rect(rect b, const control *c) {
     int right = b.x + b.w - 22 - 124 * (c->slot > 1 ? 2 : c->slot);
@@ -1451,6 +1454,70 @@ static rect btn_rect(int i) { rect d = dlg_rect(); int w = (d.w - 60 - 16 * (g_d
 static bool in_rect(rect r, int x, int y) { return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h; }
 #define LOG_LINES 27
 #define EXPORT_RECT ((rect){X0 + W0 - 148, 24, 160, 48})
+
+// ---- touch ----
+// A finger that stays in place chooses what is below it when it leaves. One that moves takes the
+// list along, and the list glides on for a moment, to the start of a row.
+static struct { bool held, moved, list, dialog, glide; int x, y, from; float pos, speed; uint64_t at; } g_finger;
+static float unit(void) { return g_page == P_LOG ? 21 : ROW_H; }
+static float list_pos(void) { return (float)g_top[g_page] * unit() + g_shift; }
+static float list_end(void) { int n = g_page == P_LOG ? g_log_lines - LOG_LINES : listed() - visible(); return n > 0 ? (float)n * unit() : 0; }
+static void list_to(float p) {
+    if (p < 0) p = 0;
+    if (p > list_end()) p = list_end();
+    g_top[g_page] = (int)(p / unit());
+    g_shift = g_page == P_LOG ? 0 : p - (float)g_top[g_page] * unit();
+    g_dirty = true;
+    if (g_page == P_LOG || strip(g_sel[g_page])) return;
+    int first = g_top[g_page] + (g_shift > 0), last = g_top[g_page] + visible() - 1, *sel = &g_sel[g_page], was = *sel; // the chosen row stays in view
+    if (last >= listed()) last = listed() - 1;
+    if (*sel > last) *sel = last;
+    if (*sel < first) *sel = first;
+    if (*sel != was) g_ctl = -1;
+}
+static bool touch(sys_input *in) { // true: a tap, at in->x, in->y
+    uint64_t now = sys_ms();
+    float dt = (float)(now - g_finger.at);
+    g_finger.at = now;
+    if (in->keys && (g_finger.held || g_finger.glide)) { g_finger.moved = true; g_finger.list = g_finger.glide = false; g_shift = 0; g_dirty = true; }
+    if (in->touch && !g_finger.held) {
+        g_finger.moved = g_finger.glide; // it stops a list that glides, no more
+        g_finger.held = true;
+        g_finger.dialog = g_dlg.open;
+        g_finger.list = !g_dlg.open && in->x >= X0 && in->y >= (g_page == P_LOG ? 88 : list_y());
+        g_finger.glide = false;
+        g_finger.speed = 0;
+        g_finger.x = in->x;
+        g_finger.y = g_finger.from = in->y;
+        g_finger.pos = list_pos();
+    } else if (in->touch) {
+        if (!g_finger.moved && (abs(in->x - g_finger.x) > 16 || abs(in->y - g_finger.from) > 16)) { g_finger.moved = true; g_finger.from = g_finger.y = in->y; }
+        if (g_finger.moved && g_finger.list && !g_dlg.open) {
+            if (dt > 0) g_finger.speed = g_finger.speed * .6f + (float)(g_finger.y - in->y) / dt * .4f;
+            if (in->y != g_finger.y) list_to(g_finger.pos + (float)(g_finger.from - in->y));
+        }
+        g_finger.y = in->y;
+    } else if (g_finger.held) {
+        g_finger.held = false;
+        g_finger.glide = g_finger.list && g_finger.moved;
+        in->x = g_finger.x;
+        in->y = g_finger.from;
+        return !g_finger.moved && g_finger.dialog == g_dlg.open;
+    } else if (g_finger.glide) {
+        if (dt > 50) dt = 50;
+        float p = list_pos(), to = p + g_finger.speed * dt;
+        g_finger.speed *= expf(-dt / 325);
+        if (fabsf(g_finger.speed) < .15f || to <= 0 || to >= list_end()) {
+            g_finger.speed = 0;
+            float row = roundf(p / unit()) * unit(), rest = row - p;
+            if (to <= 0 || to >= list_end()) row = to <= 0 ? 0 : list_end(), rest = row - p;
+            to = p + rest * (dt < 40 ? dt / 60 : .7f);
+            if (fabsf(rest) < 1.5f) { to = row; g_finger.glide = false; }
+        }
+        list_to(to);
+    }
+    return false;
+}
 
 // Opening the app is enough to start the helper. Not after a start that did not finish: then the
 // user decides, so that a helper that crashes the console cannot do it again each time.
@@ -1538,7 +1605,8 @@ bool app_step(sys_input in) {
         if (g_page == P_HOME) { if (fresh) home_files(); home_rows(); if (g_sel[P_HOME] >= g_count) g_sel[P_HOME] = g_count - 1; }
         if (g_page == P_PLUGINS) for (int i = 0; i < g_count; i++) if (g_rows[i].what == R_PLUGIN) { row o = g_rows[i]; plugin_text(&g_rows[i]); if (strcmp(o.text, g_rows[i].text)) g_dirty = true; }
     }
-    if (in.keys || in.tap) g_dirty = true;
+    bool tap = touch(&in);
+    if (in.keys || tap) g_dirty = true;
     if (g_job.running) return true;
     if (!g_dead && !g_restarted && sys_ms() >= g_asked) { g_asked = sys_ms() + 500; if (requested(false)) return false; }
     // It should open its port again by itself. When it does not, a restart does, and nothing can be lost: it lets nobody in.
@@ -1574,16 +1642,16 @@ bool app_step(sys_input in) {
         if (in.keys & KEY_LEFT && g_dlg.sel) g_dlg.sel--;
         if (in.keys & KEY_RIGHT && g_dlg.sel + 1 < g_dlg.count) g_dlg.sel++;
         int hit = in.keys & KEY_A ? g_dlg.sel : -1;
-        for (int i = 0; in.tap && i < g_dlg.count; i++) if (in_rect(btn_rect(i), in.x, in.y)) hit = i;
+        for (int i = 0; tap && i < g_dlg.count; i++) if (in_rect(btn_rect(i), in.x, in.y)) hit = i;
         dialog d = g_dlg;
         if (hit >= 0) act(d.act[hit], d.arg);
         else if (in.keys & KEY_B) act(g_dead ? D_END : D_CLOSE, "");
         return !g_over;
     }
     if (in.keys & KEY_PLUS) return false;
-    if (g_tab.on && (in.keys & KEY_B || (in.tap && in_rect(TRASH_RECT, in.x, in.y)))) { table_close(); return true; }
+    if (g_tab.on && (in.keys & KEY_B || (tap && in_rect(TRASH_RECT, in.x, in.y)))) { table_close(); return true; }
     if (g_page == P_APPS) {
-        bool x = in.keys & KEY_X || (in.tap && in_rect(SORT_RECT, in.x, in.y)), y = in.keys & KEY_Y || (in.tap && in_rect(TRASH_RECT, in.x, in.y));
+        bool x = in.keys & KEY_X || (tap && in_rect(SORT_RECT, in.x, in.y)), y = in.keys & KEY_Y || (tap && in_rect(TRASH_RECT, in.x, in.y));
         if (g_mode && (in.keys & KEY_B || y)) { apps_back(); return true; }
         if (!g_mode && x) { g_sort = (g_sort + 1) % 3; g_sel[P_APPS] = g_top[P_APPS] = 0; load(); return true; }
         if (!g_mode && y) { apps_mode(A_TRASH); return true; }
@@ -1600,10 +1668,10 @@ bool app_step(sys_input in) {
     if (g_focus) { if (step) open_page(g_page + step); }
     else if (g_page == P_LOG) g_top[P_LOG] += step * 5;
     else if (step && g_sel[g_page] + step >= 0 && g_sel[g_page] + step < g_count) g_sel[g_page] += step;
-    for (int i = 0; in.tap && i < PAGES; i++) if (in_rect(nav_rect(i), in.x, in.y)) { open_page(i); g_focus = 0; in.tap = false; }
-    if (g_page == P_LOG) { if ((in.keys & KEY_A && !g_focus) || (in.tap && in_rect(EXPORT_RECT, in.x, in.y))) export_logs(); return true; }
+    for (int i = 0; tap && i < PAGES; i++) if (in_rect(nav_rect(i), in.x, in.y)) { open_page(i); g_focus = 0; tap = false; }
+    if (g_page == P_LOG) { if ((in.keys & KEY_A && !g_focus) || (tap && in_rect(EXPORT_RECT, in.x, in.y))) export_logs(); return true; }
     int *top = &g_top[g_page], sel = g_sel[g_page], n = visible(), all = listed();
-    for (int i = 0; in.tap && i < g_count; i++) if (((i >= *top && i < *top + n) || strip(i)) && in_rect(row_rect(i), in.x, in.y)) {
+    for (int i = 0; tap && i < g_count; i++) if (((i >= *top && i < *top + n) || strip(i)) && in_rect(row_rect(i), in.x, in.y)) {
         g_sel[g_page] = sel = i;
         g_focus = 0;
         int m = controls(&g_rows[i], c);
@@ -1615,7 +1683,7 @@ bool app_step(sys_input in) {
     if (sel >= *top + n && !strip(sel)) *top = sel - n + 1;
     if (*top > all - n) *top = all > n ? all - n : 0;
     if (in.keys & KEY_A && sel < g_count) press(&g_rows[sel]);
-    else if (g_page == P_APPS) for (int i = *top; i < g_count && i < *top + n; i++) if (g_rows[i].what == R_APP && !g_rows[i].looked) { read_icon(&g_rows[i]); break; }
+    else if (g_page == P_APPS && !g_finger.held && !g_finger.glide) for (int i = *top; i < g_count && i < *top + n; i++) if (g_rows[i].what == R_APP && !g_rows[i].looked) { read_icon(&g_rows[i]); break; }
     return !g_over;
 }
 
@@ -1684,7 +1752,8 @@ static void draw_home(void) {
 }
 static void draw_rows(void) {
     int n = visible(), top = g_top[g_page], all = listed();
-    for (int i = top; i < all && i < top + n; i++) {
+    if (all > n) gfx_clip(list_y(), list_y() + n * ROW_H - 8);
+    for (int i = top; i < all && i < top + n + (g_shift > 0); i++) {
         row *r = &g_rows[i];
         rect b = row_rect(i);
         bool on = !g_focus && i == g_sel[g_page];
@@ -1749,6 +1818,7 @@ static void draw_rows(void) {
         gfx_text((float)x, b.y + 21, 22, INK, right - x, r->title);
         gfx_text((float)x, b.y + 47, 17, r->tone, right - x, r->text);
     }
+    gfx_clip(0, SCREEN_H);
     if (!g_count) gfx_text(X0, list_y() + 30, 20, DIM, W0, g_page == P_APPS ? g_mode == A_TRASH ? "No app is in the trash." : g_mode ? "This folder is empty." : "No homebrew was found in /switch." : g_tab.on ? "There is no save of this game." : g_page == P_GAMES ? "No NUP, NSP or XCI was found. Send one to /games from your computer." : "No plugins were found.");
     if (anew(all)) { // an outline and a plus: not one of the saves
         row *r = &g_rows[all];
@@ -1781,7 +1851,7 @@ static void draw_rows(void) {
     }
     if (all > n) {
         int h = n * ROW_H - 8, k = h * n / all;
-        gfx_round((rect){SCREEN_W - 22, list_y() + (h - k) * top / (all - n), 5, k}, 2, LINE);
+        gfx_round((rect){SCREEN_W - 22, list_y() + (int)((float)(h - k) * list_pos() / list_end()), 5, k}, 2, LINE);
     }
 }
 static void draw_log(void) {
@@ -1812,7 +1882,8 @@ void app_draw(uint32_t *px, size_t stride) {
         rect r = nav_rect(i);
         if (i == g_page) gfx_round(r, 9, LIT);
         if (i == g_page && g_focus) gfx_round((rect){r.x, r.y + 10, 4, r.h - 20}, 2, ACCENT);
-        gfx_text((float)r.x + 20, r.y + r.h / 2, 21, i == g_page ? ACCENT_INK : INK, 0, TITLES[i]);
+        gfx_icon(r.x + 16, r.y + r.h / 2 - 12, 24, i == g_page ? ACCENT_INK : DIM, ICONS[i].at, ICONS[i].count);
+        gfx_text((float)r.x + 52, r.y + r.h / 2, 21, i == g_page ? ACCENT_INK : INK, 0, TITLES[i]);
     }
     { char t[60]; snprintf(t, sizeof t, "Version %.20s  %.12s", sys_version(), NX2D_BUILD); gfx_text(30, SCREEN_H - 29, 16, DIM, 0, t); }
     gfx_text(X0, g_tab.on ? 40 : 48, 28, INK, g_tab.on ? W0 - 130 : 0, g_tab.on ? g_tab.title : TITLES[g_page]);

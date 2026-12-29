@@ -21,19 +21,21 @@ static stbtt_fontinfo g_font;
 static bool g_has_font;
 static uint32_t *g_px;
 static size_t g_stride;
+static int g_y0, g_y1 = SCREEN_H;
 
 bool gfx_font(const void *ttf) { return g_has_font = ttf && stbtt_InitFont(&g_font, ttf, stbtt_GetFontOffsetForIndex(ttf, 0)); }
-void gfx_frame(uint32_t *p, size_t stride) { g_px = p; g_stride = stride; }
+void gfx_clip(int top, int bottom) { g_y0 = top < 0 ? 0 : top; g_y1 = bottom > SCREEN_H ? SCREEN_H : bottom; }
+void gfx_frame(uint32_t *p, size_t stride) { g_px = p; g_stride = stride; gfx_clip(0, SCREEN_H); }
 
 static void blend(int x, int y, uint32_t c, unsigned a) {
-    if (x < 0 || y < 0 || x >= SCREEN_W || y >= SCREEN_H || !a) return;
+    if (x < 0 || y < g_y0 || x >= SCREEN_W || y >= g_y1 || !a) return;
     uint32_t *p = &g_px[(size_t)y * g_stride + (size_t)x], o = 0xff000000;
     if (a >= 255) { *p = c | 0xff000000; return; }
     for (int s = 0; s < 24; s += 8) o |= ((*p >> s & 255) * (255 - a) + (c >> s & 255) * a + 127) / 255 << s;
     *p = o;
 }
 void gfx_fill(rect r, uint32_t c) {
-    for (int y = r.y < 0 ? 0 : r.y; y < r.y + r.h && y < SCREEN_H; y++)
+    for (int y = r.y < g_y0 ? g_y0 : r.y; y < r.y + r.h && y < g_y1; y++)
         for (int x = r.x < 0 ? 0 : r.x; x < r.x + r.w && x < SCREEN_W; x++) g_px[(size_t)y * g_stride + (size_t)x] = c;
 }
 void gfx_round(rect r, int rad, uint32_t c) {
@@ -55,6 +57,21 @@ void gfx_round(rect r, int rad, uint32_t c) {
 }
 void gfx_image(int x, int y, int w, int h, const unsigned char *p) {
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++, p += 4) blend(x + i, y + j, RGB(p[0], p[1], p[2]), p[3]);
+}
+void gfx_icon(int x, int y, int size, uint32_t c, const short *l, int count) {
+    float k = (float)size / 2400, half = 87.5f * k; // lines are 1.75 px on the 24 px grid
+    for (int j = 0; j < size; j++) for (int i = 0; i < size; i++) {
+        float best = 1e9f, px = (float)i + .5f, py = (float)j + .5f;
+        for (int n = 0; n < count; n++) {
+            float ax = l[n * 4] * k, ay = l[n * 4 + 1] * k, dx = l[n * 4 + 2] * k - ax, dy = l[n * 4 + 3] * k - ay, q = dx * dx + dy * dy;
+            float t = q > 0 ? ((px - ax) * dx + (py - ay) * dy) / q : 0;
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            float ex = px - ax - t * dx, ey = py - ay - t * dy, d = ex * ex + ey * ey;
+            if (d < best) best = d;
+        }
+        float a = half + .5f - sqrtf(best);
+        blend(x + i, y + j, c, a <= 0 ? 0 : a >= 1 ? 255 : (unsigned)(a * 255));
+    }
 }
 void gfx_shade(unsigned a) { for (int y = 0; y < SCREEN_H; y++) for (int x = 0; x < SCREEN_W; x++) blend(x, y, 0xff000000, a); }
 

@@ -169,3 +169,7 @@ table.shelf.credits { table-layout: fixed; } .shelf.credits td { vertical-align:
 @media (max-width: 960px) { .pins { width: 120px; } }
 /* The saves of a game, as nx2uploader Companion shows them: each action has its place. */
 .three { display: grid; grid-template-columns: repeat(3, minmax(72px, auto)); gap: 6px; justify-content: end; } .three .btn { justify-content: center; } .shelf.saves th:first-child { min-width: 110px; } .shelf.saves th, .shelf.saves td { padding: 7px 8px; } .three .btn { padding-left: 9px; padding-right: 9px; } .saves .last { color: var(--good); } .saves .link.small { text-decoration: underline; }
+/* The logo and the name, as in nx2uploader Companion. */
+.brand { display: flex; align-items: center; gap: 10px; flex: none; padding: 0 0 9px 8px; font-size: 16px; } .brand img { display: block; } .brand b { font-weight: 600; }
+@media (max-height: 860px) { .side { padding-top: 11px; } .menu .nav { padding-top: 5px; padding-bottom: 5px; } .menu .nav.first { margin-top: 11px; } .menu .nav.first::before { top: -6px; } .who { padding-bottom: 8px; } }
+@media (max-height: 640px) { .side { padding: 7px 10px; } .brand { padding-bottom: 3px; font-size: 14px; } .brand img { width: 20px; height: 20px; } .who { padding: 0 0 3px 10px; } .menu { gap: 0; } .menu .nav { padding-top: 2px; padding-bottom: 2px; } .menu .nav.first { margin-top: 5px; } .menu .nav.first::before { top: -3px; } .side-nav .last { padding-top: 4px; } }
