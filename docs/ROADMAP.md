@@ -11,6 +11,7 @@ There are no dates: this is made in spare time, and plans change. Is something m
 | **Sync that folder to the console**: one way, shows the changes first, never deletes by itself, leaves saves, captures and `/Nintendo` alone | 0.2.0 |
 | **[SW2Transfer](https://github.com/Rodpad/SW2Transfer) inside the console service**, for faster Wi-Fi transfers. Its web page, command line and FTP stay | 0.2.0 |
 | **Android app** (APK), to manage the console from a phone or tablet | Later |
+| **Web version** for Docker and home servers: open nx2upload in a browser, with a login, and send files from the server | Later |
 | USB while a game runs | Later |
 | USB on Windows without setting up a driver by hand | Later |
 | Start games from the computer. Apps can be started already | Later |
