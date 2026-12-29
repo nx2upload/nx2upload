@@ -92,7 +92,8 @@ The app "nx2uploader Companion" in the homebrew menu.
 - SSH, scp and SFTP on port 2022 for other programs, with your key only. The first connection pairs this computer by itself, with a key of the app's own if there is none in `~/.ssh`. Turned off, it stays off
 - Sends and receives large files over 4 connections, can continue them, and checks them on the console
 - Changes over to the helper by itself when it starts, once nothing is running
-- Puts the console pack straight on an SD card in this computer, for a console with nothing on it but kaiHEN
+- Sends Companion to the homebrew menu's NetLoader. Companion is one file that carries the helper and the game loader, and installs or updates them after a question
+- Puts the same straight on an SD card in this computer
 - Keeps the console awake while this app is connected. Can be turned off in Settings
 - Helper versions: offers an update when this app has a newer one, and goes one step back
 

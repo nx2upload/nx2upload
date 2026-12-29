@@ -10,7 +10,7 @@ import { SW2_PORT } from "./sw2.js";
 
 export interface Found { host: string; service: "nx2d" | "s2xfer" | "sw2" | "ftp"; port: number; version?: string; busy?: boolean }
 
-function broadcastTargets(): string[] {
+export function broadcastTargets(): string[] {
   const t = new Set<string>();
   for (const list of Object.values(os.networkInterfaces()))
     for (const n of list ?? []) {

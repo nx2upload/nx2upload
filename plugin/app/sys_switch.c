@@ -18,6 +18,8 @@ static volatile bool g_closing; // the console wants to close this program
 const char *sys_root(void) { return "sdmc:"; }
 void sys_random(void *o, size_t n) { randomGet(o, n); }
 const char *sys_version(void) { return NX2D_VERSION; }
+static char g_self[700];
+const char *sys_self(void) { return g_self; }
 uint64_t sys_ms(void) { return armTicksToNs(armGetSystemTick()) / 1000000; }
 bool sys_local_time(int64_t *o) {
     u64 t = 0;
@@ -45,10 +47,16 @@ int sys_plugin_state(const char *name) {
 }
 static void helper_close(void) { if (g_has_helper) serviceClose(&g_helper); g_has_helper = false; }
 
+static u32 g_step;
+const char *sys_plugin_step(void) {
+    static const char *const S[] = {"asking kaiHEN", "opening the process manager", "reading the plugin's file", "stopping the old one", "loading it", "giving the loader back", "starting it", "handing over its services", "waiting for it to be ready", "finishing"};
+    return S[g_step < sizeof S / sizeof *S ? g_step : 0];
+}
 uint32_t sys_plugin_action(const char *name, int action, bool *still) {
     HenPluginName n = named(name);
     HenPluginActionStatus s = {0};
     *still = false;
+    g_step = HenPluginStage_None;
     if (!g_has_hen) return MAKERESULT(Module_Libnx, LibnxError_NotInitialized);
     if (!strcmp(name, "nx2upload")) helper_close();
     Result rc = henRunPluginAction(&g_hen, &n, (HenPluginAction)action);
@@ -56,6 +64,7 @@ uint32_t sys_plugin_action(const char *name, int action, bool *still) {
     for (int i = 0; i < 600; i++) { // HEN's own limits are shorter than a minute
         svcSleepThread(100000000);
         if (R_FAILED(rc = henGetPluginActionStatus(&g_hen, &s))) return rc;
+        g_step = s.stage;
         if (s.phase != HenPluginActionPhase_Finished) continue;
         *still = s.result == KAIHEN_RESULT_PLUGIN_STILL_RUNNING;
         return *still ? 0 : s.result;
@@ -265,7 +274,9 @@ static void run(Framebuffer *fb) {
     if (awake) appletSetAutoSleepDisabled(false);
     sys_usb(false, NULL);
 }
-int main(void) {
+int main(int argc, char **argv) {
+    const char *self = argc > 0 && argv && argv[0] ? argv[0] : "";
+    if (!strncmp(self, "sdmc:/", 6)) snprintf(g_self, sizeof g_self, "%s", self + 5);
     Service ro;
     Framebuffer fb = {0};
     PlFontData font = {0};

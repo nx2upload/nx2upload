@@ -7,9 +7,12 @@ There are no dates: this is made in spare time, and plans change. Is something m
 
 | What | Release |
 |---|---|
+| **One file for the console**: Companion brings the helper and the game loader, and installs them | 0.1.2 |
+| **Install with NetLoader** from the homebrew menu | 0.1.2 |
+| **Steadier FTP**: fewer connections, and a new one when one drops | 0.1.2 |
 | **Open a folder**: manage a copy of your SD card on the computer, or a card in a reader, like a console | 0.2.0 |
 | **Sync that folder to the console**: one way, shows the changes first, never deletes by itself, leaves saves, captures and `/Nintendo` alone | 0.2.0 |
-| **Faster Wi-Fi transfers** | 0.2.0 |
+| **[SW2Transfer](https://github.com/Rodpad/SW2Transfer) inside the console service**, for faster Wi-Fi transfers. Its web page, command line and FTP stay | 0.2.0 |
 | **Android app** (APK), to manage the console from a phone or tablet | Later |
 | USB while a game runs | Later |
 | USB on Windows without setting up a driver by hand | Later |
@@ -18,7 +21,6 @@ There are no dates: this is made in spare time, and plans change. Is something m
 | Full command line tool | Later |
 | More automated tests | Later |
 | More of what ps5upload can do: see [PORTING.md](PORTING.md) | Later |
-| SW2Transfer inside the console service. Depends on a licence that allows it | Undecided |
 
 ## Completed
 

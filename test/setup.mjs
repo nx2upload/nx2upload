@@ -1,0 +1,77 @@
+// Setting a console up from one file: NetLoader, and Companion installing what it carries. And an FTP
+// server that takes few connections and drops them. npm run test:setup, after "make -C plugin host"
+// and "npm run build". FONT: any .ttf file.
+import crypto from "node:crypto"; import dgram from "node:dgram"; import fs from "node:fs"; import net from "node:net"; import os from "node:os"; import path from "node:path";
+import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url"; import { inflateSync } from "node:zlib";
+import { findNetLoaders, sendByNetLoader } from "../dist/transport/netloader.js"; import { FtpTransport } from "../dist/transport/ftp.js";
+import { Nx2dClient } from "../dist/transport/frame.js"; import { CardTransport } from "../dist/transport/card.js"; import { helperState } from "../dist/core/plugins.js";
+const D = fileURLToPath(new URL("../", import.meta.url)), V = fs.readFileSync(D + "plugin/VERSION", "utf8").trim();
+process.chdir(fs.mkdtempSync(path.join(os.tmpdir(), "nx2setup-")));
+let bad = 0;
+const ok = (n, c, x = "") => { console.log(c ? "ok  " : "FAIL", n, x); if (!c) bad++; }, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sha = (b) => crypto.createHash("sha256").update(b).digest("hex"), HP = 28731;
+
+// ---- NetLoader ----
+const nro = crypto.randomBytes(300_000); nro.write("NRO0", 0x10); nro.writeUInt32LE(200_000, 0x18);
+const helper = crypto.randomBytes(90_000), loader = crypto.randomBytes(120_000), token = crypto.randomBytes(32).toString("hex");
+fs.writeFileSync("helper.bin", helper); fs.writeFileSync("loader.bin", loader);
+const receiver = (answer) => { let got = null; const srv = net.createServer((s) => {
+  let b = Buffer.alloc(0), step = 0, name, size, z = []; const i32 = (n) => { const x = Buffer.alloc(4); x.writeInt32LE(n); s.write(x); };
+  s.on("error", () => {}); s.on("data", (d) => { b = Buffer.concat([b, d]);
+    for (;;) {
+      if (step === 0) { if (b.length < 4) return; const n = b.readUInt32LE(0); if (b.length < 8 + n) return; name = b.toString("utf8", 4, 4 + n); size = b.readUInt32LE(4 + n); b = b.subarray(8 + n); i32(answer); if (answer) return s.end(); step = 1; }
+      else if (step === 1) { if (b.length < 4) return; const n = b.readUInt32LE(0); if (n > 16384) { got = "chunk too large"; return s.destroy(); } if (b.length < 4 + n) return; z.push(b.subarray(4, 4 + n)); b = b.subarray(4 + n);
+        let out; try { out = inflateSync(Buffer.concat(z)); } catch { continue; } if (out.length === size) { got = { name, file: out }; i32(0); step = 2; } }
+      else return;
+    } }); }); return { srv, get got() { return got; } }; };
+const listen = (s, p) => new Promise((r) => s.listen(p, "127.0.0.1", r));
+const sent = Buffer.concat([nro, Buffer.from(`NX2UPLOAD-TOKEN:${token}`)]);
+{ const u = dgram.createSocket("udp4"); await new Promise((r) => u.bind(28741, "127.0.0.1", r)); u.on("message", (m, r) => { if (String(m) === "nxboot") u.send("bootnx", 28742, r.address); });
+  const l = await findNetLoaders(700, ["127.0.0.1"], 28741, 28742); ok("finds an open NetLoader", l.length === 1 && l[0] === "127.0.0.1", l.join()); u.close();
+  ok("finds none when none is open", (await findNetLoaders(400, ["127.0.0.1"], 28741, 28742)).length === 0); }
+{ const r = receiver(0); await listen(r.srv, 28743); await sendByNetLoader("127.0.0.1", "nx2upload.nro", sent, 28743); ok("sends the file whole", r.got?.name === "nx2upload.nro" && r.got.file.equals(sent)); r.srv.close();
+  const f = receiver(-2); await listen(f.srv, 28744); const e = await sendByNetLoader("127.0.0.1", "x.nro", sent, 28744).catch((x) => x.message); ok("says why it was refused", /card is full/.test(e), e); f.srv.close();
+  const g = await sendByNetLoader("127.0.0.1", "x.nro", sent, 28745).catch((x) => x.message); ok("says when nothing answers", /does not answer/.test(g), g); }
+
+// ---- Companion installs what it carries ----
+const SELF = "/switch/nx2upload.nro", AT = "/switch/nx2upload/nx2upload.nro", NSO = "/kaihen/plugins/nx2upload/nx2upload.nso", TOKEN = "/config/nx2upload/token", STAMP = "/config/nx2upload/helper.json";
+const card = (n, file = sent) => { const R = `${process.cwd()}/${n}`; for (const d of ["switch", "kaihen/plugins"]) fs.mkdirSync(`${R}/${d}`, { recursive: true }); fs.writeFileSync(R + SELF, file); return R; };
+const there = (p) => fs.existsSync(p), read = (p) => (there(p) ? fs.readFileSync(p) : Buffer.alloc(0));
+const put = (p, d) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, d); };
+const run = (R, script, env = {}) => { fs.mkdirSync("out", { recursive: true }); const p = spawn(D + "plugin/build/nx2app-host", [R, process.env.FONT, "out", script], { env: { ...process.env, PORT: String(HP), USB_PORT: String(HP + 1), SELF, PACK_HELPER: "helper.bin", PACK_LOADER: "loader.bin", ...env } });
+  p.text = ""; p.stdout.on("data", (d) => (p.text += d)); p.stderr.on("data", (d) => (p.text += d)); p.end = new Promise((r) => p.on("exit", (c) => r(c))); return p; };
+const bundle = { version: V, sha256: sha(helper), size: helper.length, app: sha(nro), appSize: nro.length, loader: sha(loader), loaderSize: loader.length };
+const state = (R) => helperState(new CardTransport(R), bundle);
+const enters = async (t) => { for (let i = 0; i < 20; i++) { const c = new Nx2dClient({ host: "127.0.0.1", port: HP, token: t }); try { await c.connect(); await c.stat("/switch"); return true; } catch { await sleep(150); } finally { await c.close(); } } return false; };
+{ const R = card("new"), p = run(R, "..aw" + ".".repeat(60));
+  ok("installed, and the computer that sent it gets in", await enters(token)); ok("it ends well", (await p.end) === 0, p.text.slice(-300));
+  ok("every file is there", read(R + NSO).equals(helper) && read(R + "/switch/nx2upload/nx2-game.nro").equals(loader) && read(R + AT).equals(nro));
+  ok("the token is out of the program, and the sent file is gone", !there(R + SELF) && read(R + TOKEN).toString() === token);
+  const h = await state(R); ok("nx2upload sees nothing left to do", h.change === "none" && h.installed?.version === V, JSON.stringify(h));
+  ok("no leftovers", !fs.readdirSync(R, { recursive: true }).some((f) => String(f).endsWith(".new"))); }
+{ const R = card("later"), p = run(R, "..ra...."); ok("Not now", (await p.end) === 0 && !there(R + NSO) && !there(R + TOKEN), p.text.slice(-300)); }
+{ const R = card("plain", nro), p = run(R, "..aw..."); ok("copied by hand: it makes a token of its own", (await p.end) === 0 && /^[0-9a-f]{64}$/.test(read(R + TOKEN).toString()) && read(R + AT).equals(nro) && !there(R + SELF), p.text.slice(-300)); }
+{ const R = card("no-hen"); fs.rmSync(R + "/kaihen", { recursive: true }); const p = run(R, "..aw..."); ok("no kaihen folder: nothing is written", (await p.end) === 0 && !there(R + "/kaihen") && there(R + SELF), p.text.slice(-300)); }
+{ const R = card("old", nro), other = "b".repeat(64); put(R + NSO, "old"); put(R + TOKEN, other); put(R + STAMP, JSON.stringify({ version: "0.1.0", sha256: sha("old"), size: 3 })); put(R + "/kaihen/plugins/nx2upload/toolbox.json", "{}");
+  const p = run(R, "..aw..."); ok("updates an older helper, keeps token and settings", (await p.end) === 0 && read(R + NSO).equals(helper) && read(R + TOKEN).toString() === other && read(R + "/kaihen/plugins/nx2upload/toolbox.json").toString() === "{}", p.text.slice(-300)); }
+{ const R = card("known"), other = "c".repeat(64); put(R + NSO, helper); put(R + TOKEN, other); put(R + STAMP, JSON.stringify({ version: V, sha256: sha(helper), size: helper.length }));
+  const p = run(R, "..a...."); ok("a console that is set up keeps its token", (await p.end) === 0 && read(R + TOKEN).toString() === other && !there(R + SELF) && read(R + AT).equals(nro), p.text.slice(-300)); }
+{ const R = card("broken", nro); put(R + AT, nro); fs.rmSync(R + SELF); put(R + NSO, "damaged"); put(R + STAMP, JSON.stringify({ version: V, sha256: sha(helper), size: helper.length }));
+  const p = run(R, "waw....", { SELF: AT, PLUGIN_ONCE: "202" }); ok("0x202: installing again repairs it", (await p.end) === 0 && read(R + NSO).equals(helper) && /action nx2upload/.test(p.text), p.text.slice(-300));
+  const l = read(R + "/config/nx2upload/app.log").toString(); ok("and the log says at which step", /0x202, while/.test(l)); }
+
+// ---- FTP with room for three connections, that drops one now and then ----
+{ let open = 0, most = 0, refused = 0, lists = 0; const body = crypto.randomBytes(400_000);
+  const srv = net.createServer((s) => { s.on("error", () => {}); if (open >= 3) { refused++; s.end("421 Too many connections\r\n"); return; } most = Math.max(most, ++open); s.on("close", () => open--);
+    let rest = 0, pasv = null; const say = (t) => s.write(t + "\r\n"); say("220 ready");
+    s.on("data", async (d) => { for (const line of String(d).split("\r\n").filter(Boolean)) { const [c] = line.split(" ");
+      if (c === "USER") say("230 in"); else if (c === "FEAT") say("211-\r\n MLST type;size;\r\n211 end"); else if (c === "REST") { rest = Number(line.slice(5)); say("350 ok"); }
+      else if (c === "EPSV") { pasv = net.createServer(); const conn = new Promise((r) => pasv.once("connection", r)); pasv.conn = conn; await listen(pasv, 0); say(`229 (|||${pasv.address().port}|)`); }
+      else if (c === "MLSD" || c === "RETR") { if (c === "MLSD" && ++lists % 4 === 0) { pasv.close(); s.destroy(); return; } const x = await pasv.conn; x.on("error", () => {}); say("150 go"); x.end(c === "MLSD" ? "type=file;size=400000; a.bin\r\n" : body.subarray(rest), () => { pasv.close(); if (!s.destroyed) say("226 done"); }); }
+      else say("200 ok"); } }); });
+  await listen(srv, 28750); const t = new FtpTransport({ host: "127.0.0.1", port: 28750 }); await t.connect();
+  let good = 0; for (let i = 0; i < 12; i++) if ((await t.stat("/a.bin")).size === 400000) good++; ok("listings survive dropped connections", good === 12, `${good} of 12`);
+  const parts = await Promise.all(Array.from({ length: 40 }, (_, i) => t.readRange("/a.bin", i * 1000, 5000).then((b) => b.equals(body.subarray(i * 1000, i * 1000 + 5000)), () => false)));
+  ok("40 partial reads at once", parts.every(Boolean), `${parts.filter(Boolean).length} right, ${most} connections at most, ${refused} refused`); ok("never more than three connections", most <= 3 && refused < 6);
+  await t.close(); await sleep(600); ok("closed stays closed", !t.alive && (await t.list("/").then(() => false, () => true)) && !t.alive); srv.close(); }
+console.log(bad ? "BAD " + bad : "setup ALL OK"); process.exit(bad ? 1 : 0);

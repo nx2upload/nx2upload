@@ -16,7 +16,7 @@ New here? Follow the [three steps in the README](https://github.com/nx2upload/nx
 
 | File | What it is for |
 |---|---|
-| `…-console-sd-card.zip` | nx2uploader Companion for the **Switch 2**, only if you want to set up the console without Wi-Fi. Unpack it onto the console's SD card and let the folders merge |
+| `…-switch2-companion.nro` | nx2uploader Companion for the **Switch 2**, only if you want to install it by hand. Copy this one file to the `switch` folder of the SD card, open it from the homebrew menu and choose Install |
 | `…-win-x64-portable.exe` | Windows, runs without installing |
 | `…-linux-amd64.deb` | Debian and Ubuntu |
 | `…-linux-arm64.AppImage`, `…-linux-arm64.deb` | Linux on ARM computers |
@@ -28,11 +28,11 @@ New here? Follow the [three steps in the README](https://github.com/nx2upload/nx
 
 ## What's new
 
-- **USB cable**, about three times as fast as Wi-Fi in our test (32 MB/s). Undock the console, connect a cable at its bottom, open nx2uploader Companion, and nx2upload connects by itself. Windows and Linux need a [one-time setup](https://github.com/nx2upload/nx2upload/blob/main/docs/USB.md).
-- **Set up without Wi-Fi**, with the SD card and a cable.
-- The app and Companion both show whether you are connected by cable or network.
-- When the console loses its network, the helper now recovers by itself.
-- A plugin that is on the card twice is listed once.
+- **One file for the console.** nx2uploader Companion now brings everything it needs and installs it when you open it. No more folders to copy.
+- **Install with NetLoader.** Open NetLoader in the homebrew menu, and nx2upload sends Companion there.
+- **Steadier over FTP**, for example with OunceShell. The app uses fewer connections, and connects again when one drops.
+- When the helper doesn't start, Companion says at which step, and can install it again.
+- When the SD card can't be read, the app now says why.
 
 ## Good to know
 

@@ -2,6 +2,7 @@
 // The nx2upload app on the console: pages, what their rows do, and how they look.
 #include "jpeg.h"
 #include "app.h"
+#include "../source/crypto.h"
 #include "gfx.h"
 #include "usb.h"
 #include <ctype.h>
@@ -39,7 +40,7 @@
 
 enum { P_HOME, P_GAMES, P_APPS, P_PLUGINS, P_LOG, PAGES };
 static const char *const TITLES[PAGES] = {"Home", "Games", "Apps", "kaiHEN", "Log"};
-enum { R_HELPER = 1, R_AUTO, R_SSH, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED };
+enum { R_HELPER = 1, R_AUTO, R_SSH, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL };
 typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size; int64_t when; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
 #define ROWS_MAX 256
 static row g_rows[ROWS_MAX];
@@ -54,7 +55,7 @@ static bool g_dirty = true, g_over, g_dead, g_apps_cut;
 // ---- a question, or the result of something ----
 typedef struct { bool open; char title[96], text[512], b[5][24]; int count, sel, act[5]; char arg[512]; } dialog;
 static dialog g_dlg;
-enum { D_CLOSE, D_START, D_RESTART, D_STOP, D_AUTO, D_RELOAD, D_LAUNCH, D_PLAY, D_ASK, D_SAVE, D_SAVE1, D_SAVE2, D_NEW, D_REUSE, D_KEEP, D_FILES, D_DELETE, D_ONE, D_FOLDER, D_TRASH, D_GONE, D_BACK, D_END };
+enum { D_CLOSE, D_START, D_RESTART, D_STOP, D_AUTO, D_RELOAD, D_LAUNCH, D_PLAY, D_ASK, D_SAVE, D_SAVE1, D_SAVE2, D_NEW, D_REUSE, D_KEEP, D_FILES, D_DELETE, D_ONE, D_FOLDER, D_TRASH, D_GONE, D_BACK, D_INSTALL, D_END };
 
 // ---- one job at a time, on a thread of its own ----
 static struct { pthread_mutex_t lock; pthread_t t; bool running, done, reload, ok, dead, still; int act; char name[64], text[512]; uint64_t t0; uint32_t rc; } g_job = {.lock = PTHREAD_MUTEX_INITIALIZER};
@@ -218,10 +219,19 @@ static void job_check(void) {
     pthread_join(g_job.t, NULL);
     g_dead = g_job.dead;
     g_next = 0;
-    char m[256];
+    char m[400];
     if (g_job.reload) { tell(g_job.ok ? "kaiHEN was reloaded" : "The reload did not work", g_job.text); return; }
     if (g_job.still) { snprintf(m, sizeof m, "%s was asked to close and still runs. Look again in a moment.", g_job.name); tell("Not finished yet", m); }
-    else if (!g_job.ok) { snprintf(m, sizeof m, "kaiHEN could not do this with %s (0x%x).", g_job.name, (unsigned)g_job.rc); tell("That did not work", m); }
+    else if (!g_job.ok) {
+        size_t n;
+        bool gone = g_job.rc == 0x202 && g_job.act != ACT_STOP; // the file system's "path not found"
+        snprintf(m, sizeof m, "kaiHEN could not do this with %s (0x%x, while %s).%s", g_job.name, (unsigned)g_job.rc, sys_plugin_step(), gone ? " A file or folder that it needs is not there." : "");
+        if (!gone || strcasecmp(g_job.name, HELPER) || !sys_pack(PACK_HELPER, &n)) { tell("That did not work", m); return; }
+        note("says: %s", m);
+        snprintf(m + strlen(m), sizeof m - strlen(m), " Installing the helper again can repair this.");
+        ask("That did not work", m);
+        choice("Install again", D_INSTALL); choice("Cancel", D_CLOSE);
+    }
 }
 
 // ---- reading the console's state ----
@@ -287,7 +297,11 @@ static void home_rows(void) {
     row *r;
     bool up = g_state == PLUG_RUNNING;
     if (!sys_hen()) add(0, -1, "kaiHEN does not answer", "Open this app from the homebrew menu of a running kaiHEN.")->tone = WARN;
-    if (!g_there) { add(0, -1, "The helper is not on the SD card", "Install it from nx2upload on your computer.")->tone = WARN; }
+    if (!g_there) { 
+        size_t n;
+        if (!sys_pack(PACK_HELPER, &n)) add(0, -1, "The helper is not on the SD card", "Install it from nx2upload on your computer.")->tone = WARN;
+        else if ((r = add(R_INSTALL, -1, "The helper is not on the SD card", "It lets your computer reach this console."))) { snprintf(r->button, sizeof r->button, "Install"); r->tone = WARN; }
+    }
     else {
         if (up) snprintf(t, sizeof t, "Version %u.%u.%u, running", (unsigned)(g_st.version >> 16), (unsigned)(g_st.version >> 8 & 255), (unsigned)(g_st.version & 255));
         else if (g_state == PLUG_CLOSING) snprintf(t, sizeof t, "Closing");
@@ -931,11 +945,117 @@ static void apps_back(void) { // one folder up, or to the list
     if (c && in_switch(g_dir)) { g_sel[P_APPS] = 0; load(); } else apps_mode(A_LIST);
 }
 
+// ---- setting the console up from this one file ----
+#define SELF_AT "/switch/" HELPER "/" HELPER ".nro"
+#define SENT "NX2UPLOAD-TOKEN:" // and 64 hex digits at the very end: nx2upload adds them when it sends this app through NetLoader
+static char g_sent[65];
+static bool put_file(const char *path, const void *d, size_t n) { // written beside it and read back before it takes the place
+    char to[1400], tmp[1410];
+    snprintf(to, sizeof to, "%s", full(path));
+    snprintf(tmp, sizeof tmp, "%s.new", to);
+    FILE *f = fopen(tmp, "wb");
+    bool ok = f && fwrite(d, 1, n, f) == n;
+    if (f) ok = !fclose(f) && ok;
+    if (ok && (f = fopen(tmp, "rb"))) {
+        static uint8_t b[0x4000];
+        size_t at = 0, got;
+        while ((got = fread(b, 1, sizeof b, f)) > 0 && at + got <= n && !memcmp(b, (const uint8_t *)d + at, got)) at += got;
+        ok = at == n && !got;
+        fclose(f);
+    } else ok = false;
+    if (ok) { remove(to); ok = !rename(tmp, to); } // the SD card's rename replaces nothing
+    if (!ok) { remove(tmp); note("cannot write %s", path); }
+    return ok;
+}
+// This program's own file, without the token.
+static uint8_t *own(size_t *n) {
+    const char *self = sys_self();
+    long len = 0;
+    char *b = *self ? slurp(self, 32L << 20, &len) : NULL;
+    *n = 0;
+    if (!b || len < 0x1000 || memcmp(b + 0x10, "NRO0", 4)) { free(b); return NULL; }
+    if (!memcmp(b + len - 80, SENT, 16) && strspn(b + len - 64, "0123456789abcdef") >= 64) { memcpy(g_sent, b + len - 64, 64); len -= 80; }
+    *n = (size_t)len;
+    return (uint8_t *)b;
+}
+// Copies this app to its place, and deletes the file it was started from when that is another one.
+static bool settle(const uint8_t *b, size_t n) {
+    mkdir(full("/switch"), 0777);
+    mkdir(full("/switch/" HELPER), 0777);
+    if (!put_file(SELF_AT, b, n)) return false;
+    if (strcasecmp(sys_self(), SELF_AT)) { note("moved from %s", sys_self()); remove(full(sys_self())); }
+    return true;
+}
+static void hex_of(const void *d, size_t n, char *o) { sha256_ctx c; uint8_t h[32]; sha256_init(&c); sha256_update(&c, d, n); sha256_final(&c, h); hex_encode(h, 32, o); }
+static void make_token(void);
+// Returns why it did not work, or NULL. The .nso goes last: kaiHEN starts nothing without it.
+static const char *install_helper(void) {
+    static const char FULL[] = "The SD card is full, or it cannot be written to.";
+    struct stat st;
+    size_t nh, nl, na;
+    const uint8_t *helper = sys_pack(PACK_HELPER, &nh), *loader = sys_pack(PACK_LOADER, &nl);
+    if (!helper) return "This copy of the app does not carry the helper.";
+    if (stat(full("/kaihen"), &st) || !S_ISDIR(st.st_mode)) return "There is no kaihen folder on the SD card.";
+    uint8_t *app = own(&na);
+    if (!app) return "This app cannot read its own file.";
+    bool ok = settle(app, na);
+    char ha[65], hh[65], hl[65], j[600];
+    hex_of(app, na, ha);
+    free(app);
+    hex_of(helper, nh, hh);
+    mkdir(full("/config"), 0777);
+    mkdir(full(CONFIG), 0777);
+    mkdir(full(PLUGINS), 0777);
+    mkdir(full(PLUGINS "/" HELPER), 0777);
+    if (loader) ok = ok && put_file(LOADER, loader, nl);
+    int m = snprintf(j, sizeof j, "{\"version\":\"%s\",\"sha256\":\"%s\",\"size\":%zu,\"app\":\"%s\",\"appSize\":%zu", sys_version(), hh, nh, ha, na);
+    if (loader) { hex_of(loader, nl, hl); m += snprintf(j + m, sizeof j - (size_t)m, ",\"loader\":\"%s\",\"loaderSize\":%zu", hl, nl); }
+    m += snprintf(j + m, sizeof j - (size_t)m, "}");
+    static const char TOOLBOX[] = "{\n    \"auto_start\": true,\n    \"requires_reboot\": false,\n    \"load_priority\": 90\n}\n"; // plugin/toolbox.json
+    if (!is_file(PLUGINS "/" HELPER "/toolbox.json")) ok = ok && put_file(PLUGINS "/" HELPER "/toolbox.json", TOOLBOX, sizeof TOOLBOX - 1);
+    if (g_sent[0] && !g_there) ok = ok && put_file(CONFIG "/token", g_sent, 64); // set up anew, for the computer that sent this
+    ok = ok && put_file(CONFIG "/helper.json", j, (size_t)m) && put_file(PLUGINS "/" HELPER "/" HELPER ".nso", helper, nh);
+    if (!ok) return FULL;
+    remove(full(PLUGINS "/" HELPER ".nso")); // kaiHEN would move an old one over the new file
+    remove(full(CONFIG "/disable"));
+    g_there = true;
+    g_off = false;
+    make_token();
+    return NULL;
+}
+static bool older(const char *a, const char *b) {
+    unsigned x[3] = {0}, y[3] = {0};
+    sscanf(a, "%u.%u.%u", &x[0], &x[1], &x[2]);
+    sscanf(b, "%u.%u.%u", &y[0], &y[1], &y[2]);
+    for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] < y[i];
+    return false;
+}
+static void offer(void) {
+    char t[300];
+    snprintf(t, sizeof t, g_there ? "Version %s is on the SD card, and this app brings %s." : "This lets nx2upload on your computer reach this console. It adds a plugin for kaiHEN and its files to the SD card, and starts it.", g_ver[0] ? g_ver : "unknown", sys_version());
+    ask(g_there ? "Update the helper?" : "Set up this console?", t);
+    choice(g_there ? "Update" : "Install", D_INSTALL); choice("Not now", D_CLOSE);
+}
+// At the start: what came with this file, and whether it brings something new.
+static void arrived(void) {
+    size_t n;
+    if (!sys_pack(PACK_HELPER, &n) || !sys_hen()) return;
+    if (!g_there || (g_ver[0] && older(g_ver, sys_version()))) { offer(); return; }
+    uint8_t *b = own(&n);
+    if (b && g_sent[0]) { // sent to a console that has all this already
+        settle(b, n);
+        char *t = slurp(CONFIG "/token", 100, NULL);
+        if (t && strncmp(t, g_sent, 64)) tell("This console is already set up", "The computer that sent this app does not know this console yet. Undock the console and connect them with a USB cable once.");
+        free(t);
+    }
+    free(b);
+}
+
 // ---- what a row does ----
 static void act(int a, const char *arg) {
     static const char *const DOES[D_END] = {[D_START] = "start", [D_RESTART] = "restart", [D_STOP] = "stop", [D_AUTO] = "start with kaiHEN, change", [D_RELOAD] = "reload kaiHEN", [D_LAUNCH] = "open", [D_PLAY] = "play",
         [D_SAVE] = "use the console's save", [D_SAVE1] = "use the console's save", [D_SAVE2] = "use the console's save", [D_NEW] = "start new", [D_REUSE] = "reuse a save", [D_KEEP] = "use the save played here",
-        [D_TRASH] = "move to the trash", [D_GONE] = "delete for good", [D_BACK] = "put back"};
+        [D_TRASH] = "move to the trash", [D_GONE] = "delete for good", [D_BACK] = "put back", [D_INSTALL] = "install the helper"};
     if (a > D_CLOSE && a < D_END && DOES[a]) note("%s: %s", DOES[a], arg);
     g_dlg.open = false;
     g_dirty = true;
@@ -944,6 +1064,14 @@ static void act(int a, const char *arg) {
     if (a == D_STOP) job(false, arg, ACT_STOP);
     if (a == D_RELOAD) job(true, "", 0);
     if (a == D_END) g_over = true;
+    if (a == D_INSTALL) {
+        bool was = g_there;
+        const char *why = install_helper();
+        note("%s", why ? why : "the helper is on the SD card");
+        load();
+        if (why) tell(was ? "It was not updated" : "It was not installed", why);
+        else job(false, HELPER, g_state == PLUG_RUNNING ? ACT_RESTART : ACT_START);
+    }
     if (a == D_AUTO) { if (!auto_set(arg, !auto_get(arg))) tell("This could not be saved", "The SD card is full, or the plugin's toolbox.json cannot be changed."); load(); }
     if (a == D_ASK || a == D_NEW || a == D_REUSE || a == D_KEEP || (a >= D_SAVE && a <= D_SAVE2)) {
         char path[512], now[600], old[600];
@@ -1072,6 +1200,7 @@ static void press(row *r) {
         }
         break;
     case R_AUTO: act(D_AUTO, HELPER); break;
+    case R_INSTALL: offer(); break;
     case R_OVERLAY: {
         mkdir(full("/config"), 0777);
         mkdir(full(CONFIG), 0777);
@@ -1181,7 +1310,7 @@ static bool requested(bool first) {
     return false;
 }
 // The helper serves nobody without an access token. nx2upload on the computer writes one when it
-// installs the helper; after an unpacked console pack there is none, so this app makes it. The
+// installs the helper; after an install from this app's own file there may be none, so this app makes it. The
 // computer gets it over the USB cable. One that is there is never replaced.
 static void make_token(void) {
     struct stat st;
@@ -1190,6 +1319,7 @@ static void make_token(void) {
     char t[65];
     sys_random(r, sizeof r);
     for (int i = 0; i < 32; i++) snprintf(t + 2 * i, 3, "%02x", r[i]);
+    if (g_sent[0]) memcpy(t, g_sent, sizeof t); // the computer that sent this app knows it
     mkdir(full("/config"), 0777);
     mkdir(full(CONFIG), 0777);
     FILE *f = fopen(full(CONFIG "/token"), "wb");
@@ -1205,7 +1335,8 @@ void app_start(void) {
     load();
     note("---- app %s starts, kaiHEN %s, helper %s", sys_version(), sys_hen() ? "answers" : "does not answer", g_state == PLUG_RUNNING ? "runs" : g_there ? "does not run" : "is not installed");
     make_token();
-    if (sys_hen() && g_there && g_state == PLUG_STOPPED && !g_off && !g_skipped) act(D_START, HELPER);
+    arrived();
+    if (!g_dlg.open && sys_hen() && g_there && g_state == PLUG_STOPPED && !g_off && !g_skipped) act(D_START, HELPER);
     sys_usb(true, usb_says);
 }
 bool app_must_stay(void) { return g_job.running && g_job.reload; }
@@ -1329,7 +1460,7 @@ static void draw_home(void) {
     const char *state, *head, *more;
     if (!up) {
         state = "Not ready"; head = "The helper is not running";
-        more = g_there ? "Start it below." : "Install it from nx2upload on your computer.";
+        more = g_there ? "Start it below." : "Install it below.";
     } else if (usb == USB_LINKED) {
         state = "Ready"; head = "Connected via USB cable"; more = "Keep this app open while you use the cable.";
     } else if (usb == USB_CABLE) {

@@ -33,6 +33,8 @@ uint64_t sys_ms(void) { return plat_now_ms(); }
 bool sys_local_time(int64_t *o) { return plat_local_time(o); }
 int sys_users(char (*o)[33], int max) { if (max < 2) return 0; strcpy(o[0], "Ann"); strcpy(o[1], "Zoë"); return 2; }
 bool sys_address(char *o, size_t n) { if (getenv("NO_NET")) return false; snprintf(o, n, "192.168.1.20"); return true; }
+const char *sys_self(void) { return getenv("SELF") ? getenv("SELF") : ""; }
+const char *sys_plugin_step(void) { return "reading the plugin's file"; }
 bool sys_hen(void) { return !getenv("NO_HEN"); }
 static void serve(void *a) { (void)a; if (nx2d_guard_begin()) { nx2d_guard_ok(); nx2d_serve(g_port, 0, &g_quit); } }
 int sys_plugin_state(const char *n) { char k[80]; snprintf(k, sizeof k, "|%s|", n); return strstr(g_running, k) ? PLUG_RUNNING : PLUG_STOPPED; }
@@ -42,6 +44,8 @@ uint32_t sys_plugin_action(const char *n, int act, bool *still) {
     snprintf(k, sizeof k, "|%s|", n);
     plat_sleep_ms(300);
     if (getenv("PLUGIN_FAILS")) return 0x1234;
+    static bool failed; // PLUGIN_ONCE: the first action ends with this result
+    if (getenv("PLUGIN_ONCE") && !failed) { failed = true; return (uint32_t)strtoul(getenv("PLUGIN_ONCE"), NULL, 16); }
     printf("action %s %d\n", n, act);
     bool helper = !strcmp(n, "nx2upload");
     if (act != ACT_START && (p = strstr(g_running, k))) {

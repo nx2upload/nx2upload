@@ -57,7 +57,9 @@ $(TARGET).nso: build/$(TARGET).elf
 build/app/%.o: app/%.c $(HEADERS) $(wildcard app/*.h)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
-build/$(TARGET)-app.elf: $(patsubst app/%.c,build/app/%.o,$(wildcard app/*.c))
+# The app carries the helper and the game loader, so that one file sets a console up.
+build/app/pack.o: $(TARGET).nso nx2-game.nro
+build/$(TARGET)-app.elf: $(patsubst app/%.c,build/app/%.o,$(wildcard app/*.c)) build/crypto.o
 	$(CC) $(LDFLAGS) $^ -L$(LIBNX)/lib -lounce_core -lm -o $@
 build/$(TARGET).nacp: VERSION
 	nacptool --create "nx2uploader Companion" "nx2upload" "$(shell cat VERSION)" $@

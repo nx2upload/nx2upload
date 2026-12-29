@@ -1,7 +1,7 @@
 # Building nx2upload
 
 You need [Node.js](https://nodejs.org) 22 or newer and [Git](https://git-scm.com). GitHub Actions builds
-everything on each push to `main`: the console programs, then the app for all three systems, and the console pack for the
+everything on each push to `main`: the console programs, then the app for all three systems, and the one file for the
 SD card. Take the files from the run's page, or read on to build by hand.
 
 The installers need the console programs `plugin/nx2upload.nso` and `plugin/nx2upload.nro`. They are not in the repository:
@@ -46,7 +46,7 @@ which version, under which license, and where the source is.
 1. Set the number in `plugin/VERSION` and in `package.json`. The app and the console programs share it.
 2. Write what is new in `.github/release-notes.md`. The table of files in it fills itself in.
 3. Push to `main` and wait until the build is green.
-4. Push a tag such as `v0.1.0`. GitHub builds the console pack and all installers and puts them in a draft release, which you publish by hand.
+4. Push a tag such as `v0.1.0`. GitHub builds the console's file and all installers and puts them in a draft release, which you publish by hand.
 
 Apps that are installed already look at the releases of this repository, find the newest full release (not a draft or
 a pre-release) and update themselves from it. For that, the tag has to be `v` and the version, and the files have to keep the

@@ -32,6 +32,7 @@ import { listTrash, moveToTrash, purge, restore, Trashed, undo } from "../core/t
 import { sameContent, Usage, usage } from "../core/usage.js";
 import { CardTransport } from "../transport/card.js";
 import { watched } from "../transport/watched.js";
+import { findNetLoaders, sendByNetLoader } from "../transport/netloader.js";
 import { controlPlugin, deletePlugin, allowSsh, pairSsh, HelperBundle, helperMissing, HelperState, helperState, installHelper, installPlugins, listPlugins, NewPlugin, PluginAction, readBundle, readPlugins, packCard, removeHelper, rollBackHelper, stopSsh, setPlugin } from "../core/plugins.js";
 import { Conflict, Job, Preview, TransferQueue } from "../core/queue.js";
 import { Session, SessionStatus, DEFAULT_PORTS, parseAddress } from "../core/session.js";
@@ -922,6 +923,20 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       outdated = null;
       helperTick++;
       changed();
+    },
+    /** Sends Companion to the NetLoader of a console's homebrew menu. It carries all that the console needs,
+     *  and at its end the token by which this computer is known there. */
+    netLoader: async (h: unknown): Promise<string> => {
+      const typed = typeof h === "string" && h.trim() ? parseAddress(h.trim()).host : null;
+      if (typed && /^usb(-|$)/.test(typed)) throw new Error("NetLoader works over the network. Type the console's address.");
+      const hosts = typed ? [typed] : await findNetLoaders();
+      if (!hosts.length) throw new Error("No NetLoader answers. Open NetLoader in the homebrew menu and keep it open. If it shows an address, type it in the address field and try again.");
+      if (hosts.length > 1) throw new Error(`More than one console answers: ${hosts.join(", ")}. Type the address of the right one in the address field and try again.`);
+      let { token } = packStore.load();
+      if (!/^[0-9a-f]{64}$/.test(token)) packStore.save({ token: (token = randomBytes(32).toString("hex")) });
+      const nro = await readFile(join(shell.helperDir, "nx2upload.nro"));
+      await sendByNetLoader(hosts[0], "nx2upload.nro", Buffer.concat([nro, Buffer.from(`NX2UPLOAD-TOKEN:${token}`)]));
+      return hosts[0];
     },
     /** Sets a console up without any app on it: writes the pack to its SD card in this computer. */
     packCard: async (): Promise<string | null> => {

@@ -53,11 +53,17 @@ Your computer warns you the first time, because the app has no paid certificate:
 
 nx2upload offers to install **nx2uploader Companion** on the console. Say yes. Then open it from the homebrew menu.
 
+**Other ways, if that doesn't work:**
+
+- **NetLoader:** open NetLoader in the homebrew menu and keep it open. In nx2upload, choose **Send** next to **With NetLoader**. Companion opens on the console: choose **Install**.
+- **One file:** download `nx2upload-…-switch2-companion.nro` from the [download page](https://github.com/nx2upload/nx2upload/releases) and copy it to the `switch` folder on the SD card. Open it from the homebrew menu and choose **Install**. Then connect the console with a USB cable once, so that your computer gets to know it.
+- **SD card:** put the console's SD card in your computer and choose **With the SD card** in nx2upload.
+
 That's it. nx2upload tells you when a new version is out, and updates itself with one click. From now on the console connects by itself whenever kaiHEN runs, and you don't need OunceShell for this any more.
 
 ### Use a USB cable instead of Wi-Fi
 
-Once Companion is installed, you can also use a cable, and the console doesn't need a network any more. The cable can't do the first install: use Wi-Fi as in step 2, or do it without Wi-Fi with the console's SD card in your computer. Either choose **With the SD card** in nx2upload, or unpack `nx2upload-…-console-sd-card.zip` from the [downloads](https://github.com/nx2upload/nx2upload/releases/latest) onto the card and let the folders merge.
+Once Companion is installed, you can also use a cable, and the console doesn't need a network any more. The cable can't do the first install: use one of the ways above.
 
 1. Take the console out of the dock and connect a USB cable from your computer to the port at its **bottom**. The cable must be one for data, not only for charging.
 2. Open **nx2uploader Companion** on the console and keep it open.

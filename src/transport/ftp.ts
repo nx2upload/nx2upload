@@ -16,6 +16,11 @@ export class FtpTransport implements Transport {
   readonly caps = { hash: false, copy: false, parallel: true };
   private client: Client | null = null;
   private tail: Promise<unknown> = Promise.resolve();
+  private ended = false;
+  private back: Promise<void> | null = null;
+  /** Partial reads that run or wait. Console servers take few connections, and each of these needs its own. */
+  private reads = 0;
+  private readonly waiting: Array<() => void> = [];
   constructor(private readonly opts: { host: string; port?: number; kaidump?: boolean }) {}
 
   get alive(): boolean { return !!this.client && !this.client.closed; }
@@ -29,9 +34,19 @@ export class FtpTransport implements Transport {
       // Both can use port 5000, and one must never be taken for the other.
       if (w.message.includes(KAIDUMP_BANNER) !== !!this.opts.kaidump) throw new Error(this.opts.kaidump ? "KaiDump stopped sending" : "KaiDump's dump server answers there, not the SD card. Stop its FTP export, then connect again.");
     } catch (e) { c.close(); throw late ? new Error(`no answer from ${this.opts.host}`) : e; } finally { clearTimeout(t); }
+    if (this.ended) { c.close(); throw new Error("not connected"); }
     this.client = c;
   }
-  async close(): Promise<void> { this.client?.close(); this.client = null; }
+  /** For what only reads: a console's server may drop a connection or be full for a moment, so it is asked again. */
+  private async again<T>(fn: () => Promise<T>): Promise<T> {
+    for (let i = 0; ; i++) try { return await fn(); } catch (e) {
+      const code = e instanceof FTPError || e instanceof RemoteError ? e instanceof FTPError ? e.code : e.status : 0;
+      if (this.ended || i === 3 || e instanceof AbortedError || (code && ![421, 425, 426, 450, 451].includes(code))) throw e;
+      await new Promise((r) => setTimeout(r, 250 << i));
+      if (!this.ended && !this.alive) await (this.back ??= this.connect().finally(() => { this.back = null; })).catch(() => {});
+    }
+  }
+  async close(): Promise<void> { this.ended = true; this.client?.close(); this.client = null; }
 
   private run<T>(fn: (c: Client) => Promise<T>, signal?: AbortSignal): Promise<T> {
     const go = async (): Promise<T> => {
@@ -58,7 +73,7 @@ export class FtpTransport implements Transport {
   }
   async list(path: string): Promise<DirEntry[]> {
     assertSdPath(path);
-    const l = await this.run((c) => c.list(path));
+    const l = await this.again(() => this.run((c) => c.list(path)));
     return l.filter((e) => e.name !== "." && e.name !== "..").map((e) => ({ name: e.name, size: e.isDirectory ? 0 : e.size, type: e.isDirectory ? EntryType.Dir : EntryType.File }));
   }
   /** Lists the parent, because FTP errors do not tell "missing" from other failures. */
@@ -89,7 +104,11 @@ export class FtpTransport implements Transport {
   }
   async readRange(path: string, offset: number, length: number): Promise<Buffer> {
     assertSdPath(path);
-    // FTP cannot stop at a length, so this uses a connection of its own and drops it.
+    if (this.reads >= 2) await new Promise<void>((r) => this.waiting.push(r)); else this.reads++;
+    try { return await this.again(() => this.part(path, offset, length)); } finally { const next = this.waiting.shift(); if (next) next(); else this.reads--; }
+  }
+  /** FTP cannot stop at a length, so this uses a connection of its own and drops it. */
+  private async part(path: string, offset: number, length: number): Promise<Buffer> {
     const c = new Client(30_000);
     const parts: Buffer[] = [];
     let n = 0;

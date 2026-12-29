@@ -17,6 +17,9 @@ const char *sys_root(void); // "sdmc:" on the console: a path is this and "/..."
 uint64_t sys_ms(void);
 bool sys_local_time(int64_t *seconds); // the wall clock where the console is, as if it were UTC
 int sys_users(char (*names)[33], int max); // of this console, to keep them out of exported logs
+const char *sys_self(void); // the file that this program was started from, or ""
+enum { PACK_HELPER, PACK_LOADER };
+const uint8_t *sys_pack(int which, size_t *n); // a file that this app carries; NULL: this build has none
 const char *sys_version(void); // of this running app, whatever is on the card by now
 bool sys_address(char *out, size_t cap); // false: no network
 void sys_random(void *out, size_t n); // fit for keys
@@ -28,6 +31,7 @@ int sys_plugin_state(const char *name);
 enum { ACT_START = 1, ACT_STOP, ACT_RESTART }; // HenPluginAction
 // Waits for the end. 0, or a result code; *still = it was asked to close and still runs.
 uint32_t sys_plugin_action(const char *name, int action, bool *still);
+const char *sys_plugin_step(void); // what the last action was doing when it ended
 bool sys_helper_status(nx2d_status *out);
 void sys_helper_file(char *out, size_t cap);
 

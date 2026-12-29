@@ -55,6 +55,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: make -j4 -C plugin host
+      - run: npm run test:setup
+        env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf }
       - run: npm run test:usb
         env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf }
   app:
@@ -75,11 +77,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: console-programs, path: plugin }
       - run: ${{ matrix.run }}
-      - name: Console pack
+      - name: The console's one file
         if: matrix.os == 'ubuntu-latest'
-        run: |
-          node scripts/console-pack.mjs
-          cd release/console && zip -r "../nx2upload-$(cat ../../plugin/VERSION)-console-sd-card.zip" . && unzip -l ../*-console-sd-card.zip
+        run: cp plugin/nx2upload.nro "release/nx2upload-$(cat plugin/VERSION)-switch2-companion.nro"
       - uses: actions/upload-artifact@v4
         with:
           name: nx2upload-${{ matrix.os }}
@@ -90,6 +90,7 @@ jobs:
             release/*.exe
             release/*.AppImage
             release/*.deb
+            release/*.nro
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [app, test]
