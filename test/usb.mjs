@@ -34,6 +34,11 @@ ok("the old session is back by itself",(await (await s.main()).list("/")).length
 // the console's network goes away and takes the helper's listening socket with it
 { const was=tun.link; app.kill("SIGUSR1"); await sleep(100); const t1=Date.now(), q=new Session(prof,"auto",undefined,null,null,tun); let r="in"; try{await q.open();await (await q.main()).stat("/t")}catch(e){r=e.message} ok("the helper listens again by itself",r==="in"&&Date.now()-t1<8000,r+" "+(Date.now()-t1)+" ms"); await q.close();
   await sleep(4000); const l=fs.readFileSync(R+"/config/nx2upload/helper.log","utf8"); ok("the port was lost once, the cable was not",l.split("listening again").length===2&&tun.link===was); }
+// the same, and the discovery socket is broken in a way that always looks busy
+{ const was=tun.link; app.kill("SIGUSR2"); await sleep(100); const t1=Date.now(), q=new Session(prof,"auto",undefined,null,null,tun); let r="in"; try{await q.open();await (await q.main()).stat("/t")}catch(e){r=e.message} ok("also when the discovery socket keeps it busy",r==="in"&&Date.now()-t1<8000&&tun.link===was,r+" "+(Date.now()-t1)+" ms"); await q.close(); }
+// it cannot open its port at all: Companion restarts it
+{ const log=()=>fs.readFileSync(R+"/config/nx2upload/app.log","utf8"), hit=setInterval(()=>app.kill("SIGUSR1"),25); let gone=false; const stop=until(()=>/it is restarted/.test(log()),20000).then(x=>{clearInterval(hit);gone=x}); let r="";
+  for(let i=0;i<3&&r!=="in";i++){const q=new Session(prof,"auto",undefined,null,null,tun);try{await q.open();await (await q.main()).stat("/t");r=gone?"in":"too early"}catch(e){r=e.message}await q.close();if(r==="too early")await sleep(200)} await stop; ok("a helper that stays shut is restarted",gone&&r==="in"&&log().split("it is restarted").length===2,r); }
 // broken frames: the console drops the link and a new greeting works
 { const was=tun.link; await cable.send(Buffer.from("rubbish")); await cable.send(frame(4,99)); await sleep(300); ok("rubbish: a new link, the app goes on",await until(()=>tun.link&&tun.link!==was,4000)&&app.code===undefined&&await tun.answers(1500)); }
 await s.close(); tun.close(); app.kill("SIGTERM"); await until(()=>app.code!==undefined); 

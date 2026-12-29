@@ -12,6 +12,7 @@ enum { USB_OFF, USB_FAILED, USB_NO_CABLE, USB_CABLE, USB_LINKED }; // linked: nx
 void usb_start(int helper_port, void (*say)(const char *line));
 void usb_stop(void); // before anything that ends this program's services
 int usb_state(void);
+unsigned usb_refused(void); // for how long the helper has refused the computer, in ms. 0: it does not
 
 // ---- the cable itself: usb_switch.c, and usb_host.c for tests ----
 bool usbio_open(void (*say)(const char *line));

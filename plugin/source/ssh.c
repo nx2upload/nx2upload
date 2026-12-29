@@ -733,6 +733,7 @@ static int listen_on(int port) {
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
     struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons((uint16_t)port), .sin_addr.s_addr = htonl(INADDR_ANY)};
     if (bind(fd, (struct sockaddr *)&a, sizeof a) < 0 || listen(fd, 4) < 0) { close(fd); return -1; }
+    nx2d_listener(fd);
     return fd;
 }
 
@@ -773,7 +774,7 @@ void nx2d_ssh_serve(int port, volatile bool *quit) {
         int r = poll(&p, 1, 500);
         if (r > 0 && (p.revents & POLLIN)) accept_one(l, knock);
         else if (r > 0 || (r < 0 && errno != EINTR)) { close(l); l = -1; plat_sleep_ms(1000); } // the network went away
-        else if (r == 0 && plat_now_ms() - knocked >= NX2D_KNOCK_MS) {
+        if (l >= 0 && plat_now_ms() - knocked >= NX2D_KNOCK_MS) { // by the clock, whatever else goes on
             knocked = plat_now_ms();
             if (nx2d_shut(port, &knock)) { close(l); l = -1; looked = 0; }
         }

@@ -11,6 +11,7 @@
 #include "gfx.h"
 #include "usb.h"
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <signal.h>
 #include <stdio.h>
@@ -102,11 +103,17 @@ static uint32_t g_px[SCREEN_W * SCREEN_H];
 // For tests: the helper's listening socket is gone and poll() does not say so, which is what the
 // console does when its network goes away.
 static void lose_port(int sig) {
-    (void)sig;
+    if (sig != SIGUSR1) lose_port(SIGUSR1);
     for (int fd = 3; fd < 200; fd++) {
         struct sockaddr_in a = {0};
         socklen_t n = sizeof a, m = sizeof(int);
         int on = 0, u;
+        int kind = 0, z;
+        socklen_t k = sizeof kind;
+        if (sig != SIGUSR1) { // and the discovery socket always has something, which cannot be read
+            if (!getsockopt(fd, SOL_SOCKET, SO_TYPE, &kind, &k) && kind == SOCK_DGRAM && !getsockname(fd, (struct sockaddr *)&a, &n) && ntohs(a.sin_port) == g_port && (z = open("/dev/zero", O_RDONLY)) >= 0) { dup2(z, fd); close(z); }
+            continue;
+        }
         if (getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &on, &m) || !on || getsockname(fd, (struct sockaddr *)&a, &n) || ntohs(a.sin_port) != g_port) continue;
         if ((u = socket(AF_INET, SOCK_DGRAM, 0)) >= 0) { dup2(u, fd); close(u); }
     }
@@ -117,6 +124,7 @@ int main(int argc, char **argv) {
     plat_host_root(argv[1]);
     signal(SIGPIPE, SIG_IGN);
     signal(SIGUSR1, lose_port);
+    signal(SIGUSR2, lose_port);
     g_port = getenv("PORT") ? atoi(getenv("PORT")) : 28699;
     if (getenv("RUNNING")) snprintf(g_running, sizeof g_running, "%s", getenv("RUNNING"));
     FILE *f = fopen(argv[2], "rb");

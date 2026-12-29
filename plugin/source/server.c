@@ -17,6 +17,7 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
@@ -1101,30 +1102,44 @@ static int open_socket(int type, int port) {
         close(fd);
         return -1;
     }
+    nx2d_listener(fd);
     return fd;
 }
 
+// Nothing here may wait for a socket: one that lost its network can keep a thread for good.
+static void may_wait(int fd, bool on) {
+    int f = fcntl(fd, F_GETFL, 0);
+    if (f >= 0) fcntl(fd, F_SETFL, on ? f & ~O_NONBLOCK : f | O_NONBLOCK);
+}
 bool nx2d_shut(int port, uint16_t *from) {
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    int fd = socket(AF_INET, SOCK_STREAM, 0), err = 0;
+    *from = 0;
     if (fd < 0) return false;
-    struct timeval tv = {.tv_sec = 2};
     struct linger now = {.l_onoff = 1}; // leaves nothing behind
-    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
     setsockopt(fd, SOL_SOCKET, SO_LINGER, &now, sizeof now);
+    may_wait(fd, false);
     struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons((uint16_t)port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)}, me = {0};
-    socklen_t n = sizeof me;
-    bool shut = connect(fd, (struct sockaddr *)&a, sizeof a) < 0 && errno == ECONNREFUSED;
-    *from = !shut && !getsockname(fd, (struct sockaddr *)&me, &n) ? ntohs(me.sin_port) : 0;
+    socklen_t n = sizeof me, m = sizeof err;
+    if (connect(fd, (struct sockaddr *)&a, sizeof a) < 0) {
+        err = errno;
+        struct pollfd p = {.fd = fd, .events = POLLOUT};
+        if (err == EINPROGRESS || err == EAGAIN) err = poll(&p, 1, 1000) <= 0 ? ETIMEDOUT : getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &m) ? errno : err;
+    }
+    if (!err && !getsockname(fd, (struct sockaddr *)&me, &n)) *from = ntohs(me.sin_port);
     close(fd);
-    return shut;
+    if (err) logf_("port %d does not answer the helper itself (%d)", port, err);
+    return err && err != ETIMEDOUT; // too busy is not shut
 }
 int nx2d_accept(int listener, uint16_t knock) {
     struct sockaddr_in a = {0};
     socklen_t n = sizeof a;
     int fd = accept(listener, (struct sockaddr *)&a, &n);
     if (fd >= 0 && knock && a.sin_addr.s_addr == htonl(INADDR_LOOPBACK) && ntohs(a.sin_port) == knock) { close(fd); return -1; }
+    if (fd < 0) plat_sleep_ms(20); // a broken listener may go on saying that somebody is there
+    else may_wait(fd, true); // it can take this from the listener
     return fd;
 }
+void nx2d_listener(int fd) { may_wait(fd, false); }
 
 static void reap(bool all) {
     for (int i = 0; i < MAX_CLIENTS; i++) {
@@ -1163,14 +1178,17 @@ static void accept_client(int listener, uint16_t knock) {
     }
 }
 
-static void answer_discovery(int fd) {
+// false: the socket is broken.
+static bool answer_discovery(int fd) {
     char q[16], r[128];
     struct sockaddr_in from;
     socklen_t fl = sizeof from;
-    ssize_t n = recvfrom(fd, q, sizeof q, 0, (struct sockaddr *)&from, &fl);
-    if (n != 4 || memcmp(q, "NX2?", 4) != 0) return;
+    ssize_t n = recvfrom(fd, q, sizeof q, MSG_DONTWAIT, (struct sockaddr *)&from, &fl);
+    if (n < 0) return errno == EAGAIN || errno == EINTR;
+    if (n != 4 || memcmp(q, "NX2?", 4) != 0) return true;
     int m = snprintf(r, sizeof r, "NX2! proto=1 port=%d ver=%s auth=%s", g_port, NX2D_VERSION, g_token[0] ? "token" : "unpaired");
-    sendto(fd, r, (size_t)m, 0, (struct sockaddr *)&from, fl);
+    sendto(fd, r, (size_t)m, MSG_DONTWAIT, (struct sockaddr *)&from, fl);
+    return true;
 }
 
 static void load_token(void) {
@@ -1203,6 +1221,7 @@ void nx2d_serve(int port, int ssh_port, volatile bool *quit) {
     int tcp = -1, udp = -1;
     uint16_t knock = 0;
     uint64_t knocked = plat_now_ms();
+    bool deaf = false;
     while (!*quit) {
         reap(false);
         if (g_ssh_port && g_healthy && !ssh && !(ssh = plat_thread_start_stack(ssh_main, NULL, 0x20000))) g_ssh_port = 0;
@@ -1212,25 +1231,31 @@ void nx2d_serve(int port, int ssh_port, volatile bool *quit) {
         struct pollfd p[2] = {{.fd = tcp, .events = POLLIN}, {.fd = udp, .events = POLLIN}};
         int r = poll(p, udp >= 0 ? 2 : 1, 500);
         if (r < 0 && errno != EINTR) p[0].revents = p[1].revents = POLLERR;
-        else if (r <= 0) {
-            if (plat_now_ms() - knocked < NX2D_KNOCK_MS) continue;
-            knocked = plat_now_ms();
-            if (nx2d_shut(port, &knock)) {
-                logf_("the console closed the port, listening again");
-                close(tcp);
-                if (udp >= 0) close(udp);
-                tcp = udp = -1;
-            }
-            continue;
+        else if (r <= 0) p[0].revents = p[1].revents = 0;
+        // Without its network the console leaves the discovery socket readable and broken.
+        if (udp >= 0 && p[1].revents && (!(p[1].revents & POLLIN) || !answer_discovery(udp))) {
+            if (!deaf) logf_("the discovery socket broke (events 0x%x)", (unsigned)p[1].revents);
+            deaf = true;
+            close(udp); udp = -1;
+            plat_sleep_ms(200);
         }
-        if (udp >= 0 && (p[1].revents & POLLIN)) answer_discovery(udp);
-        else if (udp >= 0 && p[1].revents) { close(udp); udp = -1; }
         if (p[0].revents & POLLIN) accept_client(tcp, knock);
         else if (p[0].revents) { // the network went away (sleep, airplane mode): start again
             logf_("network lost, listening again");
             close(tcp);
             tcp = -1;
             plat_sleep_ms(1000);
+            continue;
+        }
+        // By the clock, whatever else goes on: a socket that always has something must not put this off.
+        if (plat_now_ms() - knocked < NX2D_KNOCK_MS) continue;
+        knocked = plat_now_ms();
+        deaf = false;
+        if (nx2d_shut(port, &knock)) {
+            logf_("the console closed the port, listening again");
+            close(tcp);
+            if (udp >= 0) close(udp);
+            tcp = udp = -1;
         }
     }
     if (tcp >= 0) close(tcp);

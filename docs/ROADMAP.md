@@ -10,6 +10,7 @@ There are no dates: this is made in spare time, and plans change. Is something m
 | **One file for the console**: Companion brings the helper and the game loader, and installs them | 0.1.2 |
 | **Install with NetLoader** from the homebrew menu | 0.1.2 |
 | **Drag and drop onto folders**, to send files into them and to move files on the card | 0.1.2 |
+| **From Wi-Fi to the cable without a restart**: the helper answers after the console loses its Wi-Fi | 0.1.2 |
 | **Steadier FTP**: fewer connections, and a new one when one drops | 0.1.2 |
 | **Open a folder**: manage a copy of your SD card on the computer, or a card in a reader, like a console | 0.2.0 |
 | **Sync that folder to the console**: one way, shows the changes first, never deletes by itself, leaves saves, captures and `/Nintendo` alone | 0.2.0 |

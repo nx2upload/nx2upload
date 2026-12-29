@@ -58,6 +58,11 @@ static void say(const char *f, ...) {
     g_say(t);
 }
 static void set_state(int s) { __atomic_store_n(&g_state, s, __ATOMIC_RELEASE); }
+static uint64_t g_no_from, g_no_last;
+unsigned usb_refused(void) {
+    uint64_t a = __atomic_load_n(&g_no_from, __ATOMIC_ACQUIRE), b = __atomic_load_n(&g_no_last, __ATOMIC_ACQUIRE);
+    return a && sys_ms() - b < 1500 ? (unsigned)(b - a) : 0;
+}
 int usb_state(void) { return __atomic_load_n(&g_state, __ATOMIC_ACQUIRE); }
 static void be32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (24 - 8 * i)); }
 static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
@@ -131,7 +136,12 @@ static void *from_helper(void *a) {
     if (!buf) err = ENOMEM;
     else if (connect(s->fd, (struct sockaddr *)&to, sizeof to) < 0) err = errno ? errno : EIO;
     setsockopt(s->fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
-    if (err) say("USB: the helper does not answer (%d)", err);
+    if (err == ECONNREFUSED) {
+        uint64_t now = sys_ms();
+        if (!g_no_from || now - g_no_last > 1500) { __atomic_store_n(&g_no_from, now, __ATOMIC_RELEASE); say("USB: the helper refuses connections"); }
+        __atomic_store_n(&g_no_last, now, __ATOMIC_RELEASE);
+    } else if (err) say("USB: the helper does not answer (%d)", err);
+    else __atomic_store_n(&g_no_from, 0, __ATOMIC_RELEASE);
     bool out = !err && !pthread_create(&s->out, NULL, to_helper, s);
     if (!out) { if (!err) err = ENOMEM; lose(s); done(s); }
     bool ok = send_small(OPENED, s->id, (uint32_t)err, NULL) && out;

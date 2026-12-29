@@ -20,6 +20,7 @@ void nx2d_serve(int port, int ssh_port, volatile bool *quit);
 // port that the knock came from, for nx2d_accept() to turn it away.
 #define NX2D_KNOCK_MS 3000
 bool nx2d_shut(int port, uint16_t *from);
+void nx2d_listener(int fd); // makes it one that never keeps its thread waiting
 int nx2d_accept(int listener, uint16_t knock); // -1: nobody, or the knock
 
 // The log: the last 8 KiB in memory, and on the SD card in NX2D_CONFIG_DIR/helper.log, where it
