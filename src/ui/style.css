@@ -140,3 +140,5 @@ th button { color: inherit; font: inherit; white-space: nowrap; } th button:hove
 .logbox { position: relative; flex: 1; min-height: 160px; display: flex; } .loglines { flex: 1; min-width: 0; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); font: 12px/1.55 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; } .loglines .bad { color: var(--bad); }
 .newest { position: absolute; right: 18px; bottom: 14px; }
 [data-into="on"], tbody tr[data-into="on"] { background: var(--soft); outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+/* A page with two parts: each has a header of its own. */
+.part { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--line); scroll-margin-top: 10px; } .part h2 { font-size: 18px; margin: 0; } .stack > .part { margin: 14px 0 -10px; }

@@ -33,6 +33,7 @@ New here? Follow the [three steps in the README](https://github.com/nx2upload/nx
 - **Drag and drop onto folders** on the Files page: drop files from your computer into any folder, or move things around on the SD card.
 - **Steadier over FTP**, for example with OunceShell. The app uses fewer connections, and connects again when one drops.
 - **Backups item by item:** every save, plugin and settings folder is listed with all its versions. Restore any one of them on its own. What it replaces is copied first.
+- **kaiHEN on one page:** plugins at the top, the version and its updates below.
 - **Report a problem** on the Home page opens a new issue on GitHub, with your versions filled in and the report ready to paste.
 - **Transfers in columns:** status, size, speed, duration, and the date and time of start and end. Click a column to sort.
 - **Store sources:** a GitHub project can be added when its README has no links. Escape closes every dialog, wherever you clicked last.

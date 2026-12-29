@@ -2,7 +2,7 @@
 // (where it stopped, and the last bytes before that), so a log that was started over is noticed.
 import { open } from "node:fs/promises";
 import { wipe } from "./wipe.js";
-import { EntryType, Transport } from "../transport/types.js";
+import { EntryType, RemoteError, Transport } from "../transport/types.js";
 
 export interface LogSource { id: string; name: string }
 export interface LogPlace { at: number; mark: string }
@@ -18,7 +18,7 @@ const FIRST = 128 * 1024, STEP = 256 * 1024, MARK = 64;
 
 /** The logs that are on the card now. name: what a game is called. */
 export async function cardLogs(t: Transport, name: (id: string) => Promise<string>): Promise<LogSource[]> {
-  const out: LogSource[] = [], is = async (p: string): Promise<boolean> => (await t.stat(p)).type === EntryType.File;
+  const out: LogSource[] = [], is = async (p: string): Promise<boolean> => { try { return (await t.stat(p)).type === EntryType.File; } catch (e) { if (busy(e)) return true; throw e; } };
   for (const [id, n] of FIXED) if (await is(id)) out.push({ id, name: n });
   if ((await t.stat("/nx2-flow")).type === EntryType.Dir) for (const e of await t.list("/nx2-flow")) {
     if (e.type !== EntryType.Dir || !/^[0-9a-f]{16}$/i.test(e.name)) continue;
@@ -48,6 +48,11 @@ export async function tail(size: number, read: (at: number, n: number) => Promis
 }
 export async function cardTail(t: Transport, id: string, last: LogPlace | null): Promise<LogPart> {
   if (!isCardLog(id)) throw new Error("This is not a log.");
+  for (let n = 0; ; n++) try { return await cardTailOnce(t, id, last); } catch (e) { if (!busy(e) || n >= 5) throw e; await new Promise((r) => setTimeout(r, 100)); }
+}
+/** The console is writing to the file at this moment. Its code for that is EBUSY. */
+const busy = (e: unknown): boolean => e instanceof RemoteError && e.status === 16;
+async function cardTailOnce(t: Transport, id: string, last: LogPlace | null): Promise<LogPart> {
   const s = await t.stat(id);
   if (s.type !== EntryType.File) return { text: "", rest: "", fresh: true, missing: true, place: { at: 0, mark: "" } };
   return tail(s.size, (at, n) => t.readRange(id, at, n), last);

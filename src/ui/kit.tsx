@@ -21,6 +21,8 @@ export const when = (ms: number): string => { const d = new Date(ms); return d.t
 const kept = new Map<string, unknown>();
 /** Chooses what a page shows the next time it opens. */
 export const keep = (key: string, v: unknown): void => { kept.set(key, v); };
+/** Reads it once. */
+export const takeKept = (key: string): unknown => { const v = kept.get(key); kept.delete(key); return v; };
 /** useState that is still there when the user comes back to the page. */
 export function useKept<T>(key: string, start: T): [T, (v: T | ((was: T) => T)) => void] {
   const [v, set] = useState<T>(() => (kept.has(key) ? (kept.get(key) as T) : start));

@@ -110,7 +110,9 @@ static int open_file(const char *p, u32 mode, plat_file **out) {
 }
 int plat_open_read(const char *p, plat_file **out, uint64_t *size) {
     s64 n = 0;
-    int e = open_file(p, FsOpenMode_Read, out);
+    int e;
+    // Somebody writes to it now, a log for example. That takes a moment.
+    for (int i = 0; (e = open_file(p, FsOpenMode_Read, out)) == EBUSY && i < 10; i++) plat_sleep_ms(20);
     if (e) return e;
     if ((e = fs_errno(fsFileGetSize(&(*out)->f, &n)))) { plat_close(*out, false); return e; }
     *size = (uint64_t)n;

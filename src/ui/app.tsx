@@ -23,7 +23,7 @@ import { fileIcon, Icon, IconName } from "./icons.js";
 import { Markdown } from "./markdown.js";
 import { LogPage } from "./logs.js";
 import { UpdateLine, UpdateSection } from "./update.js";
-import { AskDialog, base, Busy, call, clearance, DIR, Drop, Empty, FROM_CARD, IconBtn, join, LINK, MOD, Modal, Refresh, Search, size, Tabs, time, ToolInstall, useKept, keep, when, type Ask, type Ui, useView } from "./kit.js";
+import { AskDialog, base, Busy, call, clearance, DIR, Drop, Empty, FROM_CARD, IconBtn, join, LINK, MOD, Modal, Refresh, Search, size, Tabs, time, ToolInstall, useKept, keep, takeKept, when, type Ask, type Ui, useView } from "./kit.js";
 import { Checklist, Command, DRAG, dragged, Dragged, Fence, LocalPane, Menu, MenuAt, MenuItem, Palette, Shortcuts, spent, stalled, TrashDialog, useClock, usePlaces } from "./extra.js";
 import { Captures, Credits, enterSw2Password, Home } from "./more.js";
 import { CheatsPage, ModsPage } from "./mods.js";
@@ -697,11 +697,6 @@ function Store({ s, ui }: { s: AppState; ui: Ui }) {
 }
 
 // ---- plugins ----
-function KaihenPage({ s, ui, openLog }: { s: AppState; ui: Ui; openLog(): void }) {
-  const [tab, setTab] = useKept<"plugins" | "version">("kaihen.tab", "plugins");
-  return tab === "plugins" ? <Plugins s={s} ui={ui} openLog={openLog} tabs={<KaihenTabs tab={tab} set={setTab} />} /> : <Version s={s} ui={ui} tabs={<KaihenTabs tab={tab} set={setTab} />} />;
-}
-const KaihenTabs = ({ tab, set }: { tab: "plugins" | "version"; set(k: "plugins" | "version"): void }) => <Tabs<"plugins" | "version"> tab={tab} set={set} list={[["plugins", "Plugins"], ["version", "Version"]]} />;
 
 const AWAKE = {
   on: "It is kept awake now, with the screen on. It sleeps as usual once this app is closed or disconnected. The power button still works.",
@@ -784,7 +779,9 @@ function HelperSection({ s, ui, live, busy, act, restart, showLog, reload }: { s
         <button className="switch" role="switch" aria-label="SSH and SFTP" aria-checked={!!h?.ssh} disabled={busy || !h} onClick={() => void ssh()} /></div>}</div></section>;
 }
 
-function Plugins({ s, ui, tabs, openLog }: { s: AppState; ui: Ui; tabs: ReactNode; openLog(): void }) {
+/** The page kaiHEN: its plugins, then its version. */
+function KaihenPage({ s, ui, openLog }: { s: AppState; ui: Ui; openLog(): void }) {
+  const [turn, setTurn] = useState(0);
   const [by, setBy] = useOrder("plugins", "name");
   const [d, setD] = useState<PluginList | null>(null);
   const [busy, setBusy] = useState("");
@@ -826,8 +823,8 @@ function Plugins({ s, ui, tabs, openLog }: { s: AppState; ui: Ui; tabs: ReactNod
     await act(p.name, async () => { if (p.running && (await call("pluginAction", p.name, "stop")) === "closing") throw new Error(`${p.name} is still closing. Try again in a moment.`); await call("pluginDelete", p.name); }, `${p.name} deleted. A copy is in your backup folder.`);
   };
   const on = d?.plugins.filter((p) => p.running).length ?? 0;
-  return <><div className="head"><h1>kaiHEN</h1>{tabs}<Refresh onClick={() => void load()} /><button className="btn main-action" disabled={!!busy || !d} onClick={() => void add()}>{busy === "add" ? <span className="spin" /> : <Icon n="plus" />}Install from file</button></div><Drop hint="Install this plugin" onFiles={(l) => { if (!busy) void add(l[0]); }}><div className="stack">
-    <section><h2>Plugins</h2><p className="dim">{live ? `${on} running now. ` : "Results are from the last kaiHEN start. "}The switch sets whether a plugin starts with kaiHEN.{!live && d && (d.noControl === "helper" ? " To start and stop plugins from here, connect through the helper below." : ` Starting and stopping is not available: ${d.noControl}.`)}</p>
+  return <><div className="head"><h1>kaiHEN</h1><Refresh onClick={() => { void load(); setTurn((n) => n + 1); }} /></div><Drop hint="Install this plugin" onFiles={(l) => { if (!busy) void add(l[0]); }}><div className="stack">
+    <section><div className="part"><h2>Plugins</h2><button className="btn main-action" disabled={!!busy || !d} onClick={() => void add()}>{busy === "add" ? <span className="spin" /> : <Icon n="plus" />}Install from file</button></div><p className="dim">{live ? `${on} running now. ` : "Results are from the last kaiHEN start. "}The switch sets whether a plugin starts with kaiHEN.{!live && d && (d.noControl === "helper" ? " To start and stop plugins from here, connect through the helper below." : ` Starting and stopping is not available: ${d.noControl}.`)}</p>
       {!d ? <Busy>Loading…</Busy> : d.plugins.length ? <div className="rows wide-table"><table className="plugins" style={{ minWidth: live ? 760 : 620 }}>
         <colgroup><col /><col style={{ width: live ? "22%" : "25%" }} /><col style={{ width: 64 }} /><col style={{ width: 84 }} /><col style={{ width: 118 }} /><col style={{ width: live ? 220 : 98 }} /></colgroup>
         <thead><tr>{([["Name", "name"], [live ? "Now" : "Last start", "now"], ["Order", "order", "r"], ["Size", "size", "r"], ["With kaiHEN", "auto"]] as const).map(([label, col, c]) => <SortHead key={col} className={c} h={{ label, by: col, down: col === "size" }} order={by} set={setBy} />)}<th aria-label="Actions" /></tr></thead>
@@ -845,12 +842,16 @@ function Plugins({ s, ui, tabs, openLog }: { s: AppState; ui: Ui; tabs: ReactNod
               {!p.loose && <IconBtn n="settings" label={`Start order of ${p.name}`} disabled={lock} onClick={() => void order(p)} />}
               {!self && <IconBtn n="trash" danger label={`Delete ${p.name}`} disabled={lock} onClick={() => void del(p)} />}
             </div></td></tr>; })}</tbody></table></div> : <Empty icon="plugins"><p>No plugins found. Install one from a file, or from the Store.</p></Empty>}</section>
+    <Version s={s} ui={ui} turn={turn} />
     <HelperSection s={s} ui={ui} live={live} busy={!!busy} act={act} restart={() => control({ name: "nx2upload" }, "restart")} showLog={openLog} reload={d} />
   </div></Drop></>;
 }
 
 const day = (t: number): string => new Date(t).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
-function Version({ s, ui, tabs }: { s: AppState; ui: Ui; tabs: ReactNode }) {
+/** turn: grows when the page is asked to look again. */
+function Version({ s, ui, turn }: { s: AppState; ui: Ui; turn: number }) {
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (takeKept("kaihen.at") === "version") top.current?.scrollIntoView(); }, []);
   const [k, setK] = useState<KaihenState | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -858,7 +859,7 @@ function Version({ s, ui, tabs }: { s: AppState; ui: Ui; tabs: ReactNode }) {
   const [notes, setNotes] = useState<Build | null>(null);
   const [restart, setRestart] = useState(false);
   const load = useCallback(async (force = false) => { setFailed(false); const r = await ui.run(() => call("kaihen", force)); if (r) setK(r); else setFailed(true); }, [ui]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(turn > 0); }, [load, turn]);
   const job = s.kaihenJob, lock = busy || !!job;
   const act = async (f: () => Promise<unknown>, done: string, boots = true): Promise<void> => { setBusy(true); const r = await ui.run(async () => { await f(); return true; }, done); if (r && boots) setRestart(true); setBusy(false); await load(); };
   const cur = k?.build ?? null, exact = k?.match === "exact";
@@ -882,7 +883,7 @@ function Version({ s, ui, tabs }: { s: AppState; ui: Ui; tabs: ReactNode }) {
   const line = (b: Build, f: Fork, first: boolean): ReactNode => { const here = exact && cur?.id === b.id; return <div className="row" key={b.id}><div className="grow"><b>{b.tag}</b>{here ? <span className="tag">Installed</span> : first && exact && cur?.repo === f.repo && b.published > cur.published && <span className="tag up">Update</span>}<p className="dim small cut">{day(b.published)}, {size(b.size)}{!b.file.includes(`kaiHEN-${b.tag}.zip`) && `, ${b.file}`}</p></div>
     <button className="btn quiet" onClick={() => setNotes(b)}>Notes</button><button className={`btn ${first && !here && cur?.repo === f.repo ? "main-action" : ""}`} disabled={lock || !!k?.unfinished || !b.sha256} onClick={() => void install(b)}>{here ? "Reinstall" : exact && cur?.repo === f.repo ? (b.published > cur.published ? "Update" : "Go back") : cur && cur.repo !== f.repo ? "Switch" : "Install"}</button></div>; };
   const fact = (label: string, v: ReactNode): ReactNode => <><dt>{label}</dt><dd className="sel">{v}</dd></>;
-  return <><div className="head"><h1>kaiHEN</h1>{tabs}<Refresh disabled={lock} onClick={() => void load(true)} /></div><div className="body"><div className="stack">
+  return <><div className="part" ref={top}><h2>Version</h2></div>
     {job && <section role="status"><h2>{{ downloading: "Downloading", "backing up": "Backing up the current files", sending: "Sending", replacing: "Replacing the files. Do not disconnect" }[job.phase]}</h2><div className="bar"><i style={{ width: `${job.total ? (job.done / job.total) * 100 : 0}%` }} /></div><p className="dim small cut" style={{ marginTop: 6 }}>{job.label}{job.phase !== "backing up" && job.phase !== "replacing" && `, ${size(job.done)} of ${size(job.total)}`}</p>{job.phase !== "replacing" && <button className="btn" onClick={() => void call("kaihenCancel")}>Cancel</button>}</section>}
     {k?.unfinished && !lock && <p className="note bad">The change to {k.unfinished} was cut short while files were being replaced. Do not restart the console before you finish it. <button className="btn" onClick={() => void act(() => call("kaihenFinish"), "The change is complete")}>Finish now</button></p>}
     {restart && !job && !k?.unfinished && <p className="note">Restart the console and start kaiHEN again. Until then the previous version keeps running.</p>}
@@ -902,7 +903,7 @@ function Version({ s, ui, tabs }: { s: AppState; ui: Ui; tabs: ReactNode }) {
       <button className="btn" style={{ justifySelf: "start" }} disabled={lock} onClick={() => void addFork()}><Icon n="plus" />Add a fork</button>
       {k.backups.length > 0 && <section><h2>Go back to a backup</h2><div className="rows">{k.backups.map((b) => <div className="row" key={b.id}><div className="grow"><b>{b.label}</b><p className="dim small">{new Date(b.at).toLocaleString()}, {b.files} files, {size(b.bytes)}</p></div><button className="btn" disabled={lock || !!k.unfinished} onClick={async () => { if (await ui.ask({ title: `Go back to ${b.label}?`, body: "The kaiHEN files from this backup replace the ones on the SD card, which are backed up first. Do not restart the console until this is done.", actions: [{ label: "Go back", value: "y", style: "danger" }] })) await act(() => call("kaihenRestore", b.id), "The backup is on the SD card"); }}>Restore</button></div>)}</div></section>}
     </>}
-  </div></div>{notes && <Modal wide label="Release notes" onClose={() => setNotes(null)}><h2>kaiHEN {notes.tag}, {notes.repo}</h2><textarea readOnly value={notes.notes || "No notes."} aria-label="Release notes" /><footer><button className="btn" onClick={() => void call("openLink", `https://github.com/${notes.repo}/releases/tag/${encodeURIComponent(notes.tag)}`)}><Icon n="external" />Open on GitHub</button><button className="btn" onClick={() => setNotes(null)}>Close</button></footer></Modal>}</>;
+  {notes && <Modal wide label="Release notes" onClose={() => setNotes(null)}><h2>kaiHEN {notes.tag}, {notes.repo}</h2><textarea readOnly value={notes.notes || "No notes."} aria-label="Release notes" /><footer><button className="btn" onClick={() => void call("openLink", `https://github.com/${notes.repo}/releases/tag/${encodeURIComponent(notes.tag)}`)}><Icon n="external" />Open on GitHub</button><button className="btn" onClick={() => setNotes(null)}>Close</button></footer></Modal>}</>;
 }
 
 // ---- backups ----
@@ -1074,7 +1075,7 @@ function App() {
     try { places = JSON.parse(localStorage.getItem(`places.${host}`) ?? "") as typeof places; } catch { /* none yet */ }
     const l: Command[] = pages.map(([p, t]) => ({ label: p === "files" && !st ? "Connect" : t, n: p === "files" && !st ? "connect" : p, also: "page open go", run: () => to(p) }));
     if (st) l.push({ label: "Copy new save exports", n: "backups", also: "backup jksv checkpoint", run: () => run(async () => { const n = await call("savesNow"); ui.say(n ? `Copying ${n} new save files` : "You have every save export already"); }) },
-      { label: "kaiHEN version and update", n: "plugins", also: "fork upgrade", run: () => { keep("kaihen.tab", "version"); to("plugins"); } }, { label: "Disconnect", n: "power", also: "leave", run: () => void leave() });
+      { label: "kaiHEN version and update", n: "plugins", also: "fork upgrade", run: () => { keep("kaihen.at", "version"); to("plugins"); } }, { label: "Disconnect", n: "power", also: "leave", run: () => void leave() });
     for (const c of s.consoles) if (c.host !== st?.host) l.push({ label: `Connect to ${c.name}`, n: "connect", note: c.name === c.host ? undefined : c.host, run: () => run(() => call("connect", c.host)) });
     if (left) l.push({ label: "Pause all transfers", n: "pause", run: () => run(() => call("queue", "pauseAll")) }); else if (st && s.jobs.some((j) => j.state === "paused")) l.push({ label: "Resume all transfers", n: "play", run: () => run(() => call("queue", "resumeAll")) });
     l.push({ label: "Open the downloads folder", n: "external", run: () => run(() => call("open", "downloads")) }, { label: "Export logs", n: "download", also: "debug error report", run: () => exportLogs(ui) }, { label: "Open the logs folder", n: "external", also: "debug error", run: () => run(() => call("open", "logs")) }, { label: "Open the backups folder", n: "external", run: () => run(() => call("open", "backups")) }, { label: `Use the ${theme} theme`, n: "settings", also: "dark light mode", run: () => run(() => call("saveSettings", { theme })) }, { label: "Keyboard shortcuts", n: "text", also: "keys help", run: () => setOver("keys") });
