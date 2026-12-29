@@ -296,10 +296,38 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     if (!session || refreshing === session) return; // a sleeping console takes longer to give up on than the time between two checks
     const s = refreshing = session;
     try { if (await toHelper(s)) return; } catch (e) { log("change to the helper", errorOf(e)); }
-    try { const r = await s.status(); if (session === s) status = r; await keepAwake(s); } catch (e) { log("connection lost", errorOf(e)); if (session === s && status) status = { ...status, note: s.cable && !s.cable.link ? "The USB cable is not connected, or nx2uploader Companion was closed on the console. This app keeps trying." : "The console does not answer. It may be asleep. This app keeps trying." }; }
+    try { const r = await s.check(); if (session === s) { status = r; lost = false; } await keepAwake(s); } catch (e) { log("connection lost", errorOf(e)); if (session === s) lost = true; if (session === s && status) status = { ...status, note: s.cable && !s.cable.link ? "The USB cable is not connected, or nx2uploader Companion was closed on the console. This app keeps trying." : "The console does not answer. It may be asleep, or in airplane mode. This app keeps trying. To use a cable instead, open nx2uploader Companion on the console and plug it in." }; }
     finally { if (refreshing === s) refreshing = null; }
     changed();
+    void toCable();
   };
+  /** Plugging the cable in is the wish to use it: once each time, and never away from another console or from work in progress. */
+  let lost = false, plugged = false, phase = "none";
+  const usbChanged = (): void => {
+    const now = usb?.state.phase ?? "none";
+    if (now === "ready" && phase !== "ready") { plugged = true; void toCable(); }
+    phase = now;
+    changed();
+  };
+  const toCable = async (): Promise<void> => {
+    const token = usb?.link?.token;
+    if (!plugged || !token || connecting || busy()) return;
+    if (session && !session.cable && session.profile.token !== token && (session.profile.token || !lost)) return;
+    plugged = false;
+    if (session?.cable) return; // it goes on by itself
+    log("changes to the cable", { from: session ? "network" : "nothing", lost });
+    await api.connect("usb").catch((e: Error) => log("change to the cable", errorOf(e)));
+  };
+  /** A console that was first known by its cable and then by its address is one console. */
+  const oneEach = (): void => {
+    for (const c of consoles.filter((x) => x.host.startsWith("usb-") && x.token && x.host !== session?.profile.host)) {
+      const same = consoles.find((x) => !x.host.startsWith("usb-") && x.token === c.token);
+      if (!same) continue;
+      same.sshPaired ??= c.sshPaired; same.noHelperOffer ??= c.noHelperOffer; same.lastSeen = Math.max(same.lastSeen, c.lastSeen);
+      consoles.splice(consoles.indexOf(c), 1);
+    }
+  };
+  oneEach();
   /** Waits for a helper that started after this time. */
   const helperReturns = async (s: Session, from: number, limit = 40_000): Promise<void> => {
     while (session === s && Date.now() - from < limit) {
@@ -404,6 +432,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
         const s = new Session(p, settings.prefer, to.ports(p.ftpPort), sw2Passwords.get(host) ?? null, packStore.load().token || null, link ? usb : null);
         await s.open();
         session = s;
+        lost = false;
         status = await s.status();
         await keepAwake(s).catch((e: Error) => log("keep awake", errorOf(e)));
         lacksHelper = await s.main().then(helperMissing).catch(() => false);
@@ -415,18 +444,19 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
         const saved = profile(host);
         Object.assign(saved, p, { lastSeen: Date.now() });
         if (s.ports.ftp === DEFAULT_PORTS.ftp) delete saved.ftpPort; else saved.ftpPort = s.ports.ftp;
+        oneEach();
         consoleStore.save(consoles);
         if (status.kind === "nx2d") await pair(await s.main(), host);
         savesAt = 0;
         void saves(false).catch(() => {}); // the next connection tries again
-      } catch (e) { await drop(); throw e; } finally { connecting = null; changed(); }
+      } catch (e) { await drop(); throw e; } finally { connecting = null; changed(); void toCable(); }
     },
     /** How far the way to a console works. */
     reach: async (h: unknown): Promise<Reach> => { const to = parseAddress(str(h, "address")); return reach(to.host, to.ports(consoles.find((c) => c.host === to.host)?.ftpPort)); },
     agentInfo: async (): Promise<{ token: string }> => ({ token: agentToken }),
     agentToken: async (): Promise<{ token: string }> => { newToken(); return { token: agentToken }; },
     sw2Password: async (h: unknown, p: unknown) => { sw2Passwords.set(hostOf(h), str(p, "password")); },
-    disconnect: async () => { if (mods.job) throw new Error("Wait until the mod is finished."); if (kaihen.job) throw new Error("Wait until kaiHEN is replaced."); if (!queue.idle) queue.pauseAll(); await drop(); changed(); },
+    disconnect: async () => { if (mods.job) throw new Error("Wait until the mod is finished."); if (kaihen.job) throw new Error("Wait until kaiHEN is replaced."); if (!queue.idle) queue.pauseAll(); plugged = false; await drop(); changed(); },
     forget: async (h: unknown) => {
       const i = consoles.findIndex((c) => c.host === h);
       if (session?.profile.host === h) await drop();
@@ -1016,6 +1046,6 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     joinPath: async (d: unknown, n: unknown) => { const p = joinSd(str(d, "folder"), str(n, "name")); assertSdPath(p); if (String(n).includes("/")) throw new Error("A name cannot contain /."); return p; },
   };
   const busy = (): boolean => !queue.idle || !!kaihen.job || !!mods.job || !!task;
-  return { api, refresh, startUsb: () => { if (shell.cable) usb = new UsbTunnel(shell.cable(), changed); }, watchUpdates: () => updater.start(() => settings.autoUpdate), clip: (url: string, range: string | null) => clips.answer(url, range), replacing: () => !!kaihen.job || !!mods.job, poll: () => void saves(false).catch(() => {}), busy, canPoll: () => !!session && (queue.idle || status?.kind !== "s2xfer"), async shutdown() { updater.end(); usb?.close(); quit.abort(); await agent.stop(); await rm(dragRoot, { recursive: true, force: true }).catch(() => {}); await live?.t.close(); if (!queue.idle) queue.pauseAll(); await drop(); } };
+  return { api, refresh, startUsb: () => { if (shell.cable) usb = new UsbTunnel(shell.cable(), usbChanged); }, watchUpdates: () => updater.start(() => settings.autoUpdate), clip: (url: string, range: string | null) => clips.answer(url, range), replacing: () => !!kaihen.job || !!mods.job, poll: () => void saves(false).catch(() => {}), busy, canPoll: () => !!session && (queue.idle || status?.kind !== "s2xfer"), async shutdown() { updater.end(); usb?.close(); quit.abort(); await agent.stop(); await rm(dragRoot, { recursive: true, force: true }).catch(() => {}); await live?.t.close(); if (!queue.idle) queue.pauseAll(); await drop(); } };
 }
 export type Api = ReturnType<typeof createApi>["api"];

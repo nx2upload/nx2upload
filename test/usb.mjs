@@ -39,6 +39,11 @@ ok("the old session is back by itself",(await (await s.main()).list("/")).length
 // it cannot open its port at all: Companion restarts it
 { const log=()=>fs.readFileSync(R+"/config/nx2upload/app.log","utf8"), hit=setInterval(()=>app.kill("SIGUSR1"),25); let gone=false; const stop=until(()=>/it is restarted/.test(log()),20000).then(x=>{clearInterval(hit);gone=x}); let r="";
   for(let i=0;i<3&&r!=="in";i++){const q=new Session(prof,"auto",undefined,null,null,tun);try{await q.open();await (await q.main()).stat("/t");r=gone?"in":"too early"}catch(e){r=e.message}await q.close();if(r==="too early")await sleep(200)} await stop; ok("a helper that stays shut is restarted",gone&&r==="in"&&log().split("it is restarted").length===2,`${r}, seen ${gone}, ended ${app.code}`+(gone?"":"\n"+log().split("\n").slice(-12).join("\n"))); }
+// the network dies without a word: that is noticed in seconds, and a helper that is only slow is left alone
+{ const pairs=[]; let mute=false; const srv=net.createServer(a=>{ if(mute==="gone"){a.destroy();return} const b=net.connect(HP,"127.0.0.1"); pairs.push(a,b); a.on("data",d=>{if(!mute)b.write(d)}); b.on("data",d=>{if(!mute)a.write(d)}); for(const x of [a,b]) x.on("error",()=>{}); }); await new Promise(r=>srv.listen(28713,"127.0.0.1",r));
+  const q=new Session({...prof,host:"127.0.0.1"},"nx2d",{nx2d:28713,s2xfer:1,sw2:1,ftp:1}); await q.open(); ok("a check over the network",(await q.check()).kind==="nx2d");
+  mute=true; let over=false; const slow=q.check(400).then(()=>"answered",e=>e.message).then(r=>{over=true;return r}); await sleep(1500); ok("a slow helper keeps its connection",!over);
+  const t1=Date.now(); srv.close(); const r=await slow; ok("a dead network is noticed soon",/does not answer any more/.test(r)&&Date.now()-t1<6000,r+" "+(Date.now()-t1)+" ms"); for(const x of pairs)x.destroy(); await q.close(); }
 // broken frames: the console drops the link and a new greeting works
 { const was=tun.link; await cable.send(Buffer.from("rubbish")); await cable.send(frame(4,99)); await sleep(300); ok("rubbish: a new link, the app goes on",await until(()=>tun.link&&tun.link!==was,4000)&&app.code===undefined&&await tun.answers(1500)); }
 await s.close(); tun.close(); app.kill("SIGTERM"); await until(()=>app.code!==undefined); 

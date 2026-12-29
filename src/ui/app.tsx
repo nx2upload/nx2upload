@@ -67,7 +67,6 @@ function Connect({ s, ui }: { s: AppState; ui: Ui }) {
     try { await call("connect", h); } catch (e) { if (/SW2Transfer.*password/i.test((e as Error).message)) { if (!(await enterSw2Password(ui, h))) { setAuto(false); throw e; } } else { setAuto(false); if (!/^usb(-|$)/.test(h)) void check(h.trim()); throw e; } }
   }); };
   const cable = s.usb.phase === "ready";
-  useEffect(() => { if (cable && !started && !s.connecting) go("usb"); }, [cable, s.connecting]); // eslint-disable-line react-hooks/exhaustive-deps
   // Looks again every few seconds, so that a console shows up when it wakes. On the very first
   // use, with one console in sight, there is nothing to choose: connect.
   const now = useRef({ s, go, only });
@@ -94,6 +93,9 @@ function Connect({ s, ui }: { s: AppState; ui: Ui }) {
     return () => { gone = true; clearTimeout(t); };
   }, [look]);
   const fresh = [...new Set((found ?? []).map((f) => f.host))].filter((h) => !s.consoles.some((c) => c.host === h));
+  // A console that is known by its cable only is the line "USB cable" itself.
+  const wired = s.consoles.filter((c) => c.host.startsWith("usb-")), own = wired.length === 1 ? wired[0] : null;
+  const forget = (c: AppState["consoles"][number]): ReactNode => <button className="btn quiet" onClick={async () => { if (await ui.ask({ title: `Forget ${c.name}?`, body: c.paired ? "This also deletes the helper's access token from this computer. You would need to install the helper again." : undefined, actions: [{ label: "Forget", value: "y", style: "danger" }] })) void ui.run(() => call("forget", c.host)); }}>Forget</button>;
   const busy = !!s.connecting, first = !s.consoles.some((c) => c.paired), [more, setMore] = useState(false), [sending, setSending] = useState(false);
   if (auto && only) return <div className="body"><div className="welcome"><div className="hello"><img src="icon.png" alt="" width={64} height={64} />
     <h1 role="status">{busy ? `Connecting to ${only.name}…` : `Looking for ${only.name}…`}</h1><p className="dim">{busy || !found ? <span className="spin" style={{ display: "inline-block" }} /> : only.host.startsWith("usb-") ? "Open nx2uploader Companion on the console and connect the USB cable at its bottom." : "It does not answer yet. For the network, it must be awake, with airplane mode off, and on the same network as this computer. This app connects as soon as it answers. Or connect a USB cable and open nx2uploader Companion."}</p>
@@ -101,10 +103,10 @@ function Connect({ s, ui }: { s: AppState; ui: Ui }) {
   return <div className="body"><div className="welcome">
     <div className="hello"><img src="icon.png" alt="" width={64} height={64} /><h1>Connect to your Switch 2</h1><p className="dim">The console needs kaiHEN. Use a USB cable or the network.</p></div>
     {way ? <Checklist r={way} busy={checking} again={() => void check(asked.current)} /> : checking && <p className="dim" role="status"><span className="spin" style={{ display: "inline-block", verticalAlign: "-4px" }} /> Checking the way to the console…</p>}
-    <div className="rows"><div className="row"><span className={`mark ${cable ? "on" : ""}`}><Icon n="plugins" /></span><div className="grow"><b>USB cable</b><p className="dim small">{first && s.usb.phase === "none" ? "Works once nx2uploader Companion is on the console. For the first time, set it up below. After that, the cable is enough." : USB_SAYS[s.usb.phase]}</p></div>{cable && <button className="btn main-action" disabled={busy} onClick={() => go("usb")}>Connect</button>}</div>
+    <div className="rows"><div className="row"><span className={`mark ${cable ? "on" : ""}`}><Icon n="plugins" /></span><div className="grow"><b>USB cable</b><p className="dim small">{first && s.usb.phase === "none" ? "Works once nx2uploader Companion is on the console. For the first time, set it up below. After that, the cable is enough." : USB_SAYS[s.usb.phase]}</p></div>{own && forget(own)}{cable && <button className="btn main-action" disabled={busy} onClick={() => go("usb")}>Connect</button>}</div>
       {fresh.map((h) => <div className="row" key={h}><span className="mark on"><Icon n="connect" /></span><div className="grow"><b>{h}</b><p className="dim small">Network{found?.filter((f) => f.host === h).map((f) => `, ${LINK[f.service]}`).join("")}</p></div><button className="btn" disabled={busy} onClick={() => go(h)}>Connect</button></div>)}
-      {[...s.consoles].sort((a, b) => b.lastSeen - a.lastSeen).map((c) => <div className="row" key={c.host}><span className={`mark ${found?.some((f) => f.host === c.host) ? "on" : ""}`}><Icon n="games" /></span><div className="grow"><b className="cut">{c.name}</b><p className="dim small">{c.host.startsWith("usb-") ? "USB cable, " : c.name !== c.host && `${c.host}, `}{found?.some((f) => f.host === c.host) ? "online" : `last used ${new Date(c.lastSeen).toLocaleDateString()}`}{c.paired && ", helper paired"}</p></div>
-        <button className="btn quiet" onClick={async () => { if (await ui.ask({ title: `Forget ${c.name}?`, body: c.paired ? "This also deletes the helper's access token from this computer. You would need to install the helper again." : undefined, actions: [{ label: "Forget", value: "y", style: "danger" }] })) void ui.run(() => call("forget", c.host)); }}>Forget</button>
+      {s.consoles.filter((c) => c !== own).sort((a, b) => b.lastSeen - a.lastSeen).map((c) => <div className="row" key={c.host}><span className={`mark ${found?.some((f) => f.host === c.host) ? "on" : ""}`}><Icon n="games" /></span><div className="grow"><b className="cut">{c.name}</b><p className="dim small">{c.host.startsWith("usb-") ? "USB cable, " : c.name !== c.host && `${c.host}, `}{found?.some((f) => f.host === c.host) ? "online" : `last used ${new Date(c.lastSeen).toLocaleDateString()}`}{c.paired && ", helper paired"}</p></div>
+        {forget(c)}
         <button className="btn" disabled={busy} onClick={() => go(c.host)}>Connect</button></div>)}
     </div>
     <form className="inline" onSubmit={(e) => { e.preventDefault(); go(host); }} style={{ flexWrap: "wrap" }}><label htmlFor="address" className="dim small" style={{ flexBasis: "100%" }}>Not in the list? Type the address that the console shows. A port is optional.</label>
@@ -1044,6 +1046,7 @@ function App() {
     return () => m.removeEventListener("change", set);
   }, [theme]);
   const host = s?.status?.host;
+  useEffect(() => { if (host) started = true; }, [host]); // from now on the user chooses
   useEffect(() => { setDir("/"); setPage(host ? "home" : "files"); setApps([]); }, [host]);
   const idle = !s?.jobs.some((j) => ["active", "verifying", "waiting"].includes(j.state));
   useEffect(() => { if (over === "palette" && host && !apps.length && idle) void call("libraryLast").then((l) => l?.items ?? call("library")).then((l) => setApps(l.filter((x) => x.kind === "homebrew")), () => {}); }, [over, host, apps.length, idle]);

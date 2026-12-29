@@ -2,7 +2,7 @@
 // xvfb-run electron --no-sandbox test/window.mjs, after "make -C plugin host" and "npm run build". FONT: any .ttf file.
 import { app, BrowserWindow, shell } from "electron"; import { spawn } from "node:child_process"; import dgram from "node:dgram"; import fs from "node:fs"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 process.on("uncaughtException", (e) => { console.log("UNCAUGHT", e.stack); process.exit(1); });
-const D = fileURLToPath(new URL("../", import.meta.url)), U = fs.mkdtempSync(path.join(os.tmpdir(), "nx2window-")), R = U + "/card", HP = 28761, UP = 28762;
+const D = fileURLToPath(new URL("../", import.meta.url)), U = fs.mkdtempSync(path.join(os.tmpdir(), "nx2window-")), R = U + "/card", HP = 28290, UP = 28762;
 // nothing here may reach a network
 os.networkInterfaces = () => ({}); dgram.Socket.prototype.send = function (...a) { const cb = a.at(-1); if (typeof cb === "function") cb(null); };
 const connect = net.Socket.prototype.connect; net.Socket.prototype.connect = function (...a) { const o = Array.isArray(a[0]) ? a[0][0] : a[0]; if (o && typeof o === "object" && o.host && o.host !== "127.0.0.1") { o.host = "127.0.0.1"; o.port = 1; } return connect.apply(this, a); };
@@ -51,6 +51,13 @@ app.whenReady().then(async () => {
     fs.writeFileSync((process.env.SHOTS ?? U) + "/kaihen.png", (await w.webContents.capturePage()).toPNG());
     await click("Credits"); const low = () => js(`[...document.querySelectorAll(".side-nav .last .nav")].map(b=>b.textContent).join()`); ok("Credits above Settings, at the bottom", await until(async () => (await js(`document.querySelector("h1")?.textContent`)) === "Credits") && (await low()) === "Credits,Settings", await low()); await sleep(300);
     fs.writeFileSync((process.env.SHOTS ?? U) + "/credits.png", (await w.webContents.capturePage()).toPNG());
+    // over the network, then the cable is plugged in: it changes over by itself, and the console is listed once
+    const call = (m, ...x) => js(`window.nx2.call(...${JSON.stringify([m, ...x])})`), known = () => JSON.parse(fs.readFileSync(U + "/data/consoles.json", "utf8")).map((c) => c.host).join(), logged = () => fs.readFileSync(U + "/data/logs/nx2upload.log", "utf8");
+    const wire = () => js(`document.querySelector(".side")?.innerText.includes("USB cable")??false`), one = known();
+    await call("disconnect"); await until(() => has("Connect to your Switch 2")); await sleep(700); ok("after Disconnect it stays out, cable or not", await has("Connect to your Switch 2")); const lines = await js(`[...document.querySelectorAll(".welcome .rows .row b")].map(b=>b.textContent).join()`); ok("the cable is one line", one.startsWith("usb-") && lines.split("USB").length === 2, one + " | " + lines);
+    await call("connect", "127.0.0.1"); ok("over the network", await until(async () => (await js(`!!document.querySelector(".side .menu")&&!document.body.innerText.includes("Connect to your Switch 2")`)) && !(await wire()))); ok("one console, one entry", known() === "127.0.0.1", known());
+    for (const x of process._getActiveHandles()) if (x.remotePort === UP) x.destroy(); ok("the cable is plugged in: it changes over", await until(wire, 12000) && /changes to the cable/.test(logged()), logged().split("\n").filter((l) => /cable|USB/.test(l)).slice(-4).join(" / ")); await sleep(500); ok("still one entry", known() === "127.0.0.1", known());
+    await click("Backups"); await sleep(400);
     // Escape closes the top dialog, also when nothing in it has the focus
     const dialogs = () => js(`document.querySelectorAll(".dialog").length`), esc = () => js(`document.activeElement?.blur();document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}))`);
     await click("Store"); await until(() => js(`!!document.querySelector('button[aria-label="Store sources"]')`)); await js(`document.querySelector('button[aria-label="Store sources"]').click()`); ok("the store's sources open", await until(async () => (await dialogs()) === 1));

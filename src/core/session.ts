@@ -148,6 +148,21 @@ export class Session {
     const i = await t.info();
     return { ...base, server: i.text, freeBytes: i.freeBytes, totalBytes: null, uptimeMs: null, runningApp: null };
   }
+  /** The status, or an error soon after the console went away: the system itself needs most of a minute to notice.
+   *  A helper that is only busy still takes connections, so it gets the time it needs. */
+  async check(quiet = 5000): Promise<SessionStatus> {
+    const asked = this.status(), t = this.browse;
+    asked.catch(() => {}); // it fails when the connection is closed below
+    if (this.kind !== "nx2d") return asked;
+    for (;;) {
+      let timer: NodeJS.Timeout | undefined;
+      const s = await Promise.race([asked, new Promise<null>((r) => { timer = setTimeout(() => r(null), quiet); })]).finally(() => clearTimeout(timer));
+      if (s) return s;
+      if (await this.helperAnswers(3000)) continue;
+      if (this.browse === t) await t?.close();
+      throw new Error("the console does not answer any more");
+    }
+  }
   async close(): Promise<void> {
     this.closed = true;
     await Promise.all([this.browse?.close(), this.transfer?.close()]);
