@@ -105,12 +105,12 @@ function start(): void {
   const open = (): void => {
     win = new BrowserWindow({
       width: 1180, height: 760, minWidth: 820, minHeight: 540, show: false, backgroundColor: nativeTheme.shouldUseDarkColors ? "#17191c" : "#f4f5f6", title: `nx2upload - ${version}`, ...(process.platform === "linux" ? { icon } : {}),
-      webPreferences: { preload: join(here, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false },
+      webPreferences: { preload: join(here, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, additionalArguments: [`--user-language=${app.getPreferredSystemLanguages()[0] ?? app.getLocale()}`] },
     });
     win.on("page-title-updated", (e) => e.preventDefault()); // the page's own title has no version
     win.once("ready-to-show", () => win?.show());
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    win.webContents.on("will-navigate", (e) => e.preventDefault());
+    win.webContents.on("will-navigate", (e) => { if (e.url !== win?.webContents.getURL()) e.preventDefault(); }); // only its own page again, for another language
     win.on("closed", () => { log("window closed"); if (process.platform !== "darwin") closeUsbWindow(); }); // the hidden window alone must not keep the app open
     win.webContents.on("console-message", (e) => { if (e.level === "warning" || e.level === "error") log(`page ${e.level}`, { message: e.message, line: e.lineNumber }); });
     void win.loadFile(page);

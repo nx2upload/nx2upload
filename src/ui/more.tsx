@@ -9,6 +9,7 @@ import type { PluginList } from "../core/plugins.js";
 import type { Usage } from "../core/usage.js";
 import { Icon, IconName } from "./icons.js";
 import { Busy, call, Empty, IconBtn, Refresh, size, Tabs, ToolInstall, Ui, useKept, when } from "./kit.js";
+import { Languages } from "./i18n.js";
 import { clipStill, Front, TrashDialog, Viewer } from "./extra.js";
 
 /** Asks for SW2Transfer's password and connects with it. False when the user cancels. */
@@ -70,16 +71,16 @@ export function Home({ s, ui, go, steps, companion }: { s: AppState; ui: Ui; go(
   else if (!hen.present) cards.push({ tone: "warn", n: "warn", title: "No kaiHEN", text: "Not found on this card", page: "plugins" });
   else if (newest) cards.push({ tone: "on", n: "download", title: `kaiHEN ${newest.tag}`, text: `Available. You have ${build!.tag}`, page: "plugins" });
   else cards.push({ tone: hen.match === "exact" ? "good" : "warn", n: hen.match === "exact" ? "check" : "warn", title: build ? `kaiHEN ${build.tag}` : "Unknown kaiHEN", text: hen.match === "exact" ? by : build ? "Some files differ from this version" : "It matches no published version", page: "plugins" });
-  if (plugins) cards.push(broken.length ? { tone: "bad", n: "warn", title: `${broken.length} ${broken.length === 1 ? "plugin" : "plugins"} failed`, text: broken.map((p) => p.name).join(", "), page: "plugins" } : { tone: "good", n: "check", title: plugins.plugins.length === 1 ? "1 plugin" : `${plugins.plugins.length || "No"} plugins`, text: plugins.plugins.length ? "No problem at the last start" : "None installed", page: "plugins" });
+  if (plugins) cards.push(broken.length ? { tone: "bad", n: "warn", title: `${broken.length} ${broken.length === 1 ? "plugin" : "plugins"} failed`, text: broken.map((p) => p.name).join(", "), page: "plugins" } : { tone: "good", n: "check", title: plugins.plugins.length ? `${plugins.plugins.length} ${plugins.plugins.length === 1 ? "plugin" : "plugins"}` : "No plugins", text: plugins.plugins.length ? "No problem at the last start" : "None installed", page: "plugins" });
   cards.push(apps === null ? { tone: "", n: "store", title: "Homebrew", text: "Looking for updates", page: "store", wait: true } : apps === "bad" ? { tone: "warn", n: "warn", title: "Homebrew", text: "The store cannot be reached", page: "store" }
-    : updates.length ? { tone: "on", n: "download", title: `${updates.length} app ${updates.length === 1 ? "update" : "updates"}`, text: updates.map((a) => a.title).join(", "), page: "store" } : { tone: "good", n: "check", title: `${apps.length || "No"} ${apps.length === 1 ? "app" : "apps"}`, text: apps.length ? "All up to date" : "Find some in the Store", page: "store" });
+    : updates.length ? { tone: "on", n: "download", title: `${updates.length} app ${updates.length === 1 ? "update" : "updates"}`, text: updates.map((a) => a.title).join(", "), page: "store" } : { tone: "good", n: "check", title: apps.length ? `${apps.length} ${apps.length === 1 ? "app" : "apps"}` : "No apps", text: apps.length ? "All up to date" : "Find some in the Store", page: "store" });
   if (st.freeBytes !== null) cards.push({ tone: low ? "warn" : "good", n: "card", title: `${size(st.freeBytes)} free`, text: low ? "The card is almost full" : st.totalBytes ? `Of ${size(st.totalBytes)}` : "On the SD card", page: "files" });
   if (failed || paused) cards.push({ tone: failed ? "bad" : "warn", n: failed ? "warn" : "pause", title: failed ? `${failed} failed ${failed === 1 ? "transfer" : "transfers"}` : `${paused} paused ${paused === 1 ? "transfer" : "transfers"}`, text: failed ? "Open to try again" : "Open to resume", page: "transfers" });
   cards.push({ tone: s.settings.autoSaves ? "good" : "", n: "backups", title: "Save exports", text: s.settings.autoSaves ? "Copied here automatically" : "Automatic copies are off", page: s.settings.autoSaves ? "backups" : "settings" });
   const rank: Record<Tone, number> = { bad: 0, warn: 1, on: 2, "": 3, good: 4 };
   cards.sort((a, b) => rank[a.tone] - rank[b.tone]);
   const problems = cards.filter((c) => c.tone === "bad" || c.tone === "warn").length;
-  return <><div className="head"><h1>Home</h1>{loading && <span className="spin" role="status" aria-label="Checking" />}<Refresh onClick={() => void load()} disabled={loading} /><button className="btn" title="Opens a new issue on GitHub" onClick={() => void reportProblem(ui)}><Icon n="log" />Report a problem</button></div><div className="body"><div className="stack">
+  return <><div className="head"><h1>Home</h1>{loading && <span className="spin" role="status" aria-label="Checking" />}<Refresh onClick={() => void load()} disabled={loading} /><Languages /><button className="btn" title="Opens a new issue on GitHub" onClick={() => void reportProblem(ui)}><Icon n="log" />Report a problem</button></div><div className="body"><div className="stack">
     {steps}
     <Front s={s} open={() => go("transfers")} />
     <section className="quick"><button className="btn main-action" onClick={() => go("files")}><Icon n="upload" />Send files</button><button className="btn" onClick={() => go("mods")}><Icon n="mods" />Add a mod</button><button className="btn" onClick={() => go("store")}><Icon n="store" />Find apps</button>

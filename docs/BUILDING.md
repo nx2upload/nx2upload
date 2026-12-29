@@ -55,6 +55,27 @@ names that the build scripts give them. The macOS app updates from the `.zip`, s
 The parts of the app are described in [ARCHITECTURE.md](ARCHITECTURE.md), and how to follow changes in other projects
 in [PORTING.md](PORTING.md).
 
+## Translations
+
+The code holds the English text. `src/locales` has one file per language, from the English text to the translation:
+
+```json
+"Send files": "Dateien senden",
+"{0} of {1}": "{0} von {1}"
+```
+
+`{0}` and `{1}` stand for a name or a number. They may change places, but all of them must stay. A text without a translation shows in English. To correct one, edit it in the file and open a pull request.
+
+After a change to the texts in the code:
+
+```
+npm run strings -- add
+```
+
+adds the new ones to every file, with an empty translation, and removes those that are gone. `npm run strings` only lists them. Words that are no texts go into `ignore.json`.
+
+For a new language, add its file, then its code to `LANGS` in `scripts/strings.mjs`, and to `Lang`, `LANGS` and `FILES` in `src/ui/i18n.tsx`.
+
 ## The software inside
 
 Each build on GitHub starts with `node scripts/latest.mjs`, which fetches the newest version of everything that comes with the

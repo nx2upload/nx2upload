@@ -307,7 +307,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     if (session === s && !lost && !busy() && Date.now() - updatesAt > 3_600_000) lookForUpdates(); // the number in the menu stays right
   };
   /** Plugging the cable in is the wish to use it: once each time, and never away from another console or from work in progress. */
-  let lost = false, plugged = false, phase = "none";
+  let lost = false, plugged = false, phase = "none", connects = 0; // connects: also counts Disconnect, so that a later try never undoes what the user did
   const usbChanged = (): void => {
     const now = usb?.state.phase ?? "none";
     if (now === "ready" && phase !== "ready") { plugged = true; void toCable(); }
@@ -315,14 +315,19 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     phase = now;
     changed();
   };
-  const toCable = async (): Promise<void> => {
+  /** again: how often it may still try. Right after the plug goes in, the helper can be just starting. */
+  const toCable = async (again = 4): Promise<void> => {
     const token = usb?.link?.token;
     if (!plugged || !token || connecting || busy()) return;
     if (session && !session.cable && session.profile.token !== token && (session.profile.token || !lost)) return;
     plugged = false;
     if (session?.cable) return; // it goes on by itself
     log("changes to the cable", { from: session ? "network" : "nothing", lost });
-    await api.connect("usb").catch((e: Error) => log("change to the cable", errorOf(e)));
+    const from = session, asked = connects;
+    await api.connect("usb").catch((e: Error) => {
+      log("change to the cable", { ...errorOf(e), again });
+      if (again > 0) setTimeout(() => { if (connects === asked + 1 && session === from && usb?.link?.token === token) { plugged = true; void toCable(again - 1); } }, 1500).unref();
+    });
   };
   const NEAR = 1200;
   /** Is this console on the network now? It may have another address than last time: then that one is used from now on. */
@@ -458,6 +463,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       // The same console may be known from the network: its helper has the same token.
       const host = link ? consoles.find((c) => c.token === link.token)?.host ?? `usb-${createHash("sha256").update(link.token).digest("hex").slice(0, 8)}` : to.host;
       connecting = host;
+      connects++;
       changed();
       // From a cable that was pulled out to the network: the page stays, and the old connection ends only when the new one works.
       const stay = !link && session?.cable && session.profile.host === host ? session : null;
@@ -493,7 +499,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     agentInfo: async (): Promise<{ token: string }> => ({ token: agentToken }),
     agentToken: async (): Promise<{ token: string }> => { newToken(); return { token: agentToken }; },
     sw2Password: async (h: unknown, p: unknown) => { sw2Passwords.set(hostOf(h), str(p, "password")); },
-    disconnect: async () => { if (mods.job) throw new Error("Wait until the mod is finished."); if (kaihen.job) throw new Error("Wait until kaiHEN is replaced."); if (!queue.idle) queue.pauseAll(); plugged = false; await drop(); changed(); },
+    disconnect: async () => { if (mods.job) throw new Error("Wait until the mod is finished."); if (kaihen.job) throw new Error("Wait until kaiHEN is replaced."); if (!queue.idle) queue.pauseAll(); plugged = false; connects++; await drop(); changed(); },
     forget: async (h: unknown) => {
       const i = consoles.findIndex((c) => c.host === h);
       if (session?.profile.host === h) await drop();

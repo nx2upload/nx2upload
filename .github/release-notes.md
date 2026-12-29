@@ -1,5 +1,8 @@
 ## What's new
 
+- **Six languages:** English, German, Spanish, Japanese, Korean and Chinese (Simplified). The app follows your computer's language. To change it, use the letters at the top of the Home page.
+- **Files in columns**, like Finder: click a folder and it opens beside the last one. Drag files between columns, onto folders, and to or from your computer. The list view is still there.
+- **Every action on Files has its own button**, and one click on the star pins a folder.
 - **Faster transfers over Wi-Fi**, with [SW2Transfer](https://github.com/Rodpad/SW2Transfer) by Rodpad inside the helper. Turn it on under Home in the app, or in nx2uploader Companion. Large files then go over many connections at once, and an interrupted one still continues.
 - **SW2Transfer's web page, command line and FTP** come with it, for phones and other computers on your network. A password protects them.
 - **All saves of a game in one table**, before you start it in nx2uploader Companion and on the new Saves page there. It shows the user, HOME or nx2-flow, when it was made, when it was last saved and its size. The one played last comes first.

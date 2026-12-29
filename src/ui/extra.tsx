@@ -1,16 +1,17 @@
 // Menus, the command palette, the capture viewer, the trash, the computer's side of Files, the
 // setup checklist and the transfer in front. Ideas: ps5upload (GPL-3.0). The code is our own.
-import { Component, KeyboardEvent as Key, ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { AppState, LocalEntry } from "../desktop/api.js";
+import { Component, DragEvent, KeyboardEvent as Key, ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { AppState } from "../desktop/api.js";
 import type { Capture } from "../core/captures.js";
 import type { Job } from "../core/queue.js";
 import type { Reach } from "../core/reach.js";
 import type { Trashed } from "../core/trash.js";
+import { Cell, Column, Columns, How } from "./columns.js";
 import { fileIcon, Icon, IconName } from "./icons.js";
-import { base, Busy, call, clearance, Empty, IconBtn, LINK, MOD, Modal, Refresh, size, time, Ui, useKept, when } from "./kit.js";
+import { base, Busy, call, clearance, Empty, FROM_CARD, IconBtn, LINK, MOD, Modal, Refresh, size, time, Ui, useKept, when } from "./kit.js";
 
 // ---- menu ----
-export type MenuItem = { label: string; n?: IconName; run(): void; danger?: boolean; disabled?: boolean; hint?: string } | "line";
+export type MenuItem = { label: string; n?: IconName; /** Instead of the icon. */ pic?: ReactNode; run(): void; danger?: boolean; disabled?: boolean; hint?: string } | "line";
 export interface MenuAt { x: number; y: number; items: MenuItem[] }
 export function Menu({ at, close }: { at: MenuAt; close(): void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -28,7 +29,7 @@ export function Menu({ at, close }: { at: MenuAt; close(): void }) {
     if (e.key === "Escape" || e.key === "Tab") close(); else if (e.key === "ArrowDown") l[(i + 1) % l.length]?.focus(); else if (e.key === "ArrowUp") l[(i - 1 + l.length) % l.length]?.focus(); else if (e.key === "Home") l[0]?.focus(); else if (e.key === "End") l[l.length - 1]?.focus(); else return;
     e.preventDefault();
   };
-  return <div ref={ref} className="pop" role="menu" style={pos} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>{at.items.map((i, k) => i === "line" ? <hr key={k} /> : <button key={k} role="menuitem" className={i.danger ? "danger" : ""} disabled={i.disabled} onClick={() => { close(); i.run(); }}>{i.n ? <Icon n={i.n} /> : <span style={{ width: 16 }} />}<span className="grow cut">{i.label}</span>{i.hint && <span className="dim small">{i.hint}</span>}</button>)}</div>;
+  return <div ref={ref} className="pop" role="menu" style={pos} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>{at.items.map((i, k) => i === "line" ? <hr key={k} /> : <button key={k} role="menuitem" className={i.danger ? "danger" : ""} disabled={i.disabled} onClick={() => { close(); i.run(); }}>{i.pic ?? (i.n ? <Icon n={i.n} /> : <span style={{ width: 16 }} />)}<span className="grow cut">{i.label}</span>{i.hint && <span className="dim small">{i.hint}</span>}</button>)}</div>;
 }
 
 // ---- command palette and shortcuts ----
@@ -143,27 +144,50 @@ export function TrashDialog({ ui, close, changed }: { ui: Ui; close(): void; cha
 export const DRAG = "application/x-nx2";
 export interface Dragged { from: "computer" | "card"; paths: string[] }
 export const dragged = (e: { dataTransfer: DataTransfer }): Dragged | null => { try { return JSON.parse(e.dataTransfer.getData(DRAG)) as Dragged; } catch { return null; } };
-export function LocalPane({ ui, send, receive, tick }: { ui: Ui; send(l: string[]): Promise<boolean>; receive(paths: string[], dir: string): void; tick: number }) {
-  const [dir, setDir] = useKept<string>("local.dir", localStorage.getItem("local.dir") ?? "");
-  const [at, setAt] = useState<Awaited<ReturnType<typeof list>> | null>(null), [error, setError] = useState<string | null>(null), [picked, setPicked] = useState<Set<string>>(new Set()), [over, setOver] = useState(false);
-  const turn = useRef(0);
-  const load = useCallback(async () => { const mine = ++turn.current; try { const l = await list(dir); if (mine === turn.current) { setAt(l); setError(null); } } catch (e) { if (mine === turn.current) setError((e as Error).message); } }, [dir]);
-  useEffect(() => { setPicked(new Set()); void load(); }, [load]);
+export function LocalPane({ ui, send, receive, tick }: { ui: Ui; send(l: string[], to?: string): Promise<boolean>; receive(paths: string[], dir: string): void; tick: number }) {
+  // top is the first column: a place that was chosen, or a folder above it.
+  const [dir, setDir] = useKept<string>("local.dir", localStorage.getItem("local.dir") ?? ""), [top, setTop] = useKept<string>("local.top", localStorage.getItem("local.top") ?? "");
+  const [at, setAt] = useState<Listed | null>(null), [lists, setLists] = useState<Record<string, Listed | string>>({}), [error, setError] = useState<string | null>(null), [picked, setPicked] = useState<Set<string>>(new Set()), [target, setTarget] = useState<string | null>(null);
+  const turn = useRef(0), then = useRef<string[]>([]), last = useRef<string | null>(null), seen = useRef(new WeakSet<Event>());
+  const load = useCallback(async () => { const mine = ++turn.current; try { const l = await list(dir); if (mine === turn.current) { setAt(l); setLists((x) => ({ ...x, [l.dir]: l })); setError(null); } } catch (e) { if (mine === turn.current) setError((e as Error).message); } }, [dir]);
+  useEffect(() => { setPicked(new Set(then.current)); then.current = []; void load(); }, [load]);
+  const here = at?.dir ?? "", side = picked.size === 1 ? at?.items.find((x) => x.dir && picked.has(x.path))?.path : undefined;
+  const chain = useMemo(() => {
+    if (!here) return [];
+    const sep = here.includes("\\") ? "\\" : "/", inside = !!top && (here === top || here.startsWith(top.endsWith(sep) ? top : top + sep)), l = [here];
+    for (let d = here; inside && d !== top && l.length < 40;) { const n = d.slice(0, d.lastIndexOf(sep)), up = n.length < top.length ? top : n; l.unshift(up); d = up; }
+    return side ? [...l, side] : l;
+  }, [here, top, side]);
+  useEffect(() => { let live = true; void Promise.all(chain.filter((d) => d !== here).map(async (d) => { const l = await list(d).catch((e: Error) => e.message); if (live) setLists((x) => ({ ...x, [d]: l })); })); return () => { live = false; }; }, [chain, here, tick]);
   useEffect(() => { if (tick) void load(); }, [tick, load]);
-  const go = (d: string): void => { localStorage.setItem("local.dir", d); setDir(d); };
+  const go = (d: string, names: string[] = [], place = false): void => { if (place) { localStorage.setItem("local.top", d); setTop(d); } last.current = names[0] ?? null; if (d === here) { setPicked(new Set(names)); return; } then.current = names; localStorage.setItem("local.dir", d); setDir(d); };
   const chosen = (at?.items ?? []).filter((x) => picked.has(x.path)).map((x) => x.path);
-  const toggle = (x: LocalEntry): void => { const n = new Set(picked); if (!n.delete(x.path)) n.add(x.path); setPicked(n); };
-  return <section className="pane" aria-label="This computer"><div className="pane-head"><IconBtn n="up" label="Parent folder on this computer" disabled={!at?.parent} onClick={() => go(at!.parent!)} /><Icon n="computer" /><b className="cut grow" title={at?.dir}>{at ? base(at.dir) || at.dir : "This computer"}</b>
-    <select aria-label="Go to a folder on this computer" value="" onChange={(e) => { if (e.target.value === "?") void ui.run(async () => { const [d] = await call("pick", "folder"); if (d) go(d); }); else go(e.target.value); }}><option value="" disabled>Go to</option>{[...new Set(at?.roots ?? [])].map((r) => <option key={r} value={r}>{base(r) || r}</option>)}<option value="?">Another folder…</option></select>
+  const pick = (col: Column, c: Cell, how: How): void => {
+    if (how === "one" || col.dir !== here) return go(col.dir, [c.path]);
+    const n = new Set(picked), l = at!.items.slice(0, 2000), a = l.findIndex((x) => x.path === last.current), b = l.findIndex((x) => x.path === c.path);
+    if (how === "range" && a >= 0) l.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((x) => n.add(x.path)); else if (!n.delete(c.path)) n.add(c.path);
+    last.current = c.path;
+    setPicked(n);
+  };
+  // Takes what is dragged from the card, into the folder under the pointer.
+  const into = (to: string): Record<string, unknown> => ({
+    "data-into": target === to ? "on" : "",
+    onDragOver: (e: DragEvent) => { if (seen.current.has(e.nativeEvent)) return; seen.current.add(e.nativeEvent); if (!e.dataTransfer.types.includes(FROM_CARD)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; if (target !== to) setTarget(to); },
+    onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setTarget(null); },
+    onDrop: (e: DragEvent) => { if (seen.current.has(e.nativeEvent)) return; seen.current.add(e.nativeEvent); e.preventDefault(); setTarget(null); const d = dragged(e); if (d?.from === "card") receive(d.paths, to); },
+  });
+  const cols: Column[] = chain.map((d, i) => { const l = d === here ? at! : lists[d]; return { dir: d, next: chain[i + 1], ...(typeof l === "string" ? { cells: null, error: l } : { cells: l ? l.items.slice(0, 2000) : null }) }; });
+  const parent = at?.parent;
+  return <section className="pane" aria-label="This computer"><div className="pane-head"><IconBtn n="up" label="Parent folder on this computer" disabled={!parent} onClick={() => go(parent!, [], here === top)} /><Icon n="computer" /><b className="cut grow" title={here}>{at ? base(here) || here : "This computer"}</b>
+    <select aria-label="Go to a folder on this computer" value="" onChange={(e) => { if (e.target.value === "?") void ui.run(async () => { const [d] = await call("pick", "folder"); if (d) go(d, [], true); }); else go(e.target.value, [], true); }}><option value="" disabled>Go to</option>{[...new Set(at?.roots ?? [])].map((r) => <option key={r} value={r}>{base(r) || r}</option>)}<option value="?">Another folder…</option></select>
     <IconBtn n="refresh" label="Refresh this computer's side" onClick={() => void load()} /><button className="btn main-action" disabled={!chosen.length} onClick={() => void send(chosen).then((sent) => { if (sent) setPicked(new Set()); })}><Icon n="upload" />Send{chosen.length > 0 && ` ${chosen.length}`}</button></div>
-    <div className="pane-list" onDragOver={(e) => { if (e.dataTransfer.types.includes(DRAG)) { e.preventDefault(); setOver(true); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }} onDrop={(e) => { e.preventDefault(); setOver(false); const d = dragged(e); if (d?.from === "card" && at) receive(d.paths, at.dir); }}>
-      {error ? <Empty icon="warn"><p>{error}</p><button className="btn" onClick={() => go("")}>Go to the home folder</button></Empty> : !at ? <Busy>Loading…</Busy> : !at.items.length ? <Empty icon="files"><p>This folder is empty.</p></Empty> :
-        <table><tbody>{at.items.slice(0, 2000).map((x) => <tr key={x.path} className={picked.has(x.path) ? "pick" : ""} draggable onDragStart={(e) => { e.dataTransfer.setData(DRAG, JSON.stringify({ from: "computer", paths: picked.has(x.path) ? chosen : [x.path] } satisfies Dragged)); e.dataTransfer.effectAllowed = "copy"; }} onClick={() => toggle(x)} onDoubleClick={() => { if (x.dir) go(x.path); }}>
-          <td className="c"><input type="checkbox" aria-label={`Select ${x.name} on this computer`} checked={picked.has(x.path)} onClick={(e) => { e.stopPropagation(); toggle(x); }} readOnly /></td>
-          <td title={x.name}><span className={`kind ${x.dir ? "dir" : ""}`}><Icon n={x.dir ? "files" : fileIcon(x.name)} size={17} /></span>{x.dir ? <button className="link folder" onClick={(e) => { e.stopPropagation(); go(x.path); }}>{x.name}</button> : x.name}</td><td className="r num dim" style={{ width: 90 }}>{x.dir ? "" : size(x.size)}</td></tr>)}</tbody></table>}
-      {over && <div className="dropping"><Icon n="download" size={28} /><b>Copy here</b></div>}</div>
+    <div className="pane-list">
+      {error ? <Empty icon="warn"><p>{error}</p><button className="btn" onClick={() => go("", [], true)}>Go to the home folder</button></Empty> : !at ? <Busy>Loading…</Busy>
+        : <Columns label="This computer" cols={cols} at={here} picked={picked} pick={pick} open={(c) => { if (c.dir) go(c.path); }} into={into}
+          drag={(c) => ({ onDragStart: (e: DragEvent) => { e.dataTransfer.setData(DRAG, JSON.stringify({ from: "computer", paths: picked.has(c.path) ? chosen : [c.path] } satisfies Dragged)); e.dataTransfer.effectAllowed = "copy"; } })} />}</div>
     {at?.free != null && <p className="dim small num pane-foot">{size(at.free)} free on this computer</p>}</section>;
 }
+type Listed = Awaited<ReturnType<typeof list>>;
 const list = (d: string) => call("localList", d || undefined);
 
 // ---- setup checklist ----

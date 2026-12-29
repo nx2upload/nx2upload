@@ -9,6 +9,7 @@ const ID = "0400000000010000", HOME = "00000000000000a1", TOKEN = randomBytes(32
 let port = 28771;
 const put = (p, d, t) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, d); if (t) fs.utimesSync(p, t, t); }, read = (p) => { try { return fs.readFileSync(p, "utf8"); } catch { return null; } };
 // One game with a save of nx2-flow, played last, one of BreRun, and Ann's on HOME.
+// Companion starts the helper at first, and takes no buttons meanwhile: each script begins with w.
 const card = (name) => { const R = `${process.cwd()}/${name}`;
   put(R + "/kaihen/plugins/nx2upload/nx2upload.nso", "x"); put(R + "/config/nx2upload/token", TOKEN); put(R + "/config/nx2upload/names.txt", `${ID} The Test Game\n`); put(R + GAME, "nup");
   put(`${R}/nx2-flow/${ID}/save/sub/main.sav`, "flow", 1791000000); put(`${R}/switch/nx2-brerun/contents/${ID.toUpperCase()}/saves/direct/slot-1/main.sav`, "brerun", 1780000000);
@@ -16,17 +17,17 @@ const card = (name) => { const R = `${process.cwd()}/${name}`;
 const run = async (R, script, name) => { const out = `${process.cwd()}/out-${path.basename(R)}-${port}`; fs.mkdirSync(out); const p = spawn(D + "plugin/build/nx2app-host", [R, process.env.FONT, out, script], { env: { ...process.env, PORT: String(port++), USB_PORT: String(port++) } });
   let t = ""; for (const s of [p.stdout, p.stderr]) s.on("data", (b) => { t += b; }); const code = await new Promise((r) => p.on("exit", r));
   if (SHOTS && name) for (const f of fs.readdirSync(out)) fs.copyFileSync(`${out}/${f}`, `${SHOTS}/${name}-${f}`); return { code, t }; };
-const flow = (R, p) => read(`${R}/nx2-flow/${ID}/${p}`), PLAYED = `launch game ${GAME}`, OPEN = "..dr..a..";
+const flow = (R, p) => read(`${R}/nx2-flow/${ID}/${p}`), PLAYED = `launch game ${GAME}`, OPEN = "wdr..a..";
 await Promise.all([
   async () => { const R = card("newest"), r = await run(R, OPEN + "sa..", "table"); ok("the save played last comes first, and is played", r.code === 0 && r.t.includes(PLAYED) && flow(R, "save/sub/main.sav") === "flow", r.t.slice(-600)); ok("with a copy of it first", flow(R, "save-backups/0001/sub/main.sav") === "flow"); },
   async () => { const R = card("home"), r = await run(R, OPEN + "da.."); ok("HOME's save is copied and played", r.code === 0 && r.t.includes(PLAYED) && flow(R, "save/main.sav") === "home" && flow(R, "save.who") === "Ann", r.t.slice(-600)); ok("the other one stays in the table", flow(R, "save-slots/0001/sub/main.sav") === "flow");
     const b = await run(R, OPEN + "dsa..", "slots"); ok("and can be played again", b.t.includes(PLAYED) && flow(R, "save/sub/main.sav") === "flow" && flow(R, "save-slots/0002/main.sav") + flow(R, "save-slots/0001/main.sav") !== "nullnull", b.t.slice(-600)); },
   async () => { const R = card("none"), r = await run(R, OPEN + "ddda.."); ok("without a save", r.t.includes(PLAYED) && !fs.existsSync(`${R}/nx2-flow/${ID}/save`) && flow(R, "save-slots/0001/sub/main.sav") === "flow", r.t.slice(-600)); },
   async () => { const R = card("brerun"), r = await run(R, OPEN + "dda.."); ok("BreRun's save is copied and played", r.t.includes(PLAYED) && flow(R, "save/main.sav") === "brerun" && read(`${R}/switch/nx2-brerun/contents/${ID.toUpperCase()}/saves/direct/slot-1/main.sav`) === "brerun", r.t.slice(-600)); },
-  async () => { const R = card("delete"), r = await run(R, "..ddr..s.a..s.ra..sla...", "page"); ok("deleted on the Saves page: it goes to the backups", r.code === 0 && flow(R, "save/sub/main.sav") === null && flow(R, "save-backups/0001/sub/main.sav") === "flow", r.t.slice(-600)); },
-  async () => { const R = card("cancel"); await run(R, "..ddr...a...ra..a..."); ok("Cancel is chosen at first", flow(R, "save/sub/main.sav") === "flow"); },
-  async () => { const R = card("tohome"), r = await run(R, "..ddr...a...a..la" + "w".repeat(3) + "s", "done"); ok("copied to HOME", read(`${R}/.saves/${HOME}/data/sub/main.sav`) === "flow" && read(`${R}/.saves/${HOME}/data/main.sav`) === null, r.t.slice(-600)); ok("with a copy of the one before", fs.existsSync(`${R}/config/nx2upload/saves/before-${HOME}.nxs`)); },
-  async () => { const R = card("clear"), r = await run(R, "..ddr...a...da..la" + "w".repeat(3)); ok("HOME's save is deleted, with a copy", fs.existsSync(`${R}/.saves/${HOME}/data`) && read(`${R}/.saves/${HOME}/data/main.sav`) === null && fs.existsSync(`${R}/config/nx2upload/saves/before-${HOME}.nxs`), r.t.slice(-600)); },
+  async () => { const R = card("delete"), r = await run(R, "wddr..s.a..s.ra..sla...", "page"); ok("deleted on the Saves page: it goes to the backups", r.code === 0 && flow(R, "save/sub/main.sav") === null && flow(R, "save-backups/0001/sub/main.sav") === "flow", r.t.slice(-600)); },
+  async () => { const R = card("cancel"); await run(R, "wddr...a...ra..a..."); ok("Cancel is chosen at first", flow(R, "save/sub/main.sav") === "flow"); },
+  async () => { const R = card("tohome"), r = await run(R, "wddr...a...a..la" + "w".repeat(3) + "s", "done"); ok("copied to HOME", read(`${R}/.saves/${HOME}/data/sub/main.sav`) === "flow" && read(`${R}/.saves/${HOME}/data/main.sav`) === null, r.t.slice(-600)); ok("with a copy of the one before", fs.existsSync(`${R}/config/nx2upload/saves/before-${HOME}.nxs`)); },
+  async () => { const R = card("clear"), r = await run(R, "wddr...a...da..la" + "w".repeat(3)); ok("HOME's save is deleted, with a copy", fs.existsSync(`${R}/.saves/${HOME}/data`) && read(`${R}/.saves/${HOME}/data/main.sav`) === null && fs.existsSync(`${R}/config/nx2upload/saves/before-${HOME}.nxs`), r.t.slice(-600)); },
 ].map((f) => f()));
 
 const R = card("helper"), civ = "00000000000000c7", P = port++; put(`${R}/.saves/${civ}/info`, "0100c3601518c000 1 1048576 1048576 Ann"); put(`${R}/.saves/${civ}/data/x`, "civ"); put(`${R}/nx2-flow/0100c3601518c000/save/x`, "other");

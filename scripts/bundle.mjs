@@ -1,8 +1,12 @@
 // Bundles the window and the preload script; tsc builds everything else.
 import { build } from "esbuild";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { basename } from "node:path";
+import { transform } from "./strings.mjs";
+// Puts the lookup of the translations around the texts of the window (src/locales).
+const texts = { name: "texts", setup(b) { b.onLoad({ filter: /[\\/]src[\\/]ui[\\/][^\\/]+\.tsx?$/ }, ({ path }) => { const src = readFileSync(path, "utf8"); return { loader: path.endsWith("x") ? "tsx" : "ts", contents: basename(path) === "i18n.tsx" ? src : transform(path, src) }; }); } };
 mkdirSync("dist/ui", { recursive: true });
-await build({ entryPoints: ["src/ui/app.tsx"], outfile: "dist/ui/app.js", bundle: true, minify: true, jsx: "automatic", target: "chrome130", define: { "process.env.NODE_ENV": '"production"' } });
+await build({ entryPoints: ["src/ui/app.tsx"], outfile: "dist/ui/app.js", plugins: [texts], bundle: true, minify: true, jsx: "automatic", target: "chrome130", define: { "process.env.NODE_ENV": '"production"' } });
 await build({ entryPoints: ["src/desktop/preload.cts"], outfile: "dist/desktop/preload.cjs", bundle: true, platform: "node", format: "cjs", external: ["electron"] });
 await build({ entryPoints: ["src/desktop/usb-preload.cts"], outfile: "dist/desktop/usb-preload.cjs", bundle: true, platform: "node", format: "cjs", external: ["electron"] });
 for (const f of ["index.html", "style.css", "usb.html"]) copyFileSync(`src/ui/${f}`, `dist/ui/${f}`);

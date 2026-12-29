@@ -20,6 +20,7 @@
     "test:fast": "node test/fast.mjs",
     "test:setup": "node test/setup.mjs",
     "test:window": "electron --no-sandbox test/window.mjs",
+    "strings": "node scripts/strings.mjs",
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p src/ui",
     "build": "tsc -p . && node scripts/bundle.mjs",
     "start": "npm run build && electron dist/desktop/main.js",

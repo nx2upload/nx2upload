@@ -27,7 +27,7 @@ function GameShelf<G extends Face>({ page, list, cols, facts, note, open, ui, sw
     if (!v) return;
     if (!(switch1 ? /^01[0-9a-f]{11}000$/ : /^0[0-9a-f]{12}000$/).test(v)) ui.say("That is not the title ID of a game. It has 16 characters and ends in 000.", true); else open(v);
   };
-  return <><ShelfBar what="games" q={q} setQ={setQ} view={view} setView={setView} sorts={[{ label: "Name", by: "name" }, ...cols]} order={order} setOrder={setOrder} />
+  return <><ShelfBar what="Search games" q={q} setQ={setQ} view={view} setView={setView} sorts={[{ label: "Name", by: "name" }, ...cols]} order={order} setOrder={setOrder} />
     <p className="dim small sum">{note} <button className="link" onClick={() => void other()}>Game not listed?</button></p>
     {shown.length ? <Shelf view={view} first="Game" heads={cols} order={order} setOrder={setOrder}>{shown.map((g) => <Item key={g.id} art={<Cover g={g} />} title={g.title} open={() => open(g.id)} sub={g.publisher ?? g.id.toUpperCase()} cells={cols.map((c) => c.cell(g))} facts={facts(g)} actions={<button className="btn" onClick={() => open(g.id)}>Open</button>} />)}</Shelf> : <Empty icon={page === "mods" ? "mods" : "cheats"}><p>{q ? "No game matches." : "No games found."}</p></Empty>}</>;
 }
@@ -79,7 +79,7 @@ export function ModsPage({ s, ui }: { s: AppState; ui: Ui }) {
         {l.unfinished && <div className="note split"><span>A change to these mods was cut off.</span><button className="link" disabled={busy} onClick={() => void act(null, "recover")}>Tidy up</button></div>}
         {l.unmanaged.files > 0 && <div className="rows" style={{ marginBottom: 12 }}><Fact tone="" n="files" title={`${l.unmanaged.files} mod ${l.unmanaged.files === 1 ? "file" : "files"} put there by hand`} action={<button className="btn" disabled={busy} onClick={() => void act(null, "adopt")}>Take over</button>}>{size(l.unmanaged.bytes)}, for example {l.unmanaged.example.replace(/^.*?[0-9a-f]{16}\//i, "")}. Taking over makes them one mod that can be turned off.</Fact></div>}
         {!l.mods.length ? <Empty icon="mods"><p>No mods for this game. Add one, or drop it here: a zip, 7z, rar or folder.</p></Empty> : <>
-          <ShelfBar what="mods" q={q} setQ={setQ} sorts={[{ label: "Name", by: "name" }, ...IN_MODS]} order={order} setOrder={setOrder} />
+          <ShelfBar what="Search mods" q={q} setQ={setQ} sorts={[{ label: "Name", by: "name" }, ...IN_MODS]} order={order} setOrder={setOrder} />
           <p className="dim small sum">{l.mods.length} {l.mods.length === 1 ? "mod" : "mods"}, {l.mods.filter((m) => m.state !== "off").length} on. A change applies the next time the game starts.</p>
           {shown.length ? <Shelf view="list" first="Mod" heads={IN_MODS} order={order} setOrder={setOrder}>{shown.map((m) => <Item key={m.slug} title={m.name} sub={[m.version, m.author && `by ${m.author}`, m.gameVersion && `for game version ${m.gameVersion}`].filter(Boolean).join(", ")}
             notes={<>{m.summary && <p className="dim small cut" title={m.summary}>{m.summary}</p>}
@@ -137,7 +137,7 @@ export function CheatsPage({ s, ui }: { s: AppState; ui: Ui }) {
           <Fact tone={known ? "good" : ""} n={known ? "check" : "search"} title={!d.build ? "Your version of the game is not known" : known ? "There are cheats for your version" : "No cheats for your version"}>{d.build ? (known ? null : `Cheats only work with the exact version. Yours is ${d.build}.`) : "Start the game once with KaiCheat, then refresh. Cheats only work with the exact version."}</Fact></div>
         {d.online && <div className="note">{d.online}</div>}
         {!b ? !d.online && <Empty icon="cheats"><p>No cheats for this game.</p></Empty> : <>
-          <ShelfBar what="cheats" q={q} setQ={setQ} sorts={[{ label: "As in the file", by: "file" }, { label: "Name", by: "name" }, ...IN_CHEATS]} order={order} setOrder={setOrder}>
+          <ShelfBar what="Search cheats" q={q} setQ={setQ} sorts={[{ label: "As in the file", by: "file" }, { label: "Name", by: "name" }, ...IN_CHEATS]} order={order} setOrder={setOrder}>
             <select aria-label="Version of the game" value={b.build} onChange={(e) => setPick(e.target.value)}>{d.builds.map((x) => <option key={x.build} value={x.build}>{`${x.version || x.build}${x.current ? " (yours)" : ""}${x.onCard ? ", on the console" : ""}`}</option>)}</select></ShelfBar>
           <div className="inline wrap" style={{ marginBottom: 10 }}><p className="dim small">{names.length} {names.length === 1 ? "cheat" : "cheats"} for build {b.build}. {b.onCard ? "A switch sets how a cheat starts the next time." : "Not on the console yet."}</p>
             {b.names.length > 0 && !b.onCard?.same && <button className="btn main-action" disabled={busy} onClick={() => void change(() => call("cheatInstall", d.id, b.build), "Cheats added. They start turned off.")}><Icon n="download" />{b.onCard ? "Replace with the online list" : "Add to the console"}</button>}

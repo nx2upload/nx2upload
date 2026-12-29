@@ -1,15 +1,16 @@
 // What the pages share: calls to the app, formats, dialogs and small controls.
 import { FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { Api, AppState } from "../desktop/api.js";
+import { LANG, tr, trState } from "./i18n.js";
 import { Icon, IconName } from "./icons.js";
 
 declare global {
-  interface Window { nx2: { call(m: string, ...a: unknown[]): Promise<{ ok?: unknown; error?: string }>; onState(f: (s: AppState) => void): () => void; pathOf(f: File): string; platform: string } }
+  interface Window { nx2: { call(m: string, ...a: unknown[]): Promise<{ ok?: unknown; error?: string }>; onState(f: (s: AppState) => void): () => void; pathOf(f: File): string; language: string; platform: string } }
 }
 export async function call<K extends keyof Api>(m: K, ...a: unknown[]): Promise<Awaited<ReturnType<Api[K]>>> {
   const r = await window.nx2.call(m, ...a);
-  if (r.error !== undefined) throw new Error(r.error);
-  return r.ok as Awaited<ReturnType<Api[K]>>;
+  if (r.error !== undefined) throw new Error(tr(r.error));
+  return trState(r.ok) as Awaited<ReturnType<Api[K]>>;
 }
 
 export const size = (n: number): string => { let i = 0; while (n >= 1000 && i < 4) { n /= 1000; i++; } return `${i ? n.toFixed(n < 10 ? 2 : 1) : n} ${["B", "KB", "MB", "GB", "TB"][i]}`; };
@@ -17,7 +18,7 @@ export const time = (s: number): string => (s < 60 ? `${Math.ceil(s)} s` : s < 3
 export const base = (p: string): string => p.slice(Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")) + 1);
 export const join = (d: string, n: string): string => (d === "/" ? "/" : d + "/") + n;
 /** A date for people: no seconds, the year only when it is another one. */
-export const when = (ms: number): string => { const d = new Date(ms); return d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", ...(d.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) }); };
+export const when = (ms: number): string => { const d = new Date(ms); return d.toLocaleString(LANG, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", ...(d.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) }); };
 const kept = new Map<string, unknown>();
 /** Chooses what a page shows the next time it opens. */
 export const keep = (key: string, v: unknown): void => { kept.set(key, v); };
@@ -96,9 +97,9 @@ export function Tabs<K extends string>({ tab, set, list }: { tab: K; set(k: K): 
 /** What is dragged comes from the card. The page may read this type while the drag goes on, but not what it holds. */
 export const FROM_CARD = "application/x-nx2-card";
 /** Takes dropped files. Moving over the parts inside does not count as leaving. A part with data-into takes them itself. */
-export function Drop({ children, hint, onFiles }: { children: ReactNode; hint: string; onFiles(l: string[]): void }) {
+export function Drop({ children, hint, onFiles, bare }: { children: ReactNode; hint: string; onFiles(l: string[]): void; /** What is inside scrolls by itself. */ bare?: boolean }) {
   const [over, setOver] = useState(false);
-  return <div className="body" onDragOver={(e) => { const own = (e.target as Element).closest("[data-into]") || e.dataTransfer.types.includes(FROM_CARD); if (!own) e.preventDefault(); setOver(!own); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }} onDrop={(e) => { e.preventDefault(); setOver(false); if ((e.target as Element).closest("[data-into]")) return; const own = e.dataTransfer.getData("application/x-nx2"); if (own) { const d = JSON.parse(own) as { from: string; paths: string[] }; if (d.from === "computer") onFiles(d.paths); return; } onFiles([...e.dataTransfer.files].map((f) => window.nx2.pathOf(f)).filter(Boolean)); }}>
+  return <div className={`body ${bare ? "bare" : ""}`} onDragOver={(e) => { const own = (e.target as Element).closest("[data-into]") || e.dataTransfer.types.includes(FROM_CARD); if (!own) e.preventDefault(); setOver(!own); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }} onDrop={(e) => { e.preventDefault(); setOver(false); if ((e.target as Element).closest("[data-into]")) return; const own = e.dataTransfer.getData("application/x-nx2"); if (own) { const d = JSON.parse(own) as { from: string; paths: string[] }; if (d.from === "computer") onFiles(d.paths); return; } onFiles([...e.dataTransfer.files].map((f) => window.nx2.pathOf(f)).filter(Boolean)); }}>
     {children}{over && <div className="dropping"><Icon n="upload" size={28} /><b>{hint}</b></div>}</div>;
 }
 export const MOD = /mac|darwin/i.test(window.nx2.platform) ? "⌘" : "Ctrl+";

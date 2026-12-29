@@ -2,6 +2,7 @@
 
 ### Connection
 - Finds the helper, OunceShell, SW2Transfer, s2xfer and ftpd on the network, and keeps looking until the console wakes. Or takes an address, with a port if FTP uses another one
+- In English, German, Spanish, Japanese, Korean and Chinese (Simplified). Follows the language of the computer; the Home page has a switch
 - First start: connects by itself when it finds exactly one console
 - With one paired console, opens it by itself when the app starts, or as soon as it wakes. Settings leads back to the list
 - Home shows what is left to do for the helper: the steps to install, update or start it, or how it is doing
@@ -44,7 +45,8 @@ The app "nx2uploader Companion" in the homebrew menu.
 - Two panes: this computer beside the SD card, with drag and drop between them
 - Drop files on a folder to send them into it. Drag what is on the card to a folder, or to the path at the top, to move it there, with Undo
 - Drag out to the desktop: the first drag fetches a copy, the second carries it
-- Right-click menu, pinned and recent folders
+- Columns as in Finder, or a list. Drag between columns, onto folders, and to or from the computer; hold a drag over a folder to open it, hold Alt to copy
+- A button for every action, a right-click menu, pinned and recent folders
 - Copy on the console
 - What fills the card: large folders and files, leftovers, the same file twice, the trash
 

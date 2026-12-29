@@ -25,6 +25,8 @@ import { Markdown } from "./markdown.js";
 import { LogPage } from "./logs.js";
 import { UpdateLine, UpdateSection } from "./update.js";
 import { AskDialog, base, Busy, call, clearance, DIR, Drop, Empty, FROM_CARD, IconBtn, join, LINK, MOD, Modal, Refresh, Search, size, Tabs, time, ToolInstall, useKept, keep, takeKept, when, type Ask, type Ui, useView } from "./kit.js";
+import { Cell, Column, Columns, FileCard } from "./columns.js";
+import { english, LANG, onState } from "./i18n.js";
 import { Checklist, Command, DRAG, dragged, Dragged, Fence, LocalPane, Menu, MenuAt, MenuItem, Palette, Shortcuts, spent, stalled, TrashDialog, useClock, usePlaces } from "./extra.js";
 import { Captures, Credits, enterSw2Password, Home } from "./more.js";
 import { CheatsPage, ModsPage } from "./mods.js";
@@ -106,7 +108,7 @@ function Connect({ s, ui }: { s: AppState; ui: Ui }) {
     {way ? <Checklist r={way} busy={checking} again={() => void check(asked.current)} /> : checking && <p className="dim" role="status"><span className="spin" style={{ display: "inline-block", verticalAlign: "-4px" }} /> Checking the way to the console…</p>}
     <div className="rows"><div className="row"><span className={`mark ${cable ? "on" : ""}`}><Icon n="plugins" /></span><div className="grow"><b>USB cable</b><p className="dim small">{first && s.usb.phase === "none" ? "Works once nx2uploader Companion is on the console. For the first time, set it up below. After that, the cable is enough." : USB_SAYS[s.usb.phase]}</p></div>{own && forget(own)}{cable && <button className="btn main-action" disabled={busy} onClick={() => go("usb")}>Connect</button>}</div>
       {fresh.map((h) => <div className="row" key={h}><span className="mark on"><Icon n="connect" /></span><div className="grow"><b>{h}</b><p className="dim small">Network{found?.filter((f) => f.host === h).map((f) => `, ${LINK[f.service]}`).join("")}</p></div><button className="btn" disabled={busy} onClick={() => go(h)}>Connect</button></div>)}
-      {s.consoles.filter((c) => c !== own).sort((a, b) => b.lastSeen - a.lastSeen).map((c) => <div className="row" key={c.host}><span className={`mark ${found?.some((f) => f.host === c.host) ? "on" : ""}`}><Icon n="games" /></span><div className="grow"><b className="cut">{c.name}</b><p className="dim small">{c.host.startsWith("usb-") ? "USB cable, " : c.name !== c.host && `${c.host}, `}{found?.some((f) => f.host === c.host) ? "online" : `last used ${new Date(c.lastSeen).toLocaleDateString()}`}{c.paired && ", helper paired"}</p></div>
+      {s.consoles.filter((c) => c !== own).sort((a, b) => b.lastSeen - a.lastSeen).map((c) => <div className="row" key={c.host}><span className={`mark ${found?.some((f) => f.host === c.host) ? "on" : ""}`}><Icon n="games" /></span><div className="grow"><b className="cut">{c.name}</b><p className="dim small">{c.host.startsWith("usb-") ? "USB cable, " : c.name !== c.host && `${c.host}, `}{found?.some((f) => f.host === c.host) ? "online" : `last used ${new Date(c.lastSeen).toLocaleDateString(LANG)}`}{c.paired && ", helper paired"}</p></div>
         {forget(c)}
         <button className="btn" disabled={busy} onClick={() => go(c.host)}>Connect</button></div>)}
     </div>
@@ -134,6 +136,8 @@ const USB_SAYS: Record<AppState["usb"]["phase"], string> = {
 };
 
 // ---- files ----
+/** The folder that holds it. */
+const above = (p: string): string => p.slice(0, p.lastIndexOf("/")) || "/";
 const ARCHIVES = /\.(zip|7z|rar|tar|tgz|tar\.(gz|xz|bz2|zst))$/i;
 function Files({ s, ui, dir, setDir, find, found, sent }: { s: AppState; ui: Ui; dir: string; setDir(d: string): void; /** Dropped files are in the transfers now. */ sent(): void; /** A file to select and show, until found() is called. */ find: string | null; found(): void }) {
   const [listed, setListed] = useState<string | null>(null);
@@ -145,11 +149,19 @@ function Files({ s, ui, dir, setDir, find, found, sent }: { s: AppState; ui: Ui;
   const [edit, setEdit] = useState<TextAt | null>(null);
   const last = useRef<string | null>(null);
   const turn = useRef(0);
+  const [view, setView] = useState<"columns" | "list">(() => (localStorage.getItem("files.view") === "list" ? "list" : "columns")), columns = view === "columns";
+  // What the folders held when they were last read: a column shows it at once, and then what is there now.
+  const [lists, setLists] = useState<Record<string, DirEntry[] | string>>({}), [tick, setTick] = useState(0), known = useRef(lists);
+  known.current = lists;
   const load = useCallback(async () => {
     const mine = ++turn.current;
-    try { const l = await call("list", dir); if (mine === turn.current) { setItems(l); setListed(dir); setError(null); } } catch (e) { if (mine === turn.current) setError((e as Error).message); }
+    setTick(mine);
+    try { const l = await call("list", dir); if (mine === turn.current) { setItems(l); setLists((x) => ({ ...x, [dir]: l })); setListed(dir); setError(null); } } catch (e) { if (mine === turn.current) setError((e as Error).message); }
   }, [dir]);
-  useEffect(() => { setItems(null); setPicked(new Set()); setFilter(""); void load(); }, [load]);
+  /** What is selected once this folder is open. */
+  const then = useRef<string[]>([]);
+  const go = useCallback((d: string, names: string[] = []): void => { if (d === dir) setPicked(new Set(names)); else { then.current = names; setDir(d); } last.current = names[0] ?? null; }, [dir, setDir]);
+  useEffect(() => { const l = known.current[dir]; setItems(Array.isArray(l) ? l : null); setError(null); setPicked(new Set(then.current)); then.current = []; setFilter(""); void load(); }, [load, dir]);
   useEffect(() => {
     if (!find || !items || listed !== dir) return;
     const e = items.find((x) => join(dir, x.name).toLowerCase() === find.toLowerCase());
@@ -157,16 +169,33 @@ function Files({ s, ui, dir, setDir, find, found, sent }: { s: AppState; ui: Ui;
     if (!e) return ui.say(`${base(find)} is not on the card any more. Refresh the library.`, true);
     setPicked(new Set([e.name]));
     last.current = e.name;
-    requestAnimationFrame(() => document.querySelector(`tr[data-name="${CSS.escape(e.name)}"]`)?.scrollIntoView({ block: "center" }));
+    requestAnimationFrame(() => document.querySelector(`[data-name="${CSS.escape(e.name)}"]`)?.scrollIntoView({ block: "center" }));
   }, [find, found, items, listed, dir, ui]);
   const fetched = s.jobs.filter((j) => j.kind === "download" && j.state === "done").length;
   const arrived = s.jobs.filter((j) => j.kind === "upload" && j.state === "done").length;
   useEffect(() => { if (arrived) void load(); }, [arrived, load]);
 
-  const shown = useMemo(() => (items ?? []).filter((e) => (s.settings.showTemp || !/\.(nx2up|nx2old|s2xpart)$/i.test(e.name)) && e.name.toLowerCase().includes(filter.toLowerCase()))
-    .sort((a, b) => b.type - a.type || (sort.by === "size" ? a.size - b.size : a.name.localeCompare(b.name, undefined, { numeric: true })) * (sort.up ? 1 : -1)), [items, filter, sort, s.settings.showTemp]);
+  const order = useCallback((l: DirEntry[], q = ""): DirEntry[] => l.filter((e) => (s.settings.showTemp || !/\.(nx2up|nx2old|s2xpart)$/i.test(e.name)) && e.name.toLowerCase().includes(q.toLowerCase()))
+    .sort((a, b) => b.type - a.type || (sort.by === "size" && !columns ? a.size - b.size : a.name.localeCompare(b.name, undefined, { numeric: true })) * (sort.up || columns ? 1 : -1)), [sort, columns, s.settings.showTemp]);
+  const shown = useMemo(() => order(items ?? [], filter), [items, filter, order]);
   const paths = shown.filter((e) => picked.has(e.name)).map((e) => join(dir, e.name));
   const one = paths.length === 1 ? shown.find((e) => picked.has(e.name))! : null;
+  // The folders from the card's root to the open one, and then the selected folder.
+  const side = columns && one?.type === DIR ? paths[0] : null, chain = useMemo(() => { const p = dir.split("/").filter(Boolean); return ["/", ...p.map((_, i) => "/" + p.slice(0, i + 1).join("/")), ...(side ? [side] : [])]; }, [dir, side]);
+  const read = useRef(new Map<string, number>());
+  useEffect(() => {
+    if (!columns) return;
+    let live = true;
+    void (async () => { for (const d of chain) { // one at a time: the console answers other things meanwhile
+      if (!live) return;
+      if (d === dir || (read.current.get(d) === tick && known.current[d])) continue;
+      const l = await call("list", d).catch((e: Error) => e.message);
+      if (live) { read.current.set(d, tick); setLists((x) => ({ ...x, [d]: l })); }
+    } })();
+    return () => { live = false; };
+  }, [chain, columns, dir, tick]);
+  const cells = (d: string, l: DirEntry[]): Cell[] => l.map((e) => ({ name: e.name, path: join(d, e.name), dir: e.type === DIR, size: e.size }));
+  const cols: Column[] = chain.map((d, i) => { const l = lists[d]; return { dir: d, next: chain[i + 1], ...(d === dir ? { cells: items && cells(d, shown), error: error ?? undefined } : typeof l === "string" ? { cells: null, error: l } : { cells: l ? cells(d, order(l)) : null }) }; });
 
   const toggle = (name: string, range: boolean): void => {
     const n = new Set(picked);
@@ -204,8 +233,8 @@ function Files({ s, ui, dir, setDir, find, found, sent }: { s: AppState; ui: Ui;
     return !!(await ui.run(async () => { const n = await call(open ? "sendUnpacked" : "upload", locals, to, open ? "replace" : mode, ok); ui.say(n ? `${n} ${n === 1 ? "file" : "files"} added to transfers` : "Nothing to send: the folder is empty", !n); return n > 0; }));
   };
   const drop = async (locals: string[], to?: string): Promise<void> => { if (await upload(locals, to)) sent(); };
-  const named = async (title: string, input: string, label: string): Promise<string | null> => { const r = await ui.ask({ title, input, actions: [{ label, value: "y", style: "main-action" }] }); return r ? ((await ui.run(() => call("joinPath", dir, r.text.trim()))) ?? null) : null; };
-  const makeFolder = async (): Promise<void> => { const p = await named("New folder", "", "Create"); if (!p) return; const ok = await clearance(ui, [p], "write"); if (ok !== null) { await ui.run(() => call("mkdir", p, ok)); void load(); } };
+  const named = async (title: string, input: string, label: string, where = dir): Promise<string | null> => { const r = await ui.ask({ title, input, actions: [{ label, value: "y", style: "main-action" }] }); return r ? ((await ui.run(() => call("joinPath", where, r.text.trim()))) ?? null) : null; };
+  const makeFolder = async (): Promise<void> => { const p = await named("New folder", "", "Create", side ?? dir); if (!p) return; const ok = await clearance(ui, [p], "write"); if (ok !== null) { await ui.run(() => call("mkdir", p, ok)); void load(); } };
   const rename = async (): Promise<void> => { const p = await named("Rename", one!.name, "Rename"); if (!p || p === paths[0]) return; const ok = await clearance(ui, [paths[0]], "remove"); if (ok !== null) { await ui.run(() => call("rename", paths[0], p, ok)); setPicked(new Set()); void load(); } };
   const [moving, setMoving] = useState<string[] | null>(null);
   const move = async (list: string[], to: string): Promise<void> => {
@@ -216,29 +245,45 @@ function Files({ s, ui, dir, setDir, find, found, sent }: { s: AppState; ui: Ui;
     ok = ok || w;
     await ui.run(async () => {
       const done = await call("move", list, to, ok);
-      ui.say(`${done.length === 1 ? base(done[0][0]) : `${done.length} items`} moved to ${to === "/" ? "the SD card's root" : to}`, false, { label: "Undo", run: () => void ui.run(async () => { await call("move", done.map(([, b]) => b), dir, ok); void load(); }, "Moved back") });
+      ui.say(`${done.length === 1 ? base(done[0][0]) : `${done.length} items`} moved to ${to === "/" ? "the SD card's root" : to}`, false, { label: "Undo", run: () => void ui.run(async () => { await call("move", done.map(([, b]) => b), above(done[0][0]), ok); void load(); }, "Moved back") });
     });
-    setPicked(new Set());
+    setPicked((p) => new Set([...p].filter((n) => !list.includes(join(dir, n))))); // an open folder that did not move stays open
     void load();
   };
   // Dropping on a folder: files from this computer are sent into it, and those from the card move there.
-  const held = useRef<string[]>([]), [target, setTarget] = useState<string | null>(null);
+  const held = useRef<string[]>([]), [target, setTarget] = useState<string | null>(null), seen = useRef(new WeakSet<Event>());
+  // A column takes what its folders do not, so each event is looked at once.
+  const once = (e: DragEvent): boolean => { if (seen.current.has(e.nativeEvent)) return false; seen.current.add(e.nativeEvent); return true; };
+  // A folder that is held over for a moment opens in the next column.
+  const spring = useRef<{ to: string; t: ReturnType<typeof setTimeout> } | null>(null);
+  const relax = (): void => { if (spring.current) clearTimeout(spring.current.t); spring.current = null; };
+  const duplicate = async (list: string[], to: string): Promise<void> => {
+    const ok = await clearance(ui, list.map((p) => join(to, base(p))), "write");
+    if (ok === null) return;
+    await ui.run(async () => { for (const p of list) await call("copy", p, join(to, base(p)), ok); }, "Copied");
+    void load();
+  };
   const into = (to: string): Record<string, unknown> => ({
     "data-into": target === to ? "on" : "",
     onDragOver: (e: DragEvent) => {
+      if (!once(e)) return;
+      if (columns && to !== side && spring.current?.to !== to) { relax(); if (to !== dir && !chain.includes(to) && !held.current.includes(to)) spring.current = { to, t: setTimeout(() => go(above(to), [base(to)]), 800) }; }
       const own = e.dataTransfer.types.includes(FROM_CARD);
-      if (own && (to === dir || held.current.some((p) => p === to))) return;
+      if (own && held.current.some((p) => above(p) === to || p === to || to.startsWith(p + "/"))) { if (target) setTarget(null); return; }
       e.preventDefault();
-      e.dataTransfer.dropEffect = own ? "move" : "copy";
+      e.dataTransfer.dropEffect = own && !(e.altKey && s.status?.kind === "nx2d") ? "move" : "copy";
       if (target !== to) setTarget(to);
     },
-    onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setTarget(null); },
+    onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setTarget(null); if (spring.current?.to === to) relax(); } },
     onDrop: (e: DragEvent) => {
+      if (!once(e)) return;
       e.preventDefault();
+      relax();
       setTarget(null);
       const d = dragged(e);
       held.current = [];
-      if (d?.from === "card") void move(d.paths, to);
+      if (d?.from === "card" && e.altKey && s.status?.kind === "nx2d") void duplicate(d.paths, to);
+      else if (d?.from === "card") void move(d.paths, to);
       else void drop(d ? d.paths : [...e.dataTransfer.files].map((x) => window.nx2.pathOf(x)).filter(Boolean), to);
     },
   });
@@ -269,10 +314,13 @@ function Files({ s, ui, dir, setDir, find, found, sent }: { s: AppState; ui: Ui;
   const closeMenu = useCallback(() => setMenu(null), []);
   const places = usePlaces(s.status?.host ?? "", dir);
   const below = (e: { currentTarget: HTMLElement }, items: MenuItem[]): void => { const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.left, y: b.bottom + 4, items }); };
-  const placeItems = (): MenuItem[] => {
-    const recent = places.recent.filter((d) => d !== dir && !places.pins.includes(d));
-    return [{ label: places.pins.includes(dir) ? "Unpin this folder" : "Pin this folder", n: "star", disabled: dir === "/", run: () => places.toggle(dir) }, ...(places.pins.length ? ["line" as const, ...places.pins.map((d) => ({ label: d, n: "star" as const, run: () => setDir(d) }))] : []), ...(recent.length ? ["line" as const, ...recent.map((d) => ({ label: d, n: "files" as const, run: () => setDir(d) }))] : [])];
-  };
+  // The star is for the selected folder, or else for the open one.
+  const starred = one?.type === DIR ? paths[0] : dir;
+  const dragProps = (list: () => string[]) => ({
+    draggable: true,
+    onDragStart: (ev: DragEvent) => { const l = list(); if (ready === JSON.stringify(l)) { ev.preventDefault(); setReady(""); void drag(l); return; } held.current = l; ev.dataTransfer.setData(DRAG, JSON.stringify({ from: "card", paths: l } satisfies Dragged)); ev.dataTransfer.setData(FROM_CARD, "1"); ev.dataTransfer.effectAllowed = "copyMove"; },
+    onDragEnd: (ev: DragEvent) => { const l = held.current; held.current = []; relax(); setTarget(null); if (l.length && ev.dataTransfer.dropEffect === "none" && (ev.clientX <= 0 || ev.clientY <= 0 || ev.clientX >= innerWidth || ev.clientY >= innerHeight)) void drag(l); },
+  });
   const checksum = async (): Promise<void> => { ui.say("Reading the file…"); const h = await ui.run(() => call("hash", paths[0])); if (h) ui.say(h); };
   const TEXT = /\.(txt|ini|json|cfg|conf|log|md|xml|toml|ya?ml|markdown)$|^(readme|license|changelog)$/i;
   const itemMenu = (): MenuItem[] => [
@@ -292,7 +340,11 @@ function Files({ s, ui, dir, setDir, find, found, sent }: { s: AppState; ui: Ui;
   keys.current = (e) => {
     if (document.querySelector(".dialog,.pop") || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName) && (e.target as HTMLInputElement).type !== "checkbox") return;
     const mod = e.metaKey || e.ctrlKey;
-    if ((e.key === "ArrowUp" && (mod || e.altKey)) || (e.key === "Backspace" && !mod)) { if (parts.length) setDir("/" + parts.slice(0, -1).join("/")); }
+    const step = columns && !mod && !e.altKey ? e.key : "", spot = shown.findIndex((x) => x.name === last.current && picked.has(x.name));
+    if ((step === "ArrowDown" || step === "ArrowUp") && shown.length) { const n = spot < 0 ? 0 : Math.max(0, Math.min(shown.length - 1, spot + (step === "ArrowDown" ? 1 : -1))); if (e.shiftKey) { last.current = shown[n].name; setPicked(new Set([...picked, shown[n].name])); } else go(dir, [shown[n].name]); }
+    else if (step === "ArrowRight" && side) { const l = lists[side]; go(side, Array.isArray(l) && l.length ? [order(l)[0]?.name].filter(Boolean) : []); }
+    else if (step === "ArrowLeft" && parts.length) go(above(dir), [base(dir)]);
+    else if ((e.key === "ArrowUp" && (mod || e.altKey)) || (e.key === "Backspace" && !mod)) { if (parts.length) setDir("/" + parts.slice(0, -1).join("/")); }
     else if (mod && e.key.toLowerCase() === "a") setPicked(new Set(shown.map((x) => x.name)));
     else if (e.key === "Escape") setPicked(new Set());
     else if ((e.key === "Delete" || (mod && e.key === "Backspace")) && paths.length) void remove();
@@ -308,28 +360,43 @@ function Files({ s, ui, dir, setDir, find, found, sent }: { s: AppState; ui: Ui;
 
   return <>
     <div className="head"><IconBtn n="up" label={`Parent folder (${MOD}↑)`} disabled={!parts.length} onClick={() => setDir("/" + parts.slice(0, -1).join("/"))} /><nav className="crumbs" aria-label="Folder" title={dir}><button aria-label="SD card" {...into("/")} onClick={() => setDir("/")}><Icon n="card" />{parts.length < 3 && " SD card"}</button>{parts.length > 2 && <span className="mid"><i>/</i><button aria-label="Folders between" onClick={(e) => below(e, parts.slice(0, -1).map((p, i) => ({ label: p, n: "files" as const, run: () => setDir("/" + parts.slice(0, i + 1).join("/")) })))}>…</button></span>}{parts.map((p, i) => i >= parts.length - (parts.length > 2 ? 1 : 2) && <span key={i}><i>/</i><button {...into("/" + parts.slice(0, i + 1).join("/"))} onClick={() => setDir("/" + parts.slice(0, i + 1).join("/"))}>{p}</button></span>)}</nav>
-      {paths.length ? <><span className="dim small num">{paths.length} selected{total > 0 && `, ${size(total)}`}</span><IconBtn n="close" label="Clear the selection (Esc)" onClick={() => setPicked(new Set())} />
-        <button className="btn" onClick={() => void download()}><Icon n="download" />Download</button>
-        {paths.length > 0 && <IconBtn n="move" label="Move to another folder" onClick={() => setMoving(paths)} />}
-        {one && <span className="wide"><IconBtn n="edit" label="Rename" onClick={() => void rename()} /></span>}
-        {one && one.type !== DIR && s.status?.kind === "nx2d" && <IconBtn n="copy" label="Copy on the console" onClick={() => void copy()} />}
-        {one && one.type !== DIR && s.status?.kind !== "ftp" && <span className="wide"><IconBtn n="hash" label="Checksum" onClick={() => void checksum()} /></span>}
-        <button className="btn danger" onClick={() => void remove()}><Icon n="trash" />Delete</button><button className="btn quiet only" title="More" aria-label="More" onClick={(e) => below(e, itemMenu())}><Icon n="more" /></button></>
-        : <><Search label="Filter" value={filter} set={setFilter} width={130} />
-          <button className="btn quiet only" title="Pinned and recent folders" aria-label="Pinned and recent folders" onClick={(e) => below(e, placeItems())}><Icon n="star" /></button>
-          <button className="btn quiet only" title="Show this computer beside the card" aria-label="Show this computer beside the card" aria-pressed={two} onClick={() => { localStorage.setItem("files.two", two ? "" : "1"); setTwo(!two); }}><Icon n="panes" /></button>
-          <Refresh onClick={() => void load()} />
-          <button className="btn quiet only" title="More" aria-label="More" onClick={(e) => below(e, [{ label: "Send a folder", n: "upload", run: () => void (async () => upload((await ui.run(() => call("pick", "folder"))) ?? []))() }, { label: "New folder", n: "folderAdd", run: () => void makeFolder() }, "line", { label: "Trash", n: "trash", run: () => setTrash(true) }])}><Icon n="more" /></button>
-          <button className="btn main-action" onClick={async () => void upload((await ui.run(() => call("pick", "files"))) ?? [])}><Icon n="upload" />Send files</button></>}
+      <Search label="Filter" value={filter} set={setFilter} width={130} />
+      <div className="tabs" role="group" aria-label="View">{(["columns", "list"] as const).map((v) => <button key={v} title={v === "columns" ? "Column view" : "List view"} aria-label={v === "columns" ? "Column view" : "List view"} aria-pressed={view === v} onClick={() => { localStorage.setItem("files.view", v); setView(v); }}><Icon n={v} /></button>)}</div>
+      <button className="btn main-action" onClick={async () => void upload((await ui.run(() => call("pick", "files"))) ?? [], side ?? dir)}><Icon n="upload" />Send files</button>
     </div>
-    <div className={two ? "panes" : "one"}>{two && <LocalPane ui={ui} send={upload} receive={(l, d) => void download(d, l)} tick={fetched} />}
-    <Drop hint={`Send to ${dir === "/" ? "the SD card" : dir}`} onFiles={(l) => void drop(l)}>
-      {error ? <Empty icon="warn"><p>{error}</p><button className="btn" onClick={() => void load()}>Try again</button></Empty> : !items ? <Busy>Loading…</Busy> : !shown.length ? <Empty icon={filter ? "search" : "files"}><p>{filter ? "No name matches the filter." : "This folder is empty. Drop files here to send them."}</p></Empty> :
+    <div className="tools" role="toolbar" aria-label="Files">
+      <IconBtn n="download" label="Download" disabled={!paths.length} onClick={() => void download()} />
+      <IconBtn n="text" label="Open the text" disabled={!one || one.type === DIR || !TEXT.test(one.name)} onClick={() => void openText(paths[0])} />
+      <IconBtn n="edit" label="Rename" disabled={!one} onClick={() => void rename()} />
+      <IconBtn n="move" label="Move to another folder" disabled={!paths.length} onClick={() => setMoving(paths)} />
+      <IconBtn n="copy" label="Copy on the console" disabled={!one || one.type === DIR || s.status?.kind !== "nx2d"} onClick={() => void copy()} />
+      <IconBtn n="clip" label="Copy the SD path" disabled={!paths.length} onClick={() => void ui.run(() => navigator.clipboard.writeText(paths.join("\n")), "Copied")} />
+      <IconBtn n="hash" label="Checksum" disabled={!one || one.type === DIR || s.status?.kind === "ftp"} onClick={() => void checksum()} />
+      <IconBtn n="trash" label="Move to the trash (Del)" danger disabled={!paths.length} onClick={() => void remove()} />
+      <IconBtn n="shred" label="Delete for good" danger disabled={!paths.length} onClick={() => void remove(true)} />
+      <hr />
+      <IconBtn n="star" label={places.pins.includes(starred) ? "Unpin this folder" : "Pin this folder"} disabled={starred === "/"} keep={{ "aria-pressed": places.pins.includes(starred) }} onClick={() => places.toggle(starred)} />
+      <IconBtn n="folderAdd" label="New folder" onClick={() => void makeFolder()} />
+      <IconBtn n="folderUp" label="Send a folder" onClick={() => void (async () => upload((await ui.run(() => call("pick", "folder"))) ?? [], side ?? dir))()} />
+      <IconBtn n="history" label="Deleted files" onClick={() => setTrash(true)} />
+      <hr />
+      <IconBtn n="panes" label="Show this computer beside the card" keep={{ "aria-pressed": two }} onClick={() => { localStorage.setItem("files.two", two ? "" : "1"); setTwo(!two); }} />
+      <Refresh onClick={() => void load()} />
+      <span className="dim small num count">{paths.length > 0 && <>{paths.length} selected{total > 0 && `, ${size(total)}`}</>}</span>
+    </div>
+    <div className={`folders ${two ? "panes" : "one"}`}>{two && <LocalPane ui={ui} send={upload} receive={(l, d) => void download(d, l)} tick={fetched} />}
+    <Drop hint={`Send to ${dir === "/" ? "the SD card" : dir}`} onFiles={(l) => void drop(l)} bare={columns}>
+      {columns ? <div className="finder">{places.pins.length > 0 && <nav className="pins" aria-label="Pinned folders"><b className="dim small">Pinned</b>{places.pins.map((d) => <button key={d} title={d} className={`cell ${d === dir ? "trail" : ""}`} {...into(d)} onClick={() => go(d)} onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, items: [{ label: "Unpin this folder", n: "star", run: () => places.toggle(d) }] }); }}><span className="kind dir"><Icon n="files" size={16} /></span><span className="cut">{base(d)}</span></button>)}</nav>}
+        <Columns label="SD card" cols={cols} at={dir} picked={new Set(paths)} into={into} open={(c) => { if (c.dir) go(c.path); else if (TEXT.test(c.name)) void openText(c.path); }}
+          pick={(col, c, how) => { if (how === "one" || col.dir !== dir) go(col.dir, [c.name]); else toggle(c.name, how === "range"); }}
+          drag={(c) => dragProps(() => (above(c.path) === dir && picked.has(c.name) ? paths : [c.path]))}
+          menu={(col, c, e) => { e.preventDefault(); const at = { x: e.clientX, y: e.clientY }; if (col.dir !== dir || !picked.has(c.name)) go(col.dir, [c.name]); setAsked(at); }}
+          end={one && one.type !== DIR && <FileCard c={{ name: one.name, path: paths[0], dir: false, size: one.size }}>{TEXT.test(one.name) && <button className="btn" onClick={() => void openText(paths[0])}><Icon n="text" />Open</button>}<button className="btn" onClick={() => void download()}><Icon n="download" />Download</button></FileCard>} /></div>
+      : error ? <Empty icon="warn"><p>{error}</p><button className="btn" onClick={() => void load()}>Try again</button></Empty> : !items ? <Busy>Loading…</Busy> : !shown.length ? <Empty icon={filter ? "search" : "files"}><p>{filter ? "No name matches the filter." : "This folder is empty. Drop files here to send them."}</p></Empty> :
         <table><thead><tr><th className="c"><input type="checkbox" aria-label="Select all" checked={picked.size > 0 && picked.size === shown.length} onChange={(e) => setPicked(new Set(e.target.checked ? shown.map((x) => x.name) : []))} /></th><th aria-sort={sort.by !== "name" ? undefined : sort.up ? "ascending" : "descending"}>{head("name", "Name")}</th><th className="r" style={{ width: 120 }} aria-sort={sort.by !== "size" ? undefined : sort.up ? "ascending" : "descending"}>{head("size", "Size")}</th></tr></thead>
           <tbody>{shown.map((e) => <tr key={e.name} data-name={e.name} {...(e.type === DIR ? into(join(dir, e.name)) : {})} className={picked.has(e.name) ? "pick" : ""} onClick={(ev) => toggle(e.name, ev.shiftKey)} onDoubleClick={() => { if (e.type === DIR) setDir(join(dir, e.name)); }}
             onContextMenu={(ev) => { ev.preventDefault(); const at = { x: ev.clientX, y: ev.clientY }; if (!picked.has(e.name)) setPicked(new Set([e.name])); setAsked(at); }}
-            draggable onDragStart={(ev) => { const l = picked.has(e.name) ? paths : [join(dir, e.name)]; if (ready === JSON.stringify(l)) { ev.preventDefault(); setReady(""); void drag(l); return; } held.current = l; ev.dataTransfer.setData(DRAG, JSON.stringify({ from: "card", paths: l } satisfies Dragged)); ev.dataTransfer.setData(FROM_CARD, "1"); ev.dataTransfer.effectAllowed = "copyMove"; }}
-            onDragEnd={(ev) => { held.current = []; setTarget(null); if (ev.dataTransfer.dropEffect === "none" && (ev.clientX <= 0 || ev.clientY <= 0 || ev.clientX >= innerWidth || ev.clientY >= innerHeight)) void drag(picked.has(e.name) ? paths : [join(dir, e.name)]); }}>
+            {...dragProps(() => (picked.has(e.name) ? paths : [join(dir, e.name)]))}>
             <td className="c"><input type="checkbox" aria-label={`Select ${e.name}`} checked={picked.has(e.name)} onClick={(ev) => { ev.stopPropagation(); toggle(e.name, ev.shiftKey); }} readOnly /></td>
             <td title={e.name}><span className={`kind ${e.type === DIR ? "dir" : ""}`}><Icon n={e.type === DIR ? "files" : fileIcon(e.name)} size={17} /></span>{e.type === DIR ? <button className="link folder" onClick={(ev) => { ev.stopPropagation(); setDir(join(dir, e.name)); }}>{e.name}</button> : TEXT.test(e.name) ? <button className="link" onClick={(ev) => { ev.stopPropagation(); void openText(join(dir, e.name)); }}>{e.name}</button> : e.name}</td>
             <td className="r num dim">{e.type === DIR ? "" : size(e.size)}</td></tr>)}</tbody></table>}
@@ -348,7 +415,7 @@ const folder = (p: string): string => p.slice(0, p.lastIndexOf("/")) || "/";
 const clock = (s: number): string => { const p = (n: number): string => String(n).padStart(2, "0"), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h}:${p(m)}:${p(s % 60)}` : `${m}:${p(s % 60)}`; };
 /** Bytes a second: now, or over the whole transfer once it is done. */
 const speed = (j: Job, now: number): number | null => { const t = spent(j, now); return j.state === "active" ? j.rate || null : j.state === "done" && t > 2 ? Math.round(j.size / t) : null; };
-const Stamp = ({ ms }: { ms: number }): ReactNode => <time className="small num" dateTime={new Date(ms).toISOString()} title={new Date(ms).toLocaleString(undefined, { dateStyle: "full", timeStyle: "medium" })}>{when(ms)}</time>;
+const Stamp = ({ ms }: { ms: number }): ReactNode => <time className="small num" dateTime={new Date(ms).toISOString()} title={new Date(ms).toLocaleString(LANG, { dateStyle: "full", timeStyle: "medium" })}>{when(ms)}</time>;
 function JobRow({ j, ui, now, first }: { j: Job; ui: Ui; now: number; first: boolean }) {
   const q = (op: string) => () => void ui.run(() => call("queue", op, j.id));
   const still = stalled(j, now), took = spent(j, now), rate = speed(j, now), pct = j.size ? Math.floor((j.done / j.size) * 100) : 0;
@@ -470,7 +537,7 @@ function Library({ s, ui, reveal }: { s: AppState; ui: Ui; reveal(p: string): vo
   const act: EntryActions = { busy: busy || opening, launch: (it, title, old) => { setOpening(true); void launchApp(ui, it.path, title, old).finally(() => setOpening(false)); }, reveal, remove: (it, title) => void remove(it, title) };
   return <><div className="head"><h1>Apps</h1>{reading && items && <span className="dim small" role="status" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span className="spin" />Checking the card</span>}<button className="btn" onClick={() => setTrash(true)}><Icon n="trash" />Trash</button><Refresh onClick={() => void load(true)} /></div>{trash && <TrashDialog ui={ui} close={() => setTrash(false)} changed={() => void load()} />}
     <div className="body">
-      <ShelfBar what="apps" q={q} setQ={setQ} view={view} setView={setView} sorts={[{ label: "Name", by: "name" }, ...APP_HEADS]} order={order} setOrder={setOrder} />
+      <ShelfBar what="Search apps" q={q} setQ={setQ} view={view} setView={setView} sorts={[{ label: "Name", by: "name" }, ...APP_HEADS]} order={order} setOrder={setOrder} />
       {items && <p className="dim small sum">{shown.length} {shown.length === 1 ? "app" : "apps"}, {size(shown.reduce((n, i) => n + i.size, 0))}</p>}
       {!items ? <Busy>Scanning the SD card…</Busy> : shown.length ? <Shelf key={view} view={view} first="App" heads={APP_HEADS} order={order} setOrder={setOrder}>{shown.map((i) => <Entry key={i.path} it={i} known={metas.get(metaKey(i))} act={act} />)}</Shelf> : <Empty icon="library"><p>{q ? "Nothing matches." : `No homebrew found in ${s.settings.libraryFolders.join(", ")}. You can add folders in Settings.`}</p></Empty>}</div></>;
 }
@@ -594,7 +661,7 @@ function AppNotes({ a, m, ui, close }: { a: Listed; m: Installed; ui: Ui; close(
   useEffect(() => { let on = true; call("storeNotes", a.key, m.version).then((x) => { if (on) setL(x); }, (e: Error) => { if (on) setError(e.message); }); return () => { on = false; }; }, [a.key, m.version]);
   const open = (u: string): void => void ui.run(() => call("openLink", u));
   return <Modal wide label="Release notes" onClose={close}><h1>What's new in {m.title}</h1><p className="dim">{m.version ? `You have ${m.version}. ` : ""}The newest version is {m.latest}.</p>
-    <div className="sel" style={{ maxHeight: "55vh", overflow: "auto" }}>{error ? <p>{error}</p> : !l ? <Busy>Loading…</Busy> : !l.length ? <p className="dim">This project has no release notes.</p> : l.map((r) => <section key={r.tag} style={{ marginBottom: 18 }}><h2>{r.tag}{r.published && <span className="dim small"> {new Date(r.published).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>}</h2>{r.notes.trim() ? <Markdown text={r.notes} open={open} /> : <p className="dim">This release has no notes.</p>}</section>)}</div>
+    <div className="sel" style={{ maxHeight: "55vh", overflow: "auto" }}>{error ? <p>{error}</p> : !l ? <Busy>Loading…</Busy> : !l.length ? <p className="dim">This project has no release notes.</p> : l.map((r) => <section key={r.tag} style={{ marginBottom: 18 }}><h2>{r.tag}{r.published && <span className="dim small"> {new Date(r.published).toLocaleDateString(LANG, { dateStyle: "medium" })}</span>}</h2>{r.notes.trim() ? <Markdown text={r.notes} open={open} /> : <p className="dim">This release has no notes.</p>}</section>)}</div>
     <footer><button className="btn" onClick={() => open(a.key.startsWith("github.com/") ? `https://${a.key}/releases` : a.link)}><Icon n="external" />{a.key.startsWith("github.com/") ? "Open on GitHub" : "Open project page"}</button><button className="btn" onClick={close}>Close</button></footer></Modal>;
 }
 function Store({ s, ui }: { s: AppState; ui: Ui }) {
@@ -683,11 +750,11 @@ function Store({ s, ui }: { s: AppState; ui: Ui }) {
 
   return <><div className="head"><h1>Store</h1>{busy ? <span className="spin" role="status" aria-label="Working" /> : <Refresh onClick={() => void (async () => { setBusy(true); await load(true); await loadMine(); setBusy(false); })()} />}<IconBtn n="cog" label="Store sources" onClick={() => setSettings(true)} /></div>
     <div className="body">
-      <ShelfBar what={only && mine ? `${mine.length} installed ${mine.length === 1 ? "app" : "apps"}` : "apps"} q={q} setQ={setQ} view={view} setView={setView} order={only ? mineOrder : order} setOrder={only ? setMineOrder : setOrder} sorts={only ? [{ label: "Name", by: "name" }, ...MINE_HEADS] : [{ label: "Name", by: "name" }, ...STORE_HEADS, { label: "Rising this week", by: "rising", down: true }, { label: "Newest release", by: "newest", down: true }]}>
+      <ShelfBar what={!only || !mine ? "Search apps" : mine.length === 1 ? "Search 1 installed app" : `Search ${mine.length} installed apps`} q={q} setQ={setQ} view={view} setView={setView} order={only ? mineOrder : order} setOrder={only ? setMineOrder : setOrder} sorts={only ? [{ label: "Name", by: "name" }, ...MINE_HEADS] : [{ label: "Name", by: "name" }, ...STORE_HEADS, { label: "Rising this week", by: "rising", down: true }, { label: "Newest release", by: "newest", down: true }]}>
         <select aria-label="Category" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{["Games", "Emulators", "Media", "Tools", "System", "Network", "Other"].map((c) => <option key={c}>{c}</option>)}</select><button className="btn filter" aria-pressed={only} onClick={() => setOnly(!only)}>{only && <Icon n="check" />}Installed{updates > 0 && <span className="badge" title={`${updates} ${updates === 1 ? "update" : "updates"}`}>{updates}</span>}</button></ShelfBar>
       {!only && <>
         {!on && <p className="note">Connect to a console to install apps.</p>}
-        {front && <p className="dim small" style={{ marginBottom: 8 }}>{shown.length} apps.{front.unread > 0 && ` ${front.unread} linked projects are still to be looked up on GitHub.`}{front.waitUntil && ` GitHub allows more lookups at ${new Date(front.waitUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`}{order.by === "rising" && " Weekly changes appear once the app has numbers from two days."}</p>}
+        {front && <p className="dim small" style={{ marginBottom: 8 }}>{shown.length} apps.{front.unread > 0 && ` ${front.unread} linked projects are still to be looked up on GitHub.`}{front.waitUntil && ` GitHub allows more lookups at ${new Date(front.waitUntil).toLocaleTimeString(LANG, { hour: "2-digit", minute: "2-digit" })}.`}{order.by === "rising" && " Weekly changes appear once the app has numbers from two days."}</p>}
         {!front ? <Busy>Loading the catalogs…</Busy> : shown.length ? <Shelf view={view} first="App" heads={STORE_HEADS} order={order} setOrder={setOrder}>{shown.map((a) => { const has = a.packages.some((x) => have.has(x.key)), up = a.packages.some((x) => have.get(x.key)?.state === "update"), version = a.packages.length === 1 ? a.packages[0].version : null, old = up && version ? have.get(a.packages[0].key) : undefined, news = old && <button className="link new" title="What's new" onClick={() => setNews({ a, m: old })}>{version}</button>; return <Item key={a.key} art={<AppIcon a={a} />} title={a.title} open={() => setOpen(a.key)}
           sub={view === "grid" ? a.author : <span title={a.description}>{a.description || a.author}</span>} tag={has && <span className={`tag ${up ? "up" : ""}`}>{up ? "Update" : "Installed"}</span>} cells={[a.author, news ?? version, ...counts(a)]} facts={[news ?? version, <Numbers a={a} />]}
           actions={a.packages.length > 1 ? <button className="btn" onClick={() => setOpen(a.key)}>{a.packages.length} apps</button> : action(a, a.packages[0])} />; })}</Shelf> : <Empty icon="search"><p>No app matches.</p></Empty>}</>}
@@ -882,7 +949,7 @@ function KaihenPage({ s, ui }: { s: AppState; ui: Ui }) {
   </div></Drop></>;
 }
 
-const day = (t: number): string => new Date(t).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+const day = (t: number): string => new Date(t).toLocaleDateString(LANG, { year: "numeric", month: "short", day: "numeric" });
 /** turn: grows when the page is asked to look again. */
 function Version({ s, ui, turn }: { s: AppState; ui: Ui; turn: number }) {
   const top = useRef<HTMLDivElement>(null);
@@ -928,7 +995,7 @@ function Version({ s, ui, turn }: { s: AppState; ui: Ui; turn: number }) {
         <div className="row"><dl className="facts">
           {exact && fact("Fork", <><button className="link" onClick={() => void call("openLink", `https://github.com/${cur!.repo}`)}>{cur!.repo}</button>{k.alsoIn.length > 0 && <span className="dim">, same files as {k.alsoIn.join(", ")}</span>}</>)}
           {exact && fact("Released", day(cur!.published))}
-          {k.installedAt !== null && fact("Installed", k.dateFrom === "seen" ? <>Not recorded<span className="dim">, first seen here {new Date(k.installedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span></> : <>{new Date(k.installedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}<span className="dim">{k.dateFrom === "card" ? ", from the file's date" : ", with this app"}</span></>)}
+          {k.installedAt !== null && fact("Installed", k.dateFrom === "seen" ? <>Not recorded<span className="dim">, first seen here {new Date(k.installedAt).toLocaleString(LANG, { dateStyle: "medium", timeStyle: "short" })}</span></> : <>{new Date(k.installedAt).toLocaleString(LANG, { dateStyle: "medium", timeStyle: "short" })}<span className="dim">{k.dateFrom === "card" ? ", from the file's date" : ", with this app"}</span></>)}
           {fact("Library set", <>{k.version ?? "No version given"}{k.libs.length > 0 && <span className="dim">, {k.libs.map((l) => `${l.name} ${l.version}`).join(", ")}</span>}</>)}
           {fact("Menu", k.menu ? k.menu.own ? "kaiHEN's own hbmenu" : `${k.menu.title} ${k.menu.version}` : "Missing")}
           {k.missing.length > 0 && fact("Missing files", <span style={{ color: "var(--bad)" }}>{k.missing.join(", ")}</span>)}
@@ -976,7 +1043,7 @@ function Backups({ s, ui }: { s: AppState; ui: Ui }) {
   };
   return <><div className="head"><h1>Backups</h1><button className="btn" onClick={() => void ui.run(() => call("open", "backups"))}><Icon n="external" />Open folder</button><button className="btn main-action" disabled={!ids.length || running} onClick={() => void ui.run(() => call("backupStart", ids), "Backup started")}><Icon n="backups" />{running ? "Backing up…" : "Back up now"}</button></div><div className="body">
     {s.restoreError && <div className="note" role="alert">{s.restoreError}</div>}{busy && <div className="note" role="status">{busy}…</div>}
-    <ShelfBar what="backups" q={q} setQ={setQ} sorts={[{ label: "Name", by: "name" }, ...BACKUP_HEADS]} order={order} setOrder={setOrder}><select aria-label="Type" value={kinds.includes(kind as ItemKind) ? kind : "all"} onChange={(e) => setKind(e.target.value as ItemKind | "all")}><option value="all">All types</option>{kinds.map((k) => <option key={k} value={k}>{KINDS[k]}</option>)}</select></ShelfBar>
+    <ShelfBar what="Search backups" q={q} setQ={setQ} sorts={[{ label: "Name", by: "name" }, ...BACKUP_HEADS]} order={order} setOrder={setOrder}><select aria-label="Type" value={kinds.includes(kind as ItemKind) ? kind : "all"} onChange={(e) => setKind(e.target.value as ItemKind | "all")}><option value="all">All types</option>{kinds.map((k) => <option key={k} value={k}>{KINDS[k]}</option>)}</select></ShelfBar>
     {!items ? <Busy>Looking at your backups…</Busy> : !shown.length ? <Empty icon="backups"><p>{items.length ? "No backup matches." : "No backups yet."}</p></Empty> :
       <Shelf view="list" first="Item" heads={BACKUP_HEADS} order={order} setOrder={setOrder}>{shown.map((i) => <Item key={i.key} title={i.title} sub={i.kind === "save" ? (i.user === "shared" ? "All users" : i.user || "Unknown user") : i.path} art={<span className="mark"><Icon n={KIND_ICON[i.kind]} /></span>}
         cells={[KINDS[i.kind], String(i.versions.length), size(i.versions[0].bytes), when(i.versions[0].created)]} facts={[]} actions={<button className="btn" disabled={!!busy} onClick={() => setOpen(i.key)}>Restore</button>} />)}</Shelf>}
@@ -1055,7 +1122,7 @@ function App() {
     const say: Ui["say"] = (t, bad = false, act) => setToast({ t, bad, act });
     return { say, ask: (a) => new Promise((r) => setAsk({ ask: a, end: (x) => { setAsk(null); r(x); } })), run: async (f, done) => { try { const r = await f(); if (done) say(done); return r; } catch (e) { say((e as Error).message, true); return undefined; } } };
   }, []);
-  useEffect(() => { const off = window.nx2.onState(setS); void call("getState").then(setS); return off; }, []);
+  useEffect(() => { const off = onState(setS); void call("getState").then(setS); return off; }, []);
   useEffect(() => { if (!toast || toast.bad) return; const t = setTimeout(() => setToast(null), toast.act ? 9000 : 4000); return () => clearTimeout(t); }, [toast]);
   useEffect(() => setToast(null), [page]);
   const offer = s?.helperOffer && !s.connecting && !ask ? s.status?.host : undefined, askedFor = useRef("");
@@ -1080,6 +1147,7 @@ function App() {
   }, [theme]);
   const host = s?.status?.host;
   useEffect(() => { if (host) started = true; }, [host]); // from now on the user chooses
+  
   useEffect(() => { setDir("/"); setPage(host ? "home" : "files"); setApps([]); }, [host]);
   const idle = !s?.jobs.some((j) => ["active", "verifying", "waiting"].includes(j.state));
   useEffect(() => { if (over === "palette" && host && !apps.length && idle) void call("libraryLast").then((l) => l?.items ?? call("library")).then((l) => setApps(l.filter((x) => x.kind === "homebrew")), () => {}); }, [over, host, apps.length, idle]);
@@ -1126,7 +1194,7 @@ function App() {
   </aside><main className="main">
     <UpdateLine s={s} ui={ui} />
     {s.status && !s.status.cable && s.usb.phase === "ready" && !s.connecting && <div className="note split" style={{ margin: "12px 20px 0" }}><span style={{ flex: 1 }}>A Switch 2 is connected by USB cable.</span><button className="link" onClick={() => void ui.run(() => call("connect", "usb"))}>Use the cable</button></div>}
-    {st?.note && <div className="note split" style={{ margin: "12px 20px 0" }}><span>{st.note}</span>{st.cable && !st.host.startsWith("usb-") && s.usb.phase !== "ready" && <button className="link" disabled={!!s.connecting} onClick={() => void ui.run(() => call("connect", st.host))}>{s.connecting ? "Connecting…" : "Use the network"}</button>}{/SW2Transfer.*password/i.test(st.note) && <button className="link" onClick={() => void ui.run(() => enterSw2Password(ui, st.host))}>Enter it</button>}</div>}
+    {st?.note && <div className="note split" style={{ margin: "12px 20px 0" }}><span>{st.note}</span>{st.cable && !st.host.startsWith("usb-") && s.usb.phase !== "ready" && <button className="link" disabled={!!s.connecting} onClick={() => void ui.run(() => call("connect", st.host))}>{s.connecting ? "Connecting…" : "Use the network"}</button>}{/SW2Transfer.*password/i.test(english(st.note)) && <button className="link" onClick={() => void ui.run(() => enterSw2Password(ui, st.host))}>Enter it</button>}</div>}
     {s.task && <div className="note split" style={{ margin: "12px 20px 0" }} role="status"><span className="cut">{s.task.what}: {s.task.detail}</span><button className="link" onClick={() => void call("taskCancel")}>Cancel</button></div>}
     <Fence key={page}>{!st && !local ? <Connect s={s} ui={ui} /> : page === "store" ? <Store s={s} ui={ui} /> : page === "transfers" ? <Transfers s={s} ui={ui} /> : page === "log" ? <LogPage s={s} ui={ui} save={() => void exportLogs(ui)} /> : page === "credits" ? <Credits s={s} ui={ui} /> : page === "settings" ? <SettingsPage s={s} ui={ui} leave={() => void leave()} /> : page === "games" ? <Games s={s} ui={ui} /> : page === "home" ? <Home s={s} ui={ui} steps={<HelperPanel s={s} ui={ui} />} companion={<HelperSection s={s} ui={ui} showLog={() => setPage("log")} />} go={(p) => setPage(p as Page)} /> : page === "mods" ? <ModsPage s={s} ui={ui} /> : page === "cheats" ? <CheatsPage s={s} ui={ui} /> : page === "captures" ? <Captures s={s} ui={ui} /> : page === "library" ? <Library s={s} ui={ui} reveal={reveal} /> : page === "plugins" ? <KaihenPage s={s} ui={ui} /> : page === "saves" ? <SavesPage s={s} ui={ui} /> : page === "backups" ? <Backups s={s} ui={ui} /> : <Files s={s} ui={ui} dir={dir} setDir={setDir} find={find} found={found} sent={() => setPage("transfers")} />}</Fence>
   </main>

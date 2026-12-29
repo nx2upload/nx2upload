@@ -67,7 +67,7 @@ export function SavesPage({ s, ui }: { s: AppState; ui: Ui }) {
   const rows = it ? [...it.home, ...it.card].sort((a, b) => (b.saved ?? 0) - (a.saved ?? 0)) : [];
   return <><div className="head"><h1>Saves</h1><button className="btn" onClick={() => void ui.run(() => call("open", "saves"))}><Icon n="external" />Open folder</button><button className="btn main-action" disabled={!all.length || !!busy} onClick={() => void many(all)}><Icon n="backups" />Back up all</button><Refresh onClick={() => void load()} /></div>
     <div className="body">
-      <ShelfBar what="saves" q={q} setQ={setQ} view={view} setView={setView} sorts={[{ label: "Name", by: "name" }, ...HEADS]} order={order} setOrder={setOrder} />
+      <ShelfBar what="Search saves" q={q} setQ={setQ} view={view} setView={setView} sorts={[{ label: "Name", by: "name" }, ...HEADS]} order={order} setOrder={setOrder} />
       {busy && <div className="note" role="status">{busy}…</div>}
       {list === undefined ? <Busy>Asking the console for its saves…</Busy> : list === null ? <Empty icon="saves"><p>Saves need the current nx2upload helper. Install or update it on the Home page, then restart it.</p></Empty> : !shown.length ? <Empty icon="saves"><p>{q ? "No save matches." : "The console has no game saves yet."}</p></Empty> : <>
         <p className="dim small sum">{shown.length} {shown.length === 1 ? "game" : "games"}, {size(shown.reduce((n, g) => n + g.bytes, 0))}{never > 0 && `, ${never} never backed up`}</p>
