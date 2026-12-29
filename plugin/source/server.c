@@ -1058,7 +1058,7 @@ static bool handle(client *c, int cmd, int flags, size_t plen, uint64_t a1, uint
     case CMD_STAT:
         if ((e = plat_stat(c->a, &type, &size))) return fail(c, e, "cannot read the path");
         return respond(c, 0, type == PLAT_FILE ? size : 0, (uint64_t)type, NULL, 0);
-    case CMD_CREATED: return respond(c, 0, (uint64_t)plat_created(c->a), 0, NULL, 0);
+    case CMD_CREATED: { int64_t made, saved; plat_times(c->a, &made, &saved); return respond(c, 0, (uint64_t)made, (uint64_t)saved, NULL, 0); }
     case CMD_LIST: return cmd_list(c, flags & FLAG_RECURSIVE);
     case CMD_GET: case CMD_HASH: return with_memory(c, cmd, flags, a1, a2);
     case CMD_COPY:

@@ -74,7 +74,6 @@ int plat_space(uint64_t *free_bytes, uint64_t *total_bytes);
 uint32_t plat_stay_awake(void);
 uint64_t plat_running_app(void); // 0 = HOME Menu or unknown
 void plat_times(const char *path, int64_t *made, int64_t *saved); // Unix seconds, 0 = unknown
-int64_t plat_created(const char *path); // when the file was put there, in Unix seconds; 0 = unknown
 
 // ---- kaiHEN plugins, through HEN's own service (PLUGINS.md) ----
 enum { PLUGIN_START = 1, PLUGIN_STOP, PLUGIN_RESTART, PLUGIN_FORCE_STOP, PLUGIN_FORCE_RESTART }; // HenPluginAction

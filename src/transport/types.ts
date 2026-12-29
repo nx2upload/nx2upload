@@ -3,6 +3,8 @@ import type { Readable, Writable } from "node:stream";
 
 export enum EntryType { Missing = 0, File = 1, Dir = 2 }
 export interface StatResult { size: number; type: EntryType }
+/** In milliseconds. null: not known. */
+export interface FileTimes { made: number | null; saved: number | null }
 export interface DirEntry { name: string; size: number; type: EntryType }
 export interface HashResult { crc32: number; size: number }
 export type TransportKind = "nx2d" | "s2xfer" | "sw2" | "ftp";
@@ -23,6 +25,8 @@ export interface Transport {
   close(): Promise<void>;
   info(): Promise<{ freeBytes: number | null; text: string }>;
   stat(path: string): Promise<StatResult>;
+  /** When it was made and last changed, as far as the console says. */
+  times?(path: string): Promise<FileTimes>;
   list(path: string): Promise<DirEntry[]>;
   /** Streams a file from offset to its end. Does not end the sink. Resolves to the byte count. */
   get(path: string, sink: Writable, opts?: TransferOptions): Promise<number>;

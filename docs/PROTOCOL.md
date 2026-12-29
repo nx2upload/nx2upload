@@ -35,7 +35,7 @@ for a resume.
 | 36 | COPY | path is `from NUL to`; the target must not exist |
 | 37 | PLUGINS | text, one line per running plugin: `running name` or `closing name` |
 | 38 | PLUGIN | path: the plugin's name, flags: 1 start, 2 stop, 3 restart, 4 force stop, 5 force restart. Answers when HEN has finished: v1 result, v2 stage and outcome. The helper itself accepts only 3, and answers at once. |
-| 39 | CREATED | v1: when the file was put on the card, Unix seconds, 0 = unknown |
+| 39 | CREATED | v1: when the file was put on the card, v2: when it was last changed. Unix seconds, 0 = unknown, as v2 always is before 0.1.3 |
 | 40 | AWAKE | resets the console's sleep timer once, stores nothing. v1: the system's result code |
 | 41 | LANE | a1 transfer id, a2 lane from 0. This connection then carries that lane's data, see below |
 | 42 | TITLE | flags: 1 begin (path label, a1 storage 4 or 5, a2 bytes), 2 content (path ID, a1 size; answers v1 = 1, takes the data, answers again), 3 ticket (a1, a2 sizes, then both), 4 commit (path ID of the content list), 5 abort, 6 list (JSON), 7 remove (a1 title). An install ends with its connection |

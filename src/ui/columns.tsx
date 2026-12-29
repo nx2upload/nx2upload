@@ -2,7 +2,9 @@
 // column. Files uses it for the SD card and for this computer.
 import { MouseEvent, PointerEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { fileIcon, Icon } from "./icons.js";
-import { size } from "./kit.js";
+import type { FileTimes } from "../transport/types.js";
+import { REGION } from "./i18n.js";
+import { call, size } from "./kit.js";
 
 export interface Cell { name: string; path: string; dir: boolean; size: number }
 /** One column. next: the folder in it that the following column shows. */
@@ -40,7 +42,12 @@ export function Columns({ label, cols, at, picked, pick, open, into, drag, menu,
     </div><i className="grip" onPointerDown={grip(i)} />
   </div>)}{end}</div>;
 }
-/** The last column when one file is selected. */
+/** The last column when one file is selected: what is known about it, like the preview of the Finder. */
 export function FileCard({ c, children }: { c: Cell; children: ReactNode }) {
-  return <div className="column about-file"><span className="big"><Icon n={fileIcon(c.name)} size={30} /></span><b className="sel">{c.name}</b><p className="dim small num">{size(c.size)}</p>{children}</div>;
+  const [t, setT] = useState<FileTimes | null>(null);
+  useEffect(() => { let live = true; setT(null); call("fileTimes", c.path).then((x) => { if (live) setT(x); }, () => { if (live) setT({ made: null, saved: null }); }); return () => { live = false; }; }, [c.path, c.size]);
+  const long = (ms: number): string => new Date(ms).toLocaleString(REGION, { dateStyle: "full", timeStyle: "short" });
+  return <div className="column about-file"><span className="big"><Icon n={fileIcon(c.name)} size={30} /></span><div><b className="name sel">{c.name}</b><p className="dim num">{size(c.size)}</p></div>
+    {(!t || t.made || t.saved) && <section><h3>Information</h3><dl>{(!t || t.made) && <div><dt>Created</dt><dd className="sel">{t?.made ? long(t.made) : "…"}</dd></div>}{(!t || t.saved) && <div><dt>Modified</dt><dd className="sel">{t?.saved ? long(t.saved) : "…"}</dd></div>}</dl></section>}
+    <div className="inline wrap">{children}</div></div>;
 }

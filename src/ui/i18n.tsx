@@ -17,6 +17,8 @@ const known = (l: string | null | undefined): Lang | undefined => LANGS.find(([k
 const chosen = (): Lang | undefined => known(localStorage.getItem("language")), wanted = (): Lang => chosen() ?? known(window.nx2.language || navigator.language) ?? "en";
 /** What the user chose, or else the first language of the computer. One that has no translation gives English. */
 export const LANG: Lang = wanted();
+/** For dates and numbers: the language with the country of the computer, when they go together. */
+export const REGION = [window.nx2.language, navigator.language].find((l) => l?.toLowerCase().startsWith(LANG + "-")) ?? LANG;
 document.documentElement.lang = LANG === "zh" ? "zh-Hans" : LANG;
 const words = FILES[LANG];
 

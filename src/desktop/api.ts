@@ -43,7 +43,7 @@ import { Opened, openOnConsole } from "../core/open.js";
 import { makeKey } from "../transport/ssh.js";
 import { type Cable, type UsbState, UsbTunnel } from "../transport/usb.js";
 import { type Copy, Updater, type UpdateState } from "../core/update.js";
-import { assertSdPath, basenameSd, DirEntry, EntryType, HashResult, joinSd, Transport } from "../transport/types.js";
+import { type FileTimes, assertSdPath, basenameSd, DirEntry, EntryType, HashResult, joinSd, Transport } from "../transport/types.js";
 
 export interface ModGame extends Face { mods: number }
 export interface Shell {
@@ -512,6 +512,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
 
     // ---- files ----
     list: async (p: unknown): Promise<DirEntry[]> => (await tx()).list(str(p, "path")),
+    fileTimes: async (p: unknown): Promise<FileTimes> => (await (await quiet()).times?.(str(p, "path"))) ?? { made: null, saved: null },
     check: async (paths: unknown, op: "write" | "remove"): Promise<Verdict> => {
       const v = strs(paths, "path").map((p) => checkChange(p, op === "remove" ? "remove" : "write"));
       return v.find((x) => x.level === "deny") ?? v.find((x) => x.level === "confirm") ?? { level: "ok" };

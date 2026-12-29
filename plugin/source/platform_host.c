@@ -126,7 +126,6 @@ void plat_closedir(plat_dir *d) { closedir(d->d); free(d); }
 int plat_space(uint64_t *f, uint64_t *t) { struct statvfs s; if (statvfs(g_root, &s)) return errno; *f = (uint64_t)s.f_bavail * s.f_frsize; *t = (uint64_t)s.f_blocks * s.f_frsize; return 0; }
 uint64_t plat_running_app(void) { return 0; }
 void plat_times(const char *p, int64_t *made, int64_t *saved) { struct stat st; FULL(f, p); *made = *saved = stat(f, &st) ? 0 : (int64_t)st.st_mtime; }
-int64_t plat_created(const char *p) { struct stat st; FULL(f, p); return stat(f, &st) ? 0 : (int64_t)st.st_mtime; }
 
 // Stands in for HEN: a plugin whose folder holds its .nso can be started. "stubborn" closes
 // only when it is forced, and "broken" does not start.

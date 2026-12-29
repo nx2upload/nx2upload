@@ -1201,7 +1201,7 @@
  "Saves of {0}": "Partidas de {0}",
  "User": "Usuario",
  "Origin": "Origen",
- "Created": "Creada",
+ "Created": "Creación",
  "Last played with nx2-flow": "Usada por última vez con nx2-flow",
  "A restore was cut off. Choose Undo restore before you play.": "Una restauración se cortó. Elige «Deshacer restauración» antes de jugar.",
  "To HOME": "A HOME",
@@ -1589,5 +1589,7 @@
  "SW2Transfer gives SHA-256 checksums only": "SW2Transfer solo da sumas SHA-256",
  "unsafe SD path ({0}): {1}": "ruta de SD insegura ({0}): {1}",
  "a frame is not whole": "una trama está incompleta",
- "Refused: {0}. {1}": "Rechazado: {0}. {1}"
+ "Refused: {0}. {1}": "Rechazado: {0}. {1}",
+ "Information": "Información",
+ "Modified": "Modificación"
 }

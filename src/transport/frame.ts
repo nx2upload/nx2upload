@@ -5,7 +5,7 @@ import { createHmac } from "node:crypto";
 import net from "node:net";
 import type { Readable, Writable } from "node:stream";
 import { crc32 } from "node:zlib";
-import {
+import { type FileTimes,
   AbortedError, assertSdPath, DirEntry, EntryType, HashResult, IntegrityError, RemoteError,
   StatResult, TransferOptions, Transport,
 } from "./types.js";
@@ -475,6 +475,10 @@ export class Nx2dClient extends FrameClient {
   /** Resets the console's sleep timer. Returns 0 or the system's result code. */
   async stayAwake(): Promise<number> { return (await this.command(Cmd.AWAKE, "")).v1; }
   async sysinfo(): Promise<SysInfo> { return JSON.parse((await this.command(Cmd.SYSINFO, "")).payload.toString("utf8")) as SysInfo; }
+  async times(path: string): Promise<FileTimes> {
+    assertSdPath(path);
+    try { const r = await this.command(Cmd.CREATED, path); return { made: r.v1 * 1000 || null, saved: r.v2 * 1000 || null }; } catch (e) { if (e instanceof RemoteError) return { made: null, saved: null }; throw e; }
+  }
   async created(path: string): Promise<number | null> {
     assertSdPath(path);
     try { return (await this.command(Cmd.CREATED, path)).v1 * 1000 || null; } catch (e) { if (e instanceof RemoteError) return null; throw e; } // an older helper

@@ -1589,5 +1589,7 @@
  "SW2Transfer gives SHA-256 checksums only": "SW2TransferのチェックサムはSHA-256だけです",
  "unsafe SD path ({0}): {1}": "安全でないSDパス（{0}）: {1}",
  "a frame is not whole": "データフレームが不完全です",
- "Refused: {0}. {1}": "拒否されました: {0}。{1}"
+ "Refused: {0}. {1}": "拒否されました: {0}。{1}",
+ "Information": "情報",
+ "Modified": "変更日"
 }

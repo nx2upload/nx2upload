@@ -3,7 +3,7 @@
 import { Client, FTPError } from "basic-ftp";
 import { Readable, Transform, Writable } from "node:stream";
 import { crc32 } from "node:zlib";
-import { AbortedError, assertSdPath, basenameSd, DirEntry, dirnameSd, EntryType, HashResult, RemoteError, StatResult, TransferOptions, Transport } from "./types.js";
+import { type FileTimes, AbortedError, assertSdPath, basenameSd, DirEntry, dirnameSd, EntryType, HashResult, RemoteError, StatResult, TransferOptions, Transport } from "./types.js";
 
 export const FTP_PORT = 5000;
 /** OunceShell, the file manager that comes with kaiHEN: its - button starts an FTP server here. */
@@ -75,6 +75,11 @@ export class FtpTransport implements Transport {
     assertSdPath(path);
     const l = await this.again(() => this.run((c) => c.list(path)));
     return l.filter((e) => e.name !== "." && e.name !== "..").map((e) => ({ name: e.name, size: e.isDirectory ? 0 : e.size, type: e.isDirectory ? EntryType.Dir : EntryType.File }));
+  }
+  async times(path: string): Promise<FileTimes> {
+    assertSdPath(path);
+    const l = await this.again(() => this.run((c) => c.list(dirnameSd(path))));
+    return { made: null, saved: l.find((e) => e.name === basenameSd(path))?.modifiedAt?.getTime() ?? null };
   }
   /** Lists the parent, because FTP errors do not tell "missing" from other failures. */
   async stat(path: string): Promise<StatResult> {

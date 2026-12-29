@@ -4,7 +4,7 @@
 import http from "node:http";
 import type { Readable, Writable } from "node:stream";
 import { crc32 } from "node:zlib";
-import { AbortedError, assertSdPath, basenameSd, DirEntry, dirnameSd, EntryType, HashResult, RemoteError, StatResult, TransferOptions, Transport } from "./types.js";
+import { type FileTimes, AbortedError, assertSdPath, basenameSd, DirEntry, dirnameSd, EntryType, HashResult, RemoteError, StatResult, TransferOptions, Transport } from "./types.js";
 
 export const SW2_PORT = 6967;
 const CHUNK = 2 << 20, CONNECTIONS = 8; // the fastest in its author's tests
@@ -84,6 +84,11 @@ export class Sw2Client implements Transport {
     // It also offers system storage, under "/:". Nothing here may go there: assertSdPath refuses
     // the colon in every call, and such entries are not shown.
     return j.entries.filter((e) => !String(e.name).includes(":")).map((e) => ({ name: String(e.name), size: e.dir ? 0 : Number(e.size) || 0, type: e.dir ? EntryType.Dir : EntryType.File }));
+  }
+  async times(path: string): Promise<FileTimes> {
+    assertSdPath(path);
+    const j = await this.api<{ entries: Array<{ name: string; created?: number; modified?: number }> }>("GET", "list", { path: dirnameSd(path) }), e = j.entries.find((x) => x.name === basenameSd(path));
+    return { made: Number(e?.created) * 1000 || null, saved: Number(e?.modified) * 1000 || null };
   }
   /** Lists the parent. When that fails, its own parent says whether it is missing. */
   async stat(path: string): Promise<StatResult> {

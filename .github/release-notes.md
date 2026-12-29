@@ -2,6 +2,7 @@
 
 - **Six languages:** English, German, Spanish, Japanese, Korean and Chinese (Simplified). The app follows your computer's language. You can choose another one in Settings.
 - **Files in columns**, like Finder: click a folder and it opens beside the last one. Drag files between columns, onto folders, and to or from your computer. The list view is still there.
+- **Select a file** to see its size and when it was created and changed.
 - **Every action on Files has its own button**, and one click on the star pins a folder.
 - **Faster transfers over Wi-Fi**, with [SW2Transfer](https://github.com/Rodpad/SW2Transfer) by Rodpad inside the helper. Turn it on under Home in the app, or in nx2uploader Companion. Large files then go over many connections at once, and an interrupted one still continues.
 - **SW2Transfer's web page, command line and FTP** come with it, for phones and other computers on your network. A password protects them.

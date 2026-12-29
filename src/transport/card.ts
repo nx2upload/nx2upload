@@ -5,7 +5,7 @@ import * as fs from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { crc32 } from "node:zlib";
-import { assertSdPath, DirEntry, EntryType, HashResult, RemoteError, StatResult, TransferOptions, Transport } from "./types.js";
+import { type FileTimes, assertSdPath, DirEntry, EntryType, HashResult, RemoteError, StatResult, TransferOptions, Transport } from "./types.js";
 
 export class CardTransport implements Transport {
   readonly kind = "ftp";
@@ -27,6 +27,7 @@ export class CardTransport implements Transport {
     if (s && !s.isFile() && !s.isDirectory()) throw new Error(`${p} is not a normal file`);
     return s ? { type: s.isDirectory() ? EntryType.Dir : EntryType.File, size: s.isDirectory() ? 0 : s.size } : { type: EntryType.Missing, size: 0 };
   }
+  async times(p: string): Promise<FileTimes> { const s = await fs.lstat(this.at(p)); return { made: s.birthtimeMs || null, saved: s.mtimeMs || null }; }
   async list(p: string): Promise<DirEntry[]> {
     const out: DirEntry[] = [];
     for (const e of await fs.readdir(this.at(p), { withFileTypes: true })) if (e.isFile() || e.isDirectory()) out.push({ name: e.name, type: e.isDirectory() ? EntryType.Dir : EntryType.File, size: e.isFile() ? (await fs.stat(join(this.at(p), e.name))).size : 0 });

@@ -232,10 +232,6 @@ void plat_times(const char *p, int64_t *made, int64_t *saved) {
     *made = ok ? (int64_t)t.created : 0;
     *saved = ok ? (int64_t)t.modified : 0;
 }
-int64_t plat_created(const char *p) {
-    FsTimeStampRaw t = {0};
-    return R_SUCCEEDED(fsFsGetFileTimeStampRaw(&g_sd, P(p).s, &t)) && t.is_valid ? (int64_t)t.created : 0;
-}
 
 // A session with HEN, opened the way PLUGINS.md describes for plugins, and closed after each
 // use: HEN may replace itself (a reload), which ends the sessions with the old one.
