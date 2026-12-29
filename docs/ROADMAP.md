@@ -36,13 +36,13 @@ There are no dates: this is made in spare time, and plans change. Is something m
 | Steadier FTP: fewer connections, and a new one when one drops | 0.1.2 |
 | Backups item by item, with every version restored on its own | 0.1.2 |
 | Transfers as a table, with duration, start and end | 0.1.2 |
-| USB cable instead of Wi-Fi, for everything, while nx2uploader Companion is open | 0.1.1 |
+| USB cable instead of Wi-Fi, for everything, while nx2upload Companion is open | 0.1.1 |
 | First-time setup without Wi-Fi, from a zip for the SD card | 0.1.1 |
 | The helper answers again by itself after the console loses its network | 0.1.1 |
 | One row per plugin in the kaiHEN list, also with a second copy on the card | 0.1.1 |
 | Console programs built on GitHub, like the desktop app | 0.1.1 |
 | Files, homebrew store, games, saves, mods, cheats, captures and kaiHEN in one app | 0.1.0 |
-| nx2uploader Companion and the background helper for the console | 0.1.0 |
+| nx2upload Companion and the background helper for the console | 0.1.0 |
 | Updates from within the app | 0.1.0 |
 
 ## Not planned

@@ -1,4 +1,4 @@
-# nx2uploader Companion on the console
+# nx2upload Companion on the console
 
 Two programs with one version: `nx2upload.nro`, the app for the homebrew menu (`app/`), and
 `nx2upload.nso`, the helper (`source/`). The app works without the helper, and the helper without the

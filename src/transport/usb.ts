@@ -1,4 +1,4 @@
-// The USB cable. nx2uploader Companion, when it is open, passes connections on to the helper on
+// The USB cable. nx2upload Companion, when it is open, passes connections on to the helper on
 // the same console. Here a local port stands for the helper's port, so everything else works as
 // over the network, with the helper's access token as always. See docs/PROTOCOL.md, "Over the USB cable".
 import { randomBytes } from "node:crypto";

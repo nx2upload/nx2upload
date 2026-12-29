@@ -7,10 +7,10 @@
 - **One folder on the SD card**: everything of this app is in `/switch/nx2upload` now. What was in `/config/nx2upload` moves there by itself. Only the helper stays in `/kaihen/plugins`, where kaiHEN looks for it.
 - **Faster transfers over Wi-Fi**, with [SW2Transfer](https://github.com/Rodpad/SW2Transfer) by Rodpad inside the helper. Large files go over many connections at once, and an interrupted one still continues. It is on from the start, and uses about 80 MB more of the console's memory. You can turn it off under Home in the app on your computer.
 - **SW2Transfer's web page, command line and FTP** come with it, for phones and other computers on your network. A random password protects them, which the app shows you. The connection is not encrypted, so use it in your own network only.
-- **All saves of a game in one table**, when you choose Play in nx2uploader Companion. It shows the user, HOME or nx2-flow, when it was made, when it was last saved and its size. The one played last comes first.
+- **All saves of a game in one table**, when you choose Play in nx2upload Companion. It shows the user, HOME or nx2-flow, when it was made, when it was last saved and its size. The one played last comes first.
 - **Saves of games that run from the card** (nx2-flow, and BreRun when it plays them directly) are on the Saves page of the app on your computer too. Back them up, or copy one to HOME.
 - **Delete a save** from the same table. A copy is always kept first.
-- **Send again:** on the Home page, copies nx2uploader Companion to the console once more, if its files are missing or damaged.
+- **Send again:** on the Home page, copies nx2upload Companion to the console once more, if its files are missing or damaged.
 - **Companion scrolls by touch:** swipe through any list, and tap to choose. Its menu has the icons of the app on your computer.
 - **A cleaner window:** the connected console is at the bottom left, and the free space on the SD card is at the top of Files.
 - **Search and column heads stay in view** while you scroll a list.
@@ -29,7 +29,7 @@
 
 Your computer warns you at the first start, because the app has no paid certificate. The [README](https://github.com/nx2upload/nx2upload#getting-started) shows what to click.
 
-**Updating from 0.1.2:** if the helper does not come back by itself after the update, open nx2uploader Companion on the console once.
+**Updating from 0.1.2:** if the helper does not come back by itself after the update, open nx2upload Companion on the console once.
 
 **Back up your saves first, don't update your console, and remember that going online with homebrew can get it banned.**
 
@@ -43,7 +43,7 @@ This app stands on the work of kaiHEN, s2xfer, nx2-flow, KaiCheat, KaiMods, ps5u
 
 ## Which file do I need?
 
-**Most people need one file: the app for their computer.** It puts nx2uploader Companion on the console for you.
+**Most people need one file: the app for their computer.** It puts nx2upload Companion on the console for you.
 
 | Your computer | Download |
 |---|---|
@@ -59,7 +59,7 @@ New here? Follow the [three steps in the README](https://github.com/nx2upload/nx
 
 | File | What it is for |
 |---|---|
-| `…-switch2-companion.nro` | nx2uploader Companion for the **Switch 2**, only if you want to install it by hand. Copy this one file to the `switch` folder of the SD card, open it from the homebrew menu and choose Install |
+| `…-switch2-companion.nro` | nx2upload Companion for the **Switch 2**, only if you want to install it by hand. Copy this one file to the `switch` folder of the SD card, open it from the homebrew menu and choose Install |
 | `…-win-x64-portable.exe` | Windows, runs without installing |
 | `…-linux-amd64.deb` | Debian and Ubuntu |
 | `…-linux-arm64.AppImage`, `…-linux-arm64.deb` | Linux on ARM computers |

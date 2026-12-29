@@ -299,7 +299,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     if (!session || refreshing === session) return; // a sleeping console takes longer to give up on than the time between two checks
     const s = refreshing = session;
     try { if (await toHelper(s)) return; } catch (e) { log("change to the helper", errorOf(e)); }
-    try { const r = await s.check(); if (session === s) { status = r; lost = false; } await keepAwake(s); } catch (e) { log("connection lost", errorOf(e)); if (session === s) lost = true; if (session === s && status) status = { ...status, note: s.cable && !s.cable.link ? "The USB cable is not connected, or nx2uploader Companion was closed on the console. This app keeps trying." : "The console does not answer. It may be asleep, or in airplane mode. This app keeps trying. To use a cable instead, open nx2uploader Companion on the console and plug it in." }; }
+    try { const r = await s.check(); if (session === s) { status = r; lost = false; } await keepAwake(s); } catch (e) { log("connection lost", errorOf(e)); if (session === s) lost = true; if (session === s && status) status = { ...status, note: s.cable && !s.cable.link ? "The USB cable is not connected, or nx2upload Companion was closed on the console. This app keeps trying." : "The console does not answer. It may be asleep, or in airplane mode. This app keeps trying. To use a cable instead, open nx2upload Companion on the console and plug it in." }; }
     finally { if (refreshing === s) refreshing = null; }
     changed();
     void toCable();
@@ -337,7 +337,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     if (Object.values(far.services).some(Boolean)) return;
     throw new Error(!far.mine.length ? "This computer is not on a network. Connect it to the console's Wi-Fi, or plug the cable in again."
       : far.sameNetwork === false ? `The console was last at ${p.host}, but this computer is at ${here}, on another network. Connect both to the same Wi-Fi, or plug the cable in again.`
-        : far.console === "yes" ? `The console answers at ${p.host}, but the helper does not run. Open nx2uploader Companion on it.`
+        : far.console === "yes" ? `The console answers at ${p.host}, but the helper does not run. Open nx2upload Companion on it.`
           : `The console does not answer at ${p.host}. Turn on its Wi-Fi (airplane mode turns it off), or plug the cable in again.`);
   };
   /** The cable is out: goes on over the network by itself, as soon as the console is there. */
@@ -371,7 +371,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       await keepAwake(s).catch((e: Error) => log("keep awake", errorOf(e)));
       return;
     }
-    if (session === s) throw new Error("The helper was restarted and does not answer yet. If it stays away, open nx2uploader Companion on the console.");
+    if (session === s) throw new Error("The helper was restarted and does not answer yet. If it stays away, open nx2upload Companion on the console.");
   };
   let awakeCode = 0;
   const keepAwake = async (s: Session): Promise<void> => {
@@ -457,7 +457,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       const to = parseAddress(str(h, "address")), link = /^usb(-|$)/.test(to.host) ? usb?.link ?? null : undefined; // undefined: over the network
       if (connecting) throw new Error("already connecting");
       if (kaihen.job) throw new Error("Wait until kaiHEN is replaced.");
-      if (link === null) throw new Error("No console answers at the USB cable. Open nx2uploader Companion on the console and connect the cable at its bottom.");
+      if (link === null) throw new Error("No console answers at the USB cable. Open nx2upload Companion on the console and connect the cable at its bottom.");
       if (link && !link.token) throw new Error("The helper is not on this console's SD card yet. Put it there over Wi-Fi or with the SD card, as described below.");
       if (link && session && !queue.idle) throw new Error("Wait for the transfers to end, then change to the cable.");
       // The same console may be known from the network: its helper has the same token.
@@ -656,7 +656,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       libCache.putMeta(host, str(p, "path"), Number(size), m);
       return m;
     },
-    /** Through nx2uploader Companion, which has to be open there. */
+    /** Through nx2upload Companion, which has to be open there. */
     openApp: async (p: unknown): Promise<Opened> => { const t = await tx(); return openOnConsole(t, str(p, "path")); },
 
     // ---- homebrew ----

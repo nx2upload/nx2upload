@@ -197,7 +197,7 @@ export function Checklist({ r, busy, again }: { r: Reach; busy: boolean; again()
   return <section aria-label="Setup checklist"><div className="split"><h2>Getting to {r.host}</h2><button className="btn" disabled={busy} onClick={again}>{busy ? <span className="spin" /> : <Icon n="refresh" />}Check again</button></div><div className="rows" style={{ marginTop: 8 }}>
     <Step state={r.sameNetwork === false ? "bad" : r.sameNetwork ? "good" : ""} title="Same network">{r.sameNetwork === false ? `This computer is at ${r.mine.join(", ") || "no network"}, which is another network. Connect both to the same Wi-Fi, and turn off a VPN.` : r.mine.length ? `This computer is at ${r.mine.join(", ")}.` : "This computer has no network."}</Step>
     <Step state={reached ? "good" : "bad"} title="The console answers">{reached ? "It is awake and on the network." : "No answer. Wake the console, turn on its Wi-Fi (airplane mode turns it off), and compare the address with the one the transfer app shows."}</Step>
-    <Step state={open.length ? "good" : reached ? "bad" : ""} title="Something answers there">{open.length ? `${open.map((k) => LINK[k]).join(", ")} ${open.length === 1 ? "is" : "are"} ready.` : "Open nx2uploader Companion on the console. If it is not installed yet, open OunceShell and press −."}</Step></div></section>;
+    <Step state={open.length ? "good" : reached ? "bad" : ""} title="Something answers there">{open.length ? `${open.map((k) => LINK[k]).join(", ")} ${open.length === 1 ? "is" : "are"} ready.` : "Open nx2upload Companion on the console. If it is not installed yet, open OunceShell and press −."}</Step></div></section>;
 }
 
 // ---- the transfer in front ----

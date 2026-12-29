@@ -33,7 +33,7 @@ export async function reportProblem(ui: Ui): Promise<void> {
   const copied = await navigator.clipboard.writeText(r.report).then(() => true, () => false);
   if (await ui.run(async () => { await call("openLink", r.url); return true; })) ui.say(copied ? "The report is copied. Paste it into the issue on GitHub." : "The report could not be copied. Attach the file from Export logs to the issue.");
 }
-export function Home({ s, ui, go, steps, companion }: { s: AppState; ui: Ui; go(page: string): void; /** What is left to do until the helper runs: at the top. */ steps: ReactNode; /** nx2uploader Companion on the console: at the end. */ companion: ReactNode }) {
+export function Home({ s, ui, go, steps, companion }: { s: AppState; ui: Ui; go(page: string): void; /** What is left to do until the helper runs: at the top. */ steps: ReactNode; /** nx2upload Companion on the console: at the end. */ companion: ReactNode }) {
   const st = s.status!, mine = (k: string): string => `home.${st.host}.${k}`;
   const [hen, setHen] = useKept<KaihenState | null | "bad">(mine("hen"), null);
   const [plugins, setPlugins] = useKept<PluginList | null>(mine("plugins"), null);

@@ -81,7 +81,7 @@ stopped upload is cut back with ROOM to the part without gaps, so either way con
 
 ## Over the USB cable
 
-nx2uploader Companion carries connections over a USB cable to the helper on the same console. The helper sees usual
+nx2upload Companion carries connections over a USB cable to the helper on the same console. The helper sees usual
 connections from 127.0.0.1, with the usual login. The app opens a local port that stands for the helper's.
 
 Device 057e:3000, one interface of class ff/ff/ff with a bulk endpoint each way, there while Companion is open. Each

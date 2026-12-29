@@ -1,4 +1,4 @@
-// Makes plugin/app/icons.h, the menu icons of nx2uploader Companion, from the desktop app's own (src/ui/icons.tsx).
+// Makes plugin/app/icons.h, the menu icons of nx2upload Companion, from the desktop app's own (src/ui/icons.tsx).
 // Run it after one of them changes: node scripts/companion-icons.mjs
 import { readFileSync, writeFileSync } from "node:fs";
 const MENU = ["home", "games", "library", "plugins", "log"]; // in the order of the pages in plugin/app/app.c

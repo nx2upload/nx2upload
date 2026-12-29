@@ -42,7 +42,7 @@ async function answers(t: Transport, name: string): Promise<void> {
   try { await Promise.race([asked, new Promise((_, no) => { timer = setTimeout(() => no(new SilentError(`${name} is open on the console but does not answer. Close it there, or open it again.`)), ANSWER_MS); })]); } finally { clearTimeout(timer); }
 }
 
-const HELPER_SILENT = (e: Error): string => `The cable works, but the helper on the console does not answer. Start it in nx2uploader Companion. (${e.message})`;
+const HELPER_SILENT = (e: Error): string => `The cable works, but the helper on the console does not answer. Start it in nx2upload Companion. (${e.message})`;
 export class Session {
   services: Services = { nx2d: false, s2xfer: false, sw2: false, ftp: false };
   kind!: TransportKind;
@@ -64,7 +64,7 @@ export class Session {
   }
   private plain(kind: Exclude<TransportKind, "sw2">): Transport {
     const host = this.profile.host;
-    if (this.cable) { if (!this.cable.link) throw new Error("The USB cable is not connected, or nx2uploader Companion is not open on the console."); return new Nx2dClient({ host: "127.0.0.1", port: this.cable.port, token: this.profile.token ?? "" }); }
+    if (this.cable) { if (!this.cable.link) throw new Error("The USB cable is not connected, or nx2upload Companion is not open on the console."); return new Nx2dClient({ host: "127.0.0.1", port: this.cable.port, token: this.profile.token ?? "" }); }
     if (kind === "nx2d") return new FastClient({ host, port: this.ports.nx2d, token: this.profile.token ?? "" });
     if (kind === "s2xfer") return new S2xferClient({ host, port: this.ports.s2xfer });
     return new FtpTransport({ host, port: this.ports.ftp });
@@ -110,7 +110,7 @@ export class Session {
       }
     }
     throw new Error(errors.join(" ") || (this.prefer === "auto"
-      ? `No file service answers at ${this.profile.host}. Open nx2uploader Companion on the console. If it is not installed yet, open OunceShell and press −.`
+      ? `No file service answers at ${this.profile.host}. Open nx2upload Companion on the console. If it is not installed yet, open OunceShell and press −.`
       : `${this.prefer} does not answer at ${this.profile.host}.`));
   }
 

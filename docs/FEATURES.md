@@ -13,7 +13,7 @@
 - Network errors in plain words with a next step
 
 ### On the console
-The app "nx2uploader Companion" in the homebrew menu.
+The app "nx2upload Companion" in the homebrew menu.
 - Shows the console's address, whether a computer is connected, and the running transfer with speed and time left
 - Starts the helper when it opens. Stops and restarts it, and sets whether it starts with kaiHEN. Works in airplane mode
 - Reloads kaiHEN without a restart of the console
@@ -71,7 +71,7 @@ The app "nx2uploader Companion" in the homebrew menu.
 - Moves files and folders on the card to another folder, with undo
 - Games, Apps, Saves and the Store share one layout: search, a grid or a list, and sorting by a click on a column
 - Mods and Cheats are pages of their own. Both list games by name and cover; opening one shows a table of its mods or cheats
-- Launches an app on the console from the Apps page, while nx2uploader Companion is open there
+- Launches an app on the console from the Apps page, while nx2upload Companion is open there
 - Live log of the helper, Companion, KaiCheat, kaiHEN's plugins, played games and this app, on the Log page
 - Plays clips from the card and the console while it reads them, without copying them first
 - Deletes apps with undo
@@ -148,7 +148,7 @@ continue an interrupted file: that file starts again.
 | Free space | with total | yes | no |  |
 | Running app, uptime, log | yes | no | no |  |
 | Apps with homebrew names and icons | yes | yes | yes |  |
-| Launch homebrew (.nro) through nx2uploader Companion, from the Apps page or with `launch` over SSH | any | any | any |  |
+| Launch homebrew (.nro) through nx2upload Companion, from the Apps page or with `launch` over SSH | any | any | any |  |
 | Plugins: install from a file, delete with a copy kept, start with kaiHEN, start order | yes | yes | yes |  |
 | Plugins: start, stop, restart, force | yes | no | no |  |
 | kaiHEN: which build and fork is installed, and since when | with file dates | yes | yes |  |

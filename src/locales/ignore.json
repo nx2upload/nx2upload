@@ -57,9 +57,8 @@
  "nothing chosen",
  "nothing to compare",
  "num",
- "nx2upload",
  "nx2upload {0}",
- "nx2uploader Companion",
+ "nx2upload Companion",
  "outside the card: {0}",
  "page",
  "page open go",
@@ -78,5 +77,5 @@
  "warn",
  "{0} {1}",
  "{0}/api and {1}/mcp",
- "nx2uploader"
+ "nx2upload"
 ]

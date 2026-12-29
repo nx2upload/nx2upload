@@ -40,7 +40,7 @@ if (!window.nx2end) {
   window.addEventListener("pointerdown", () => { delete document.documentElement.dataset.keys; }, true);
 }
 const HELPER_NOTE = <><p>This writes the app /switch/nx2upload, the helper /kaihen/plugins/nx2upload and an access token in /switch/nx2upload/data. Open the app on the console to start the helper. Later it starts with kaiHEN.</p><p>It also puts this computer's public SSH key there, so that ssh and SFTP programs on this computer can reach the SD card. You can turn that off on the kaiHEN page.</p><p className="dim">The helper is new. If kaiHEN has trouble starting afterwards, delete the folder /kaihen/plugins/nx2upload from the SD card on a computer.</p></>;
-const HELPER_DONE = "Installed. Now open nx2uploader Companion on the console.";
+const HELPER_DONE = "Installed. Now open nx2upload Companion on the console.";
 function Connect({ s, ui }: { s: AppState; ui: Ui }) {
   const [host, setHost] = useState("");
   const typed = useRef(false);
@@ -103,12 +103,12 @@ function Connect({ s, ui }: { s: AppState; ui: Ui }) {
   const forget = (c: AppState["consoles"][number]): ReactNode => <button className="btn quiet" onClick={async () => { if (await ui.ask({ title: `Forget ${c.name}?`, body: c.paired ? "This also deletes the helper's access token from this computer. You would need to install the helper again." : undefined, actions: [{ label: "Forget", value: "y", style: "danger" }] })) void ui.run(() => call("forget", c.host)); }}>Forget</button>;
   const busy = !!s.connecting, first = !s.consoles.some((c) => c.paired), [more, setMore] = useState(false), [sending, setSending] = useState(false);
   if (auto && only) return <div className="body"><div className="welcome"><div className="hello"><img src="icon.png" alt="" width={64} height={64} />
-    <h1 role="status">{busy ? `Connecting to ${only.name}…` : `Looking for ${only.name}…`}</h1><p className="dim">{busy || !found ? <span className="spin" style={{ display: "inline-block" }} /> : only.host.startsWith("usb-") ? "Open nx2uploader Companion on the console and connect the USB cable at its bottom." : "It does not answer yet. For the network, it must be awake, with airplane mode off, and on the same network as this computer. This app connects as soon as it answers. Or connect a USB cable and open nx2uploader Companion."}</p>
+    <h1 role="status">{busy ? `Connecting to ${only.name}…` : `Looking for ${only.name}…`}</h1><p className="dim">{busy || !found ? <span className="spin" style={{ display: "inline-block" }} /> : only.host.startsWith("usb-") ? "Open nx2upload Companion on the console and connect the USB cable at its bottom." : "It does not answer yet. For the network, it must be awake, with airplane mode off, and on the same network as this computer. This app connects as soon as it answers. Or connect a USB cable and open nx2upload Companion."}</p>
     {!busy && <button className="btn" onClick={choose}>Choose another console</button>}</div></div></div>;
   return <div className="body"><div className="welcome">
     <div className="hello"><img src="icon.png" alt="" width={64} height={64} /><h1>Connect to your Switch 2</h1><p className="dim">The console needs kaiHEN. Use a USB cable or the network.</p></div>
     {way ? <Checklist r={way} busy={checking} again={() => void check(asked.current)} /> : checking && <p className="dim" role="status"><span className="spin" style={{ display: "inline-block", verticalAlign: "-4px" }} /> Checking the way to the console…</p>}
-    <div className="rows"><div className="row"><span className={`mark ${cable ? "on" : ""}`}><Icon n="plugins" /></span><div className="grow"><b>USB cable</b><p className="dim small">{first && s.usb.phase === "none" ? "Works once nx2uploader Companion is on the console. For the first time, set it up below. After that, the cable is enough." : USB_SAYS[s.usb.phase]}</p></div>{own && forget(own)}{cable && <button className="btn main-action" disabled={busy} onClick={() => go("usb")}>Connect</button>}</div>
+    <div className="rows"><div className="row"><span className={`mark ${cable ? "on" : ""}`}><Icon n="plugins" /></span><div className="grow"><b>USB cable</b><p className="dim small">{first && s.usb.phase === "none" ? "Works once nx2upload Companion is on the console. For the first time, set it up below. After that, the cable is enough." : USB_SAYS[s.usb.phase]}</p></div>{own && forget(own)}{cable && <button className="btn main-action" disabled={busy} onClick={() => go("usb")}>Connect</button>}</div>
       {fresh.map((h) => <div className="row" key={h}><span className="mark on"><Icon n="connect" /></span><div className="grow"><b>{h}</b><p className="dim small">Network{found?.filter((f) => f.host === h).map((f) => `, ${LINK[f.service]}`).join("")}</p></div><button className="btn" disabled={busy} onClick={() => go(h)}>Connect</button></div>)}
       {s.consoles.filter((c) => c !== own).sort((a, b) => b.lastSeen - a.lastSeen).map((c) => <div className="row" key={c.host}><span className={`mark ${found?.some((f) => f.host === c.host) ? "on" : ""}`}><Icon n="games" /></span><div className="grow"><b className="cut">{c.name}</b><p className="dim small">{c.host.startsWith("usb-") ? "USB cable, " : c.name !== c.host && `${c.host}, `}{found?.some((f) => f.host === c.host) ? "online" : `last used ${new Date(c.lastSeen).toLocaleDateString(LANG)}`}{c.paired && ", helper paired"}</p></div>
         {forget(c)}
@@ -120,19 +120,19 @@ function Connect({ s, ui }: { s: AppState; ui: Ui }) {
     </form>
     <div className="inline"><button className="btn" onClick={() => void look()} disabled={looking}>{looking ? <span className="spin" /> : <Icon n="search" />}{looking ? "Searching…" : "Search again"}</button>{found && !found.length && !looking && <span className="dim small">Still looking{nets.length > 0 && ` on ${nets.join(", ")}`}…</span>}</div>
     {found && !found.length && !looking && <div className="dim small"><p>No Switch 2 answers{nets.length ? ` on ${nets.join(", ")}, the network of this computer` : ". This computer's network is not one that can be searched, so type the address"}. It appears here by itself when:</p><ul style={{ margin: "6px 0 0", paddingLeft: 18 }}><li>it is awake, with airplane mode off</li><li>it is on the same Wi-Fi as this computer. A guest network or a VPN can keep them apart</li><li>the nx2upload helper runs. For the first time, see below</li></ul></div>}
-    {first || more ? <section><h2>First time on a console</h2><p className="dim small">You do this once, and kaiHEN is all it needs. A cable alone cannot do it, because the console listens to the cable only while nx2uploader Companion is open. Choose one way:</p><div className="rows" style={{ marginTop: 8 }}>
-      <div className="row"><span className="mark"><Icon n="upload" /></span><div className="grow"><b>With NetLoader</b><p className="dim small">On the console, open NetLoader in the homebrew menu and keep it open. This sends nx2uploader Companion there and opens it. Then choose Install on the console, and it appears here.</p></div><button className="btn" disabled={busy || sending} onClick={async () => { setSending(true); const p = await ui.run(() => call("netLoader", host)); setSending(false); if (p) ui.say("Sent. On the console, choose Install."); }}>{sending ? "Sending…" : "Send"}</button></div>
+    {first || more ? <section><h2>First time on a console</h2><p className="dim small">You do this once, and kaiHEN is all it needs. A cable alone cannot do it, because the console listens to the cable only while nx2upload Companion is open. Choose one way:</p><div className="rows" style={{ marginTop: 8 }}>
+      <div className="row"><span className="mark"><Icon n="upload" /></span><div className="grow"><b>With NetLoader</b><p className="dim small">On the console, open NetLoader in the homebrew menu and keep it open. This sends nx2upload Companion there and opens it. Then choose Install on the console, and it appears here.</p></div><button className="btn" disabled={busy || sending} onClick={async () => { setSending(true); const p = await ui.run(() => call("netLoader", host)); setSending(false); if (p) ui.say("Sent. On the console, choose Install."); }}>{sending ? "Sending…" : "Send"}</button></div>
       <div className="row"><span className="mark"><Icon n="connect" /></span><div className="grow"><b>Over Wi-Fi</b><p className="dim small">On the console, open OunceShell from the homebrew menu. It comes with kaiHEN. Press the − button: it shows an address, and the console appears here. Connect, and choose Install.</p></div></div>
       <div className="row"><span className="mark"><Icon n="card" /></span><div className="grow"><b>With the SD card, without Wi-Fi</b><p className="dim small">Turn the console off, put its SD card in this computer, and choose the card. This computer's public SSH key goes with it.</p></div><button className="btn" disabled={busy} onClick={async () => { const p = await ui.run(() => call("packCard")); if (p) ui.say("Done. Eject the card, put it in the console, start kaiHEN and open nx2upload."); }}>Choose the card</button></div>
-      <div className="row"><span className="mark"><Icon n="play" /></span><div className="grow"><b>Then, on the console</b><p className="dim small">Open nx2uploader Companion from the homebrew menu. That starts it. From then on it starts with kaiHEN, and you can use the network or a USB cable.</p></div></div></div></section>
+      <div className="row"><span className="mark"><Icon n="play" /></span><div className="grow"><b>Then, on the console</b><p className="dim small">Open nx2upload Companion from the homebrew menu. That starts it. From then on it starts with kaiHEN, and you can use the network or a USB cable.</p></div></div></div></section>
       : <div className="inline"><button className="btn quiet" onClick={() => setMore(true)}><Icon n="plus" />Set up another console</button></div>}
   </div></div>;
 }
 
 const LINUX = (window as unknown as { nx2: { platform: string } }).nx2.platform === "linux", WINDOWS = (window as unknown as { nx2: { platform: string } }).nx2.platform === "win32";
 const USB_SAYS: Record<AppState["usb"]["phase"], string> = {
-  none: "Undock the console, connect the cable at its bottom, and open nx2uploader Companion.",
-  trying: "A console is connected. Waiting for nx2uploader Companion…",
+  none: "Undock the console, connect the cable at its bottom, and open nx2upload Companion.",
+  trying: "A console is connected. Waiting for nx2upload Companion…",
   ready: "Connected and ready.",
   blocked: `A console is connected, but ${WINDOWS ? "Windows needs a driver for it" : LINUX ? "Linux does not let this app use it" : "this computer does not let this app use it. Close other programs that use it, such as Android File Transfer"}.${WINDOWS || LINUX ? " It needs a setup, once: see docs/USB.md at github.com/nx2upload/nx2upload." : ""}`,
 };
@@ -453,7 +453,7 @@ function Transfers({ s, ui }: { s: AppState; ui: Ui }) {
 }
 
 // ---- library ----
-/** Through nx2uploader Companion, which has to be open on the console. */
+/** Through nx2upload Companion, which has to be open on the console. */
 async function launchApp(ui: Ui, path: string, title: string, switch1 = false): Promise<void> {
   if (switch1 && !(await ui.ask({ title: `Launch ${title}?`, body: "It was built for Switch 1 and can crash a Switch 2.", actions: [{ label: "Launch", value: "y", style: "main-action" }] }))) return;
   for (;;) {
@@ -461,7 +461,7 @@ async function launchApp(ui: Ui, path: string, title: string, switch1 = false): 
     const o = await ui.run(() => call("openApp", path));
     if (!o) return;
     if (o.state === "opened") return ui.say(`${title} opens on the console`);
-    if (!(await ui.ask({ title: o.state === "closed" ? "Open nx2uploader Companion first" : `${title} did not open`, body: o.state === "closed" ? `Open nx2uploader Companion from the homebrew menu and leave it on the screen. Then ${title} can start from here.` : o.why, actions: [{ label: "Try again", value: "y", style: "main-action" }] }))) return;
+    if (!(await ui.ask({ title: o.state === "closed" ? "Open nx2upload Companion first" : `${title} did not open`, body: o.state === "closed" ? `Open nx2upload Companion from the homebrew menu and leave it on the screen. Then ${title} can start from here.` : o.why, actions: [{ label: "Try again", value: "y", style: "main-action" }] }))) return;
   }
 }
 const APP_HEADS: Head[] = [{ label: "Version", by: "version" }, { label: "Made for", by: "for", down: true }, { label: "Size", by: "size", down: true, num: true }, { label: "File", by: "file", wide: true }];
@@ -807,8 +807,8 @@ function TextDialog({ at, ui, close, saved }: { at: TextAt; ui: Ui; close(): voi
 
 /** Offers the restart that a changed helper needs. Without the helper's own connection only kaiHEN's next start does it. */
 async function helperRestart(ui: Ui, live: boolean, restart: () => Promise<unknown>, what: string): Promise<void> {
-  if (!live) { ui.say(`${what} Now open nx2uploader Companion on the console.`); return; }
-  if (await ui.ask({ title: "Restart the helper now?", cancel: "Later", body: <><p>{`${what} The connection drops for a few seconds. Otherwise it changes over at the next kaiHEN start.`}</p><p><b>Is nx2uploader Companion open on the console? Close it with + and open it again. Until then, the old version stays on its screen.</b></p></>, actions: [{ label: "Restart the helper", value: "y", style: "main-action" }] })) await restart();
+  if (!live) { ui.say(`${what} Now open nx2upload Companion on the console.`); return; }
+  if (await ui.ask({ title: "Restart the helper now?", cancel: "Later", body: <><p>{`${what} The connection drops for a few seconds. Otherwise it changes over at the next kaiHEN start.`}</p><p><b>Is nx2upload Companion open on the console? Close it with + and open it again. Until then, the old version stays on its screen.</b></p></>, actions: [{ label: "Restart the helper", value: "y", style: "main-action" }] })) await restart();
 }
 /** On Home: the steps that are left until the helper runs in the right version. */
 function HelperPanel({ s, ui }: { s: AppState; ui: Ui }) {
@@ -817,7 +817,7 @@ function HelperPanel({ s, ui }: { s: AppState; ui: Ui }) {
   const look = useCallback(async () => { setBad(""); await call("helper").then(setH, (e: Error) => setBad(e.message || "unknown error")); }, []);
   useEffect(() => { void look(); }, [look, st.kind, run?.version, s.helperTick]);
   const act = async (f: () => Promise<unknown>, done?: string): Promise<void> => { setBusy(true); await ui.run(f, done); setBusy(false); };
-  const v = h?.installed?.version, name = "nx2uploader Companion on the console";
+  const v = h?.installed?.version, name = "nx2upload Companion on the console";
   if (s.helperRestarting) return <section className="rows"><div className="row" role="status"><span className="mark on"><span className="spin" /></span><div className="grow"><b>Restarting {name}…</b><p className="dim small">{v ? `Version ${v} takes over. ` : ""}This takes a few seconds, and the connection comes back by itself.</p></div></div></section>;
   if (!h) {
     if (run) return null;
@@ -828,10 +828,10 @@ function HelperPanel({ s, ui }: { s: AppState; ui: Ui }) {
     <button className="btn main-action" disabled={busy} onClick={() => void act(() => call("pluginAction", "nx2upload", "restart"), "The helper was restarted")}>Restart the helper</button></div></section>;
   const Step = ({ n, state, title, children, action }: { n: number; state: "done" | "now" | "later"; title: string; children?: ReactNode; action?: ReactNode }) => <div className="row" aria-current={state === "now" ? "step" : undefined}><span className={`mark ${state === "done" ? "good" : state === "now" ? "on" : ""}`}>{state === "done" ? <Icon n="check" /> : <b>{n}</b>}</span><div className={`grow ${state === "later" ? "dim" : ""}`}><b>{title}</b>{children && <p className="dim small">{children}</p>}</div>{action}</div>;
   const next = put ? "later" : "now";
-  return <section><h2>{old ? "Update nx2uploader Companion on the console" : put ? "Set up nx2uploader Companion on the console" : "Start nx2uploader Companion on the console"}</h2><p className="dim small">{run ? "This app comes with a newer version than the one on the console." : `This app works through its helper on the console. Until that runs, the ${LINK[st.kind]} connection is only good for setting it up and for simple file transfers.`}</p><div className="rows" style={{ marginTop: 8 }}>
+  return <section><h2>{old ? "Update nx2upload Companion on the console" : put ? "Set up nx2upload Companion on the console" : "Start nx2upload Companion on the console"}</h2><p className="dim small">{run ? "This app comes with a newer version than the one on the console." : `This app works through its helper on the console. Until that runs, the ${LINK[st.kind]} connection is only good for setting it up and for simple file transfers.`}</p><div className="rows" style={{ marginTop: 8 }}>
     <Step n={1} state={put ? "now" : "done"} title={old ? `Update to version ${h.bundled}` : put ? "Install it" : `Version ${v ?? ""} is installed`.replace("  ", " ")} action={put && <button className="btn main-action" disabled={busy || !h.bundled} onClick={() => void act(() => call("installHelper"), old ? "Updated" : "Installed")}>{busy && <span className="spin" />}{busy ? (old ? "Updating…" : "Installing…") : old ? "Update" : "Install"}</button>}>{!h.bundled ? "This copy of the app does not contain the helper." : old ? `${v ? `The console has version ${v}.` : "The console has a version without a record."} A copy of it stays on the SD card, so that you can go back.` : put ? `Copies version ${h.bundled} to the SD card and lets this computer in over SSH. If kaiHEN has trouble starting afterwards, delete /kaihen/plugins/nx2upload from the card on a computer.` : null}</Step>
     {run ? <Step n={2} state="later" title="Restart the helper">This app asks you when the update is on the card.</Step> : <>
-      <Step n={2} state={next} title="Open nx2uploader Companion on the console">{next === "now" && <><span className="spin" style={{ display: "inline-block", width: 11, height: 11, verticalAlign: "-1px", marginRight: 6 }} />Waiting for it. </>}It is in the homebrew menu, and opening it starts the helper. If the menu was open during the {old ? "update" : "installation"}, close it and open it again. This page changes by itself.</Step></>}</div></section>;
+      <Step n={2} state={next} title="Open nx2upload Companion on the console">{next === "now" && <><span className="spin" style={{ display: "inline-block", width: 11, height: 11, verticalAlign: "-1px", marginRight: 6 }} />Waiting for it. </>}It is in the homebrew menu, and opening it starts the helper. If the menu was open during the {old ? "update" : "installation"}, close it and open it again. This page changes by itself.</Step></>}</div></section>;
 }
 /** On Home: the console app and its helper, once they are on the card. */
 function HelperSection({ s, ui, showLog }: { s: AppState; ui: Ui; showLog(): void }) {
@@ -847,7 +847,7 @@ function HelperSection({ s, ui, showLog }: { s: AppState; ui: Ui; showLog(): voi
   const run = s.status?.helper, there = h?.installed, v = there?.version, host = s.status?.host ?? "";
   const waits = run && v && run.version !== v ? ` Version ${run.version} runs until it restarts.` : "";
   const again = async (): Promise<void> => {
-    if (!(await ui.ask({ title: "Send Companion again?", body: <p>nx2uploader Companion {h?.bundled}, the helper and the game loader are copied to the console once more. This repairs a copy that is missing or damaged. Your settings and saves stay.</p>, actions: [{ label: "Send again", value: "y", style: "main-action" }] }))) return;
+    if (!(await ui.ask({ title: "Send Companion again?", body: <p>nx2upload Companion {h?.bundled}, the helper and the game loader are copied to the console once more. This repairs a copy that is missing or damaged. Your settings and saves stay.</p>, actions: [{ label: "Send again", value: "y", style: "main-action" }] }))) return;
     if (await act("nx2upload", async () => { await call("installHelper", true); return true; })) await helperRestart(ui, live, restart, "Companion was sent again.");
   };
   const back = async (): Promise<void> => {
@@ -869,7 +869,7 @@ function HelperSection({ s, ui, showLog }: { s: AppState; ui: Ui; showLog(): voi
   };
   const cmd = `ssh ${/[\\/]\.ssh[\\/]id_ed25519$/.test(s.settings.sshKeyPath) ? "" : `-i "${s.settings.sshKeyPath}" `}-p ${run?.sshPort || 2022} switch@${host}`;
   if (!there) return null;
-  return <section><h2>nx2uploader Companion</h2><p className="dim">An app for the homebrew menu, and a helper that keeps this computer connected while you play. It also starts and stops plugins, copies files on the console, and can let SSH and SFTP programs in.</p>
+  return <section><h2>nx2upload Companion</h2><p className="dim">An app for the homebrew menu, and a helper that keeps this computer connected while you play. It also starts and stops plugins, copies files on the console, and can let SSH and SFTP programs in.</p>
     <div className="rows"><div className="row"><div className="grow">{!h ? <b>Checking…</b> : there ? <><b>{v ? `Version ${v}` : "Installed, version unknown"}</b>{h.change === "update" && <span className="tag up">{h.bundled} available</span>}<p className="dim small">{s.status?.kind === "nx2d" ? "Connected through it now." : s.status?.services.nx2d ? "Running. Reconnect to use it." : "The helper is not running."}{waits}{h.change === "newer" && ` This app has the older ${h.bundled}.`}</p></> : <><b>Not installed</b>{h.bundled ? <p className="dim small">Version {h.bundled} is in this app.</p> : <p className="dim small">This copy of the app does not contain the helper. Build it first: see plugin/README.md.</p>}</>}</div>
       {there && <button className="btn" onClick={showLog}><Icon n="log" />Log</button>}
       {there && h?.previous && h.previous !== v && <button className="btn" disabled={busy} onClick={() => void back()}>Go back to {h.previous}</button>}
@@ -1192,7 +1192,7 @@ function App() {
     return l;
   };
   return <div className="app"><aside className="side">
-    <div className="brand"><img src="icon.png" alt="" width={30} height={30} /><b>nx2uploader</b></div>
+    <div className="brand"><img src="icon.png" alt="" width={30} height={30} /><b>nx2upload</b></div>
     <nav className="side-nav" aria-label="Pages"><div className="menu">{pages.map((x, i) => !LAST.includes(x[0]) && link(x, i))}</div><div className="menu last">{pages.map((x, i) => LAST.includes(x[0]) && link(x, i))}</div></nav>
     <div className="foot"><Now s={s} open={() => setPage("transfers")} /></div>
     <div className="who"><span className={`dot ${st ? (st.note ? "warn" : "on") : ""}`} /><div className="grow">{st ? <><button className="link name" title={`${st.server}. Click to rename`} onClick={() => void rename()}>{name}</button><span className="dim small cut"><Icon n={st.cable ? "plugins" : "connect"} size={12} /> {st.cable ? "USB cable" : st.kind === "nx2d" ? "Network" : `Network, ${LINK[st.kind]}`}{st.runningApp && ", app running"}</span></> : <span className="dim">Not connected</span>}</div>

@@ -63,7 +63,7 @@ export function SavesPage({ s, ui }: { s: AppState; ui: Ui }) {
   const from1 = (g: Game): string => [g.home.length && "HOME", ...["nx2-flow", "BreRun"].map((o) => g.card.some((c) => c.origin === o) && o)].filter(Boolean).join(", ");
   const shown = sorted(games.filter((g) => `${g.title} ${[...g.home, ...g.card].map((x) => x.user).join(" ")}`.toLowerCase().includes(q.toLowerCase())), order, (g, by) => (by === "count" ? count(g) : by === "size" ? g.bytes : by === "saved" ? g.saved || null : by === "backup" ? last(g) || null : g.title), (a, b) => a.title.localeCompare(b.title) || a.app.localeCompare(b.app));
   const all = [...(list?.home ?? []), ...(list?.card ?? [])], never = shown.filter((g) => !g.backups.length).length, from = (list?.home ?? []).find((g) => g.id === open), it = games.find((g) => g.app === game);
-  // the last played first, as in nx2uploader Companion before a game starts
+  // the last played first, as in nx2upload Companion before a game starts
   const rows = it ? [...it.home, ...it.card].sort((a, b) => (b.saved ?? 0) - (a.saved ?? 0)) : [];
   return <><div className="head"><h1>Saves</h1><button className="btn" onClick={() => void ui.run(() => call("open", "saves"))}><Icon n="external" />Open folder</button><button className="btn main-action" disabled={!all.length || !!busy} onClick={() => void many(all)}><Icon n="backups" />Back up all</button><Refresh onClick={() => void load()} /></div>
     <div className="body">

@@ -59,7 +59,7 @@ do.
 - Deleting a save empties it. Copying one from the card to HOME replaces it. Both are a restore for the
   helper, with the same checks and the same copy first. A save that is empty already is left alone, so that
   its copy stays. The folder must be a save of the same game, of nx2-flow or BreRun.
-- nx2uploader Companion only reads the console's saves. It asks the helper for every change.
+- nx2upload Companion only reads the console's saves. It asks the helper for every change.
 - A game that runs is refused. Saves are not created or enlarged.
 
 ## The app on the console
@@ -98,7 +98,7 @@ do.
 - Cheats go only to `/kaihen/contents/<id>/cheats`. A replaced cheat file is kept in Backups.
 - KaiCheat's module goes only to a free `subsdk` name in the game's `exefs` folder there, so it never replaces
   another mod. It can be removed on the Cheats page. Civilization VII, which starts kaiHEN, is refused.
-- "Launch" leaves a request that only nx2uploader Companion takes, while it is open on the screen. It opens
+- "Launch" leaves a request that only nx2upload Companion takes, while it is open on the screen. It opens
   homebrew (`.nro`) only, and a request that nobody took is withdrawn, so nothing opens later.
 - Save exports are only read. Automatic copies never delete anything on this computer.
 - Captures are deleted only when you select them and confirm. The helper asks the console's own album service to do it,
@@ -137,7 +137,7 @@ do.
   plugins (`load_priority` 90).
 - It writes `/switch/nx2upload/data/starting` and deletes it after 30 seconds. If the file is there at
   the next start, the last run ended early, and the helper skips that start once.
-- Its own files and those of nx2uploader Companion are in `/switch/nx2upload`: `data`, and `logs` for exported
+- Its own files and those of nx2upload Companion are in `/switch/nx2upload`: `data`, and `logs` for exported
   logs. Only the helper itself is elsewhere, in `/kaihen/plugins/nx2upload`, where kaiHEN looks for it. Versions
   before 0.1.3 used `/config/nx2upload`: the helper moves that folder with one rename when it starts, and
   deletes nothing. If a file in it is open, it is used where it is until the next start.

@@ -51,7 +51,7 @@ Your computer warns you the first time, because the app has no paid certificate:
 
 ### 3. Install the companion
 
-nx2upload offers to install **nx2uploader Companion** on the console. Say yes. Then open it from the homebrew menu.
+nx2upload offers to install **nx2upload Companion** on the console. Say yes. Then open it from the homebrew menu.
 
 **Other ways, if that doesn't work:**
 
@@ -66,7 +66,7 @@ That's it. nx2upload tells you when a new version is out, and updates itself wit
 Once Companion is installed, you can also use a cable, and the console doesn't need a network any more. The cable can't do the first install: use one of the ways above.
 
 1. Take the console out of the dock and connect a USB cable from your computer to the port at its **bottom**. The cable must be one for data, not only for charging.
-2. Open **nx2uploader Companion** on the console and keep it open.
+2. Open **nx2upload Companion** on the console and keep it open.
 3. Open nx2upload on your computer. It connects by itself. If it's already connected over Wi-Fi, choose **Use the cable**.
 
 On a Mac this needs nothing else. **Windows and Linux need a [one-time setup](docs/USB.md).**
@@ -85,9 +85,9 @@ nx2upload contains no games and no console keys, and can't get them for you. Use
 ## Help
 
 **It can't find my console.**
-Check that both are on the same Wi-Fi, that airplane mode is off on the console, and that a VPN is off on the computer. Then open nx2uploader Companion, which shows the console's address, and type that address into nx2upload.
+Check that both are on the same Wi-Fi, that airplane mode is off on the console, and that a VPN is off on the computer. Then open nx2upload Companion, which shows the console's address, and type that address into nx2upload.
 
-**"Open nx2uploader Companion first"**
+**"Open nx2upload Companion first"**
 Apps can only start from your computer while Companion is open on the console's screen.
 
 **My cheats do nothing.**

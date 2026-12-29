@@ -66,7 +66,7 @@ export function ModsPage({ s, ui }: { s: AppState; ui: Ui }) {
   const pick = (i: number): void => { if (!offer) return; const n = [...offer.on]; n[i] = !n[i]; if (n[i]) for (const c of offer.o.options[i].clashes) n[c] = false; setOffer({ ...offer, on: n }); };
   const add = async (): Promise<void> => read((await ui.run(() => call("pick", "files"))) ?? []);
   if (!game) return <><div className="head"><h1>Mods</h1><Refresh onClick={() => void loadGames()} /></div><div className="body">{!games ? <Busy>Looking at the games…</Busy>
-    : <GameShelf page="mods" list={games} cols={MOD_COLS} open={setGame} ui={ui} facts={(g) => [g.mods ? `${g.mods} ${g.mods === 1 ? "mod" : "mods"}` : "No mods", system(g.id)]} note="Open a game to add a mod or to turn one on. Mods work in games that start from the HOME Menu, not in game files that nx2uploader Companion plays." />}</div></>;
+    : <GameShelf page="mods" list={games} cols={MOD_COLS} open={setGame} ui={ui} facts={(g) => [g.mods ? `${g.mods} ${g.mods === 1 ? "mod" : "mods"}` : "No mods", system(g.id)]} note="Open a game to add a mod or to turn one on. Mods work in games that start from the HOME Menu, not in game files that nx2upload Companion plays." />}</div></>;
   const g = games?.find((x) => x.id === game) ?? face(game);
   const shown = sorted((l?.mods ?? []).filter((m) => `${m.name} ${m.author}`.toLowerCase().includes(q.toLowerCase())), order, (m, by) => (by === "kinds" ? kinds(m.kinds) : by === "files" ? m.files : by === "size" ? m.bytes : by === "on" ? (m.state === "off" ? 1 : 0) : m.name), (a, b) => a.name.localeCompare(b.name));
   const warn = (t: ReactNode): ReactNode => <p className="small" style={{ color: "var(--warn)" }}>{t}</p>;
@@ -120,7 +120,7 @@ export function CheatsPage({ s, ui }: { s: AppState; ui: Ui }) {
   const change = async (f: () => Promise<unknown>, done?: string): Promise<void> => { await ui.run(f, done); await load(game); };
   const add = async (l: string[]): Promise<void> => { if (l[0]) await change(() => call("cheatFile", game, l[0]), "Added"); };
   if (!game) return <><div className="head"><h1>Cheats</h1><Refresh onClick={() => void loadGames()} /></div><div className="body">{!games ? <Busy>Looking at the games…</Busy>
-    : <GameShelf page="cheats" list={games} cols={CHEAT_COLS} open={setGame} ui={ui} switch1 facts={(g) => [g.files ? `${g.files} cheat ${g.files === 1 ? "file" : "files"}` : "No cheats yet", g.module ? "KaiCheat is in the game" : null]} note="For Switch 1 games that start from the HOME Menu. Cheats do not work in game files that nx2uploader Companion plays. Do not use them online: Nintendo can ban the console." />}</div></>;
+    : <GameShelf page="cheats" list={games} cols={CHEAT_COLS} open={setGame} ui={ui} switch1 facts={(g) => [g.files ? `${g.files} cheat ${g.files === 1 ? "file" : "files"}` : "No cheats yet", g.module ? "KaiCheat is in the game" : null]} note="For Switch 1 games that start from the HOME Menu. Cheats do not work in game files that nx2upload Companion plays. Do not use them online: Nintendo can ban the console." />}</div></>;
   const listed = games?.find((x) => x.id.toLowerCase() === game) ?? face(game), g = listed.named || !d?.title ? listed : { ...listed, title: d.title, named: true };
   const b = d?.builds.find((x) => x.build === pick) ?? d?.builds[0], known = !!d?.build && d.builds.some((x) => x.current);
   const names = [...new Set(b?.onCard?.names ?? b?.names ?? [])], at = new Map(names.map((n, i) => [n, i]));

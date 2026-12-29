@@ -525,7 +525,7 @@ static int cat(sess *s, const char *p) {
     free(b);
     return e;
 }
-// Homebrew can only be started by homebrew, so nx2uploader Companion does it: src/core/open.ts has the other
+// Homebrew can only be started by homebrew, so nx2upload Companion does it: src/core/open.ts has the other
 // side of this file. A request that Companion does not take is withdrawn.
 #define REQUEST NX2D_CONFIG_DIR "/open.txt"
 static int launch(sess *s, const char *arg) {
@@ -555,7 +555,7 @@ static int launch(sess *s, const char *arg) {
         return out(s, "%s\n", t + 1), 1;
     }
     plat_unlink(REQUEST);
-    return out(s, "Open nx2uploader Companion from the homebrew menu first, and leave it on the screen.\n"), 1;
+    return out(s, "Open nx2upload Companion from the homebrew menu first, and leave it on the screen.\n"), 1;
 }
 // Returns the exit status, or -1 to end the session.
 static int run(sess *s, char *line) {

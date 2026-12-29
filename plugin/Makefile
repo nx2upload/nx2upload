@@ -86,7 +86,7 @@ build/app/pack.o: $(TARGET).nso nx2-game.nro
 build/$(TARGET)-app.elf: $(patsubst app/%.c,build/app/%.o,$(wildcard app/*.c)) build/crypto.o
 	$(CC) $(LDFLAGS) $^ -L$(LIBNX)/lib -lounce_core -lm -o $@
 build/$(TARGET).nacp: VERSION
-	nacptool --create "nx2uploader Companion" "nx2upload" "$(shell cat VERSION)" $@
+	nacptool --create "nx2upload Companion" "nx2upload" "$(shell cat VERSION)" $@
 # KaiCheat's module, made from its unchanged source
 kaicheat: $(wildcard kaicheat/*-source.tar.gz)
 	rm -rf build/kaicheat

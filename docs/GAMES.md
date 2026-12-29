@@ -6,7 +6,7 @@ Install, which the helper does itself.
 ## Dump
 
 [KaiDump](https://github.com/BlafKing/KaiDump) dumps installed games and the game card in the slot.
-nx2upload installs it from the Store, starts it through nx2uploader Companion, collects the result and checks it.
+nx2upload installs it from the Store, starts it through nx2upload Companion, collects the result and checks it.
 You choose the game on the console, because KaiDump has no remote control. Dumps by OunceCake
 (`/switch/OunceCake/dumps`) and game card backups by nx2-flow (`/nx2-flow/games/*.xci`) are listed
 as well.

@@ -1,7 +1,7 @@
 # USB cable: one-time setup
 
 On macOS there is nothing to set up. For all systems: use a cable for data, the port at the **bottom** of the console,
-and keep **nx2uploader Companion** open on the console. The cable works only while Companion is open.
+and keep **nx2upload Companion** open on the console. The cable works only while Companion is open.
 
 Companion itself has to be put on the console once over Wi-Fi or with the SD card. Without it, nothing on the console
 answers at the cable.
@@ -10,7 +10,7 @@ answers at the cable.
 
 Windows has no driver for this kind of device and needs to be told to use its own, WinUSB. You do this once.
 
-1. Connect the cable and open nx2uploader Companion on the console.
+1. Connect the cable and open nx2upload Companion on the console.
 2. Download [Zadig](https://zadig.akeo.ie/) and start it. Choose **Options → List All Devices**.
 3. In the list, choose the device with the USB ID **057E 3000**. Check the ID: changing the driver of another device can
    make that device stop working.

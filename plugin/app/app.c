@@ -1562,13 +1562,13 @@ static bool requested(bool first) {
     if (!end) { if (n == sizeof p - 1) refuse("The path is too long."); return false; } // else still being written
     *end = 0;
     size_t len = strlen(p);
-    if (first) { refuse("nx2uploader Companion was only just opened. Try again."); return false; } // may be an old one
+    if (first) { refuse("nx2upload Companion was only just opened. Try again."); return false; } // may be an old one
     if (p[0] != '/' || len < 6 || strcasecmp(p + len - 4, ".nro") || strstr(p, "/../") || strchr(p, '"')) { refuse("This file cannot be opened."); return false; }
     if (!is_file(p)) { refuse("The file is not on the SD card."); return false; }
     if (remove(full(REQUEST))) { note("the request cannot be deleted, so it is left alone"); return false; } // or it would open again and again
     note("open, from the computer: %s", p);
     if (sys_launch(p)) return true;
-    refuse("Open nx2uploader Companion from the homebrew menu to start other programs with it.");
+    refuse("Open nx2upload Companion from the homebrew menu to start other programs with it.");
     return false;
 }
 // The helper serves nobody without an access token. nx2upload on the computer writes one when it
@@ -1642,7 +1642,7 @@ bool app_step(sys_input in) {
         if (own_changed()) {
             note("a new app is on the card: it opens");
             if (sys_launch(OWN)) return false;
-            tell("nx2uploader Companion was updated", "Close this app and open it again to use the new version.");
+            tell("nx2upload Companion was updated", "Close this app and open it again to use the new version.");
         } else load();
     }
     static uint64_t looks;
@@ -1652,7 +1652,7 @@ bool app_step(sys_input in) {
         seen = own_changed() ? seen + 1 : 0;
         if (seen == 3) { // for some seconds: nothing is being copied any more. Asked once.
             note("a new app is on the card");
-            ask("A new nx2uploader Companion is on the SD card", "This one is still the old one. Open the new one now?");
+            ask("A new nx2upload Companion is on the SD card", "This one is still the old one. Open the new one now?");
             choice("Open it", D_LAUNCH); choice("Later", D_CLOSE);
             snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", OWN);
         }
@@ -1895,7 +1895,7 @@ void app_draw(uint32_t *px, size_t stride) {
     gfx_fill((rect){0, 0, SCREEN_W, SCREEN_H}, BG);
     gfx_fill((rect){0, 0, NAV_W, SCREEN_H}, SIDE);
     gfx_image(26, 28, LOGO_SIZE, LOGO_SIZE, LOGO);
-    gfx_text(26 + LOGO_SIZE + 12, 39, 21, INK, NAV_W - 26 - LOGO_SIZE - 20, "nx2uploader");
+    gfx_text(26 + LOGO_SIZE + 12, 39, 21, INK, NAV_W - 26 - LOGO_SIZE - 20, "nx2upload");
     gfx_text(26 + LOGO_SIZE + 12, 61, 16, DIM, NAV_W - 26 - LOGO_SIZE - 20, "Companion");
     for (int i = 0; i < PAGES; i++) {
         rect r = nav_rect(i);
