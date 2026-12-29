@@ -1,11 +1,11 @@
-// A trash for the SD card. A deleted item moves to /config/nx2upload/trash/<id>/<n>/<name>, next
+// A trash for the SD card. A deleted item moves to /switch/nx2upload/data/trash/<id>/<n>/<name>, next
 // to an info.json that says where it was. Moving is a rename, so it is quick at any size. It
 // frees no space: that takes emptying the trash, which only the user starts.
 import { randomBytes } from "node:crypto";
 import { basenameSd, dirnameSd, EntryType, joinSd, Transport } from "../transport/types.js";
 import { readSmall, writeSmall } from "./files.js";
 
-export const TRASH = "/config/nx2upload/trash";
+export const TRASH = "/switch/nx2upload/data/trash";
 const ID = /^\d{13}-[0-9a-f]{6}$/;
 export interface Trashed { key: string; from: string; name: string; dir: boolean; size: number | null; at: number }
 interface Info { at: number; items: Array<{ from: string; dir: boolean; size: number | null }> }

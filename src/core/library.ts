@@ -21,7 +21,7 @@ export async function scan(t: Transport, folders: string[]): Promise<LibraryItem
     for (const e of await t.list(dir)) {
       if (e.name.startsWith(".")) continue;
       const path = joinSd(dir, e.name);
-      if (e.type === EntryType.Dir) { if (depth > 0) await visit(path, depth - 1).catch(() => {}); continue; }
+      if (e.type === EntryType.Dir) { if (depth > 0 && path.toLowerCase() !== "/switch/nx2upload/data") /* not the trash */ await visit(path, depth - 1).catch(() => {}); continue; }
       const format = /\.([a-z0-9]+)$/i.exec(e.name)?.[1].toLowerCase() ?? "";
       if (KINDS[format]) out.set(path.toLowerCase(), { path, name: basenameSd(path).replace(/\.[^.]+$/, ""), size: e.size, kind: KINDS[format], format });
     }

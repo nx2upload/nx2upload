@@ -4,6 +4,7 @@
 - **Files in columns**, like Finder: click a folder and it opens beside the last one. Drag files between columns, onto folders, and to or from your computer. The list view is still there.
 - **Select a file** to see its size and when it was created and changed.
 - **Every action on Files has its own button**, and one click on the star pins a folder.
+- **One folder on the SD card**: everything of this app is in `/switch/nx2upload` now. What was in `/config/nx2upload` moves there by itself. Only the helper stays in `/kaihen/plugins`, where kaiHEN looks for it.
 - **Faster transfers over Wi-Fi**, with [SW2Transfer](https://github.com/Rodpad/SW2Transfer) by Rodpad inside the helper. Turn it on under Home in the app on your computer. Large files then go over many connections at once, and an interrupted one still continues.
 - **SW2Transfer's web page, command line and FTP** come with it, for phones and other computers on your network. A password protects them.
 - **All saves of a game in one table**, when you choose Play in nx2uploader Companion. It shows the user, HOME or nx2-flow, when it was made, when it was last saved and its size. The one played last comes first.

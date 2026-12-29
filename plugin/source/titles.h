@@ -8,7 +8,7 @@
 #pragma once
 #include "platform.h"
 
-#define TITLES_DIR "/config/nx2upload/titles"
+#define TITLES_DIR "/switch/nx2upload/data/titles"
 
 typedef struct { int err; uint32_t rc; const char *what; } title_error; // err 0 = done; rc = the system's code
 

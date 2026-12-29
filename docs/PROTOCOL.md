@@ -39,10 +39,10 @@ for a resume.
 | 40 | AWAKE | resets the console's sleep timer once, stores nothing. v1: the system's result code |
 | 41 | LANE | a1 transfer id, a2 lane from 0. This connection then carries that lane's data, see below |
 | 42 | TITLE | flags: 1 begin (path label, a1 storage 4 or 5, a2 bytes), 2 content (path ID, a1 size; answers v1 = 1, takes the data, answers again), 3 ticket (a1, a2 sizes, then both), 4 commit (path ID of the content list), 5 abort, 6 list (JSON), 7 remove (a1 title). An install ends with its connection |
-| 43 | SAVE | flags: 1 list (JSON), 2 backup (path archive, a1 save ID), 3 restore (same), 4 name and icon of a game (a1 title), 5 delete (a1 save ID), 6 replace with a save from the card (path its folder, a1 save ID), 7 list the saves on the card (JSON). Archives lie in /config/nx2upload/saves, format in saves.h |
+| 43 | SAVE | flags: 1 list (JSON), 2 backup (path archive, a1 save ID), 3 restore (same), 4 name and icon of a game (a1 title), 5 delete (a1 save ID), 6 replace with a save from the card (path its folder, a1 save ID), 7 list the saves on the card (JSON). Archives lie in /switch/nx2upload/data/saves, format in saves.h |
 
 Before AUTH_PROVE succeeds, only HELLO, QUIT and the AUTH commands work. The token is 64 hex
-digits in `/config/nx2upload/token`. The app creates it when it installs the helper.
+digits in `/switch/nx2upload/data/token`. The app creates it when it installs the helper.
 
 The login keeps other devices on the network out. It does not encrypt anything: file contents
 are readable on the network, and so is the token while it is installed over s2xfer or FTP.
@@ -74,7 +74,7 @@ there. It waits up to 5 seconds for other connections that still write to the fi
 
 ## Faster transfers
 
-While `/config/nx2upload/fast` exists, SW2Transfer's server runs inside the helper: HTTP on port 6967 and FTP on 6700, with
+While `/switch/nx2upload/data/fast` exists, SW2Transfer's server runs inside the helper: HTTP on port 6967 and FTP on 6700, with
 the text of that file as the password (8 to 64 letters and digits). A large upload goes there: ROOM gives the file with the
 `.s2xpart` name its full size, 2 MB pieces arrive over eight connections, and the helper renames and checks it as usual. A
 stopped upload is cut back with ROOM to the part without gaps, so either way continues it.

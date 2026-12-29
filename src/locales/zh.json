@@ -1,5 +1,5 @@
 {
- "This writes the app /switch/nx2upload, the helper /kaihen/plugins/nx2upload and an access token in /config/nx2upload. Open the app on the console to start the helper. Later it starts with kaiHEN.": "这会把应用写入 /switch/nx2upload，把助手写入 /kaihen/plugins/nx2upload，把访问密钥写入 /config/nx2upload。在主机上打开应用即可启动助手，之后它会随 kaiHEN 启动。",
+ "This writes the app /switch/nx2upload, the helper /kaihen/plugins/nx2upload and an access token in /switch/nx2upload/data. Open the app on the console to start the helper. Later it starts with kaiHEN.": "这会把应用写入 /switch/nx2upload，把助手写入 /kaihen/plugins/nx2upload，把访问密钥写入 /switch/nx2upload/data。在主机上打开应用即可启动助手，之后它会随 kaiHEN 启动。",
  "It also puts this computer's public SSH key there, so that ssh and SFTP programs on this computer can reach the SD card. You can turn that off on the kaiHEN page.": "还会写入这台电脑的 SSH 公钥，让这台电脑上的 ssh 和 SFTP 程序可以访问 SD 卡。你可以在 kaiHEN 页面关闭它。",
  "The helper is new. If kaiHEN has trouble starting afterwards, delete the folder /kaihen/plugins/nx2upload from the SD card on a computer.": "助手是新加入的。如果之后 kaiHEN 启动出现问题，请在电脑上从 SD 卡删除 /kaihen/plugins/nx2upload 文件夹。",
  "Installed. Now open nx2uploader Companion on the console.": "已安装。现在请在主机上打开 nx2uploader Companion。",
@@ -1416,7 +1416,7 @@
  "No earlier helper is on the SD card.": "SD 卡上没有之前的助手。",
  "The earlier helper on the SD card is damaged.": "SD 卡上之前的助手已损坏。",
  "This is not a public key that the helper can use (Ed25519, ECDSA P-256 or RSA).": "这不是助手可以使用的公钥（Ed25519、ECDSA P-256 或 RSA）。",
- "There are too many keys in /config/nx2upload/authorized_keys.": "/config/nx2upload/authorized_keys 中的密钥太多。",
+ "There are too many keys in /switch/nx2upload/data/authorized_keys.": "/switch/nx2upload/data/authorized_keys 中的密钥太多。",
  "another file is already on its way to {0}": "另一个文件已在发往 {0} 的途中",
  "This does not fit on the SD card. It needs {0}, and {1} is free{2}. Nothing was sent.": "SD 卡放不下。需要 {0}，可用 {1}{2}。没有发送任何内容。",
  "This computer does not have enough free space. It needs {0}, and {1} is free. Nothing was copied.": "这台电脑的可用空间不足。需要 {0}，可用 {1}。没有复制任何内容。",

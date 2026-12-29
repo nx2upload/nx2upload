@@ -24,7 +24,7 @@
 #include "icons.h"
 
 #define HELPER "nx2upload"
-#define CONFIG "/config/nx2upload"
+#define CONFIG "/switch/nx2upload/data"
 #define PLUGINS "/kaihen/plugins"
 #define BG RGB(22, 24, 28)
 #define SIDE RGB(16, 18, 20)
@@ -75,7 +75,27 @@ static double g_rate;
 static char *g_log;
 static int g_log_lines;
 
-static const char *full(const char *p) { static char b[1400]; snprintf(b, sizeof b, "%s%s", sys_root(), p); return b; }
+static bool old_home(void) {
+    char p[600];
+    struct stat s;
+    snprintf(p, sizeof p, "%s" CONFIG, sys_root());
+    if (!stat(p, &s)) return false;
+    snprintf(p, sizeof p, "%s/config/" HELPER, sys_root());
+    return !stat(p, &s) && S_ISDIR(s.st_mode);
+}
+void home_path(char *o, size_t cap, const char *name) { snprintf(o, cap, "%s%s%s", sys_root(), old_home() ? "/config/" HELPER : CONFIG, name); }
+static const char *full(const char *p) {
+    static char b[1400];
+    if (!strncmp(p, CONFIG, sizeof CONFIG - 1)) home_path(b, sizeof b, p + sizeof CONFIG - 1);
+    else snprintf(b, sizeof b, "%s%s", sys_root(), p);
+    return b;
+}
+static void make_home(void) {
+    if (old_home()) return; // a new one beside it would hide it
+    mkdir(full("/switch"), 0777);
+    mkdir(full("/switch/" HELPER), 0777);
+    mkdir(full(CONFIG), 0777);
+}
 static bool is_file(const char *p) { struct stat s; return !stat(full(p), &s) && S_ISREG(s.st_mode); }
 static char *slurp(const char *p, long max, long *len) { // the end of the file, at most max bytes
     FILE *f = fopen(full(p), "rb");
@@ -386,7 +406,7 @@ static void scan(const char *dir, int depth) {
         struct stat s;
         if (e->d_name[0] == '.' || snprintf(p, sizeof p, "%s/%s", dir, e->d_name) >= (int)sizeof p) continue;
         if (ends(p, ".nro")) { if (strcasecmp(e->d_name, HELPER ".nro") && strcasecmp(p, LOADER) && !stat(full(p), &s) && S_ISREG(s.st_mode)) add_app(p); }
-        else if (depth && !stat(full(p), &s) && S_ISDIR(s.st_mode)) scan(p, depth - 1);
+        else if (depth && strcasecmp(p, CONFIG) && !stat(full(p), &s) && S_ISDIR(s.st_mode)) scan(p, depth - 1); // not the trash
     }
     closedir(d);
 }
@@ -710,8 +730,9 @@ static void export_logs(void) {
     int n = sys_users(users, 8);
     stamp(when, sizeof when, "%Y-%m-%d %H.%M.%S");
     if (when[0] == '0') snprintf(when, sizeof when, "%llu", (unsigned long long)sys_ms());
-    snprintf(path, sizeof path, "/nx2upload-logs/console %s.txt", when);
-    mkdir(full("/nx2upload-logs"), 0777);
+    snprintf(path, sizeof path, "/switch/nx2upload/logs/console %s.txt", when);
+    make_home();
+    mkdir(full("/switch/nx2upload/logs"), 0777);
     FILE *f = fopen(full(path), "wb");
     bool ok = f != NULL;
     if (f) {
@@ -872,7 +893,7 @@ static void read_icon(row *r) {
 }
 // ---- the trash: the same folders and records as on the computer (src/core/trash.ts), so both can put things back ----
 #define TRASH CONFIG "/trash"
-static bool in_switch(const char *p) { return !strncasecmp(p, "/switch/", 8) && p[8] && !strstr(p, "/../") && strcasecmp(p, "/switch/" HELPER) && strncasecmp(p, "/switch/" HELPER "/nx2", sizeof "/switch/" HELPER "/nx2" - 1); }
+static bool in_switch(const char *p) { return !strncasecmp(p, "/switch/", 8) && p[8] && !strstr(p, "/../") && strcasecmp(p, "/switch/" HELPER) && strncasecmp(p, "/switch/" HELPER "/", sizeof "/switch/" HELPER "/" - 1); }
 static const char *move_to_trash(const char *path) {
     static unsigned serial;
     char home[128], from[1400], to[700], p[160];
@@ -881,8 +902,7 @@ static const char *move_to_trash(const char *path) {
     if (stat(from, &s)) return "It is no longer there.";
     long long now = (long long)time(NULL);
     if (now < 1000000000 || now > 9000000000) now = 1700000000;
-    mkdir(full("/config"), 0777);
-    mkdir(full(CONFIG), 0777);
+    make_home();
     mkdir(full(TRASH), 0777);
     snprintf(home, sizeof home, TRASH "/%lld%03u-%06x", now, (unsigned)(sys_ms() % 1000), (unsigned)(sys_ms() * 2654435761u + serial++) & 0xffffff);
     if (mkdir(full(home), 0777)) return "The trash folder could not be made. The SD card may be full.";
@@ -1147,12 +1167,11 @@ static const char *install_helper(void) {
     hex_of(app, na, ha);
     free(app);
     hex_of(helper, nh, hh);
-    mkdir(full("/config"), 0777);
-    mkdir(full(CONFIG), 0777);
+    make_home();
     mkdir(full(PLUGINS), 0777);
     mkdir(full(PLUGINS "/" HELPER), 0777);
     if (loader) ok = ok && put_file(LOADER, loader, nl);
-    int m = snprintf(j, sizeof j, "{\"version\":\"%s\",\"sha256\":\"%s\",\"size\":%zu,\"app\":\"%s\",\"appSize\":%zu", sys_version(), hh, nh, ha, na);
+    int m = snprintf(j, sizeof j, "{\"home\":\"" CONFIG "\",\"version\":\"%s\",\"sha256\":\"%s\",\"size\":%zu,\"app\":\"%s\",\"appSize\":%zu", sys_version(), hh, nh, ha, na);
     if (loader) { hex_of(loader, nl, hl); m += snprintf(j + m, sizeof j - (size_t)m, ",\"loader\":\"%s\",\"loaderSize\":%zu", hl, nl); }
     m += snprintf(j + m, sizeof j - (size_t)m, "}");
     static const char TOOLBOX[] = "{\n    \"auto_start\": true,\n    \"requires_reboot\": false,\n    \"load_priority\": 90\n}\n"; // plugin/toolbox.json
@@ -1382,8 +1401,7 @@ static void press(row *r) {
     case R_AUTO: act(D_AUTO, HELPER); break;
     case R_INSTALL: offer(); break;
     case R_OVERLAY: {
-        mkdir(full("/config"), 0777);
-        mkdir(full(CONFIG), 0777);
+        make_home();
         FILE *f = is_file(OVERLAY) ? NULL : fopen(full(OVERLAY), "wb");
         if (f) fclose(f); else remove(full(OVERLAY));
         load();
@@ -1558,13 +1576,13 @@ static bool requested(bool first) {
 static void make_token(void) {
     struct stat st;
     if (!sys_hen() || !g_there || !stat(full(CONFIG "/token"), &st) || errno != ENOENT) return;
+    if (!stat(full(CONFIG "/token"), &st) || errno != ENOENT) return; // the helper moved the folder just then
     uint8_t r[32];
     char t[65];
     sys_random(r, sizeof r);
     for (int i = 0; i < 32; i++) snprintf(t + 2 * i, 3, "%02x", r[i]);
     if (g_sent[0]) memcpy(t, g_sent, sizeof t); // the computer that sent this app knows it
-    mkdir(full("/config"), 0777);
-    mkdir(full(CONFIG), 0777);
+    make_home();
     FILE *f = fopen(full(CONFIG "/token"), "wb");
     bool ok = f && fwrite(t, 1, 64, f) == 64;
     if (f) ok = !fclose(f) && ok;

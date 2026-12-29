@@ -981,7 +981,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       if (t instanceof Nx2dClient) await t.saves().then((l) => hide(l.map((x) => x.user), "<user>"), () => {});
       const parts = [`${stamp()} nx2upload ${shell.version}, exported on the computer\n`, await api.report()];
       for (const f of ["app.old.log", "app.log", "helper.old.log"]) {
-        const b = t ? await readSmall(t, `/config/nx2upload/${f}`, 1024 * 1024).then((x) => x.toString("utf8"), () => null) : null;
+        const b = t ? await readSmall(t, `/switch/nx2upload/data/${f}`, 1024 * 1024).then((x) => x.toString("utf8"), () => null) : null;
         parts.push(`== ${f} on the card ==\n${b?.trim() ?? (t ? "none" : "not connected")}\n`);
       }
       parts.push(`== This app's log ==\n${logText()}`);
@@ -999,7 +999,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
         ["Last transfers", queue.jobs.slice(-30).map((j) => `${j.kind} .${j.remote.split(".").pop()!.slice(0, 8)} ${j.size} ${j.state} ${j.verified ?? ""} ${(j.error ?? "").replaceAll(j.local, "[file]").replaceAll(j.remote, "[file]")}`).join("\n") || "none"],
         ["plugin-status.txt", await read("/kaihen/plugin-status.txt")], ["LayeredFS status.txt", await read("/kaihen/layeredfs/status.txt")],
         ["Helper log", t instanceof Nx2dClient ? await t.log().catch((e: Error) => e.message) : "no helper"],
-        ["Helper log on the card", await read("/config/nx2upload/helper.log")],
+        ["Helper log on the card", await read("/switch/nx2upload/data/helper.log")],
       ];
       return wipe(redact(parts.map(([h, b]) => `== ${h} ==\n${b.trim()}\n`).join("\n"), [shell.home, basename(shell.home), ...consoles.flatMap((c) => [c.name, c.host, c.token ?? ""])]));
     },

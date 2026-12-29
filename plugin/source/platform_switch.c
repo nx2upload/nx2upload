@@ -37,7 +37,7 @@ typedef struct { char s[FS_MAX_PATH]; } fs_path;
 static fs_path P(const char *p) {
     fs_path r;
     memset(&r, 0, sizeof r);
-    strncpy(r.s, p, sizeof r.s - 1);
+    plat_place(p, r.s, sizeof r.s);
     return r;
 }
 

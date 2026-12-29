@@ -13,4 +13,6 @@ bool sd_path(const char *in, char out[PATH_CAP]); // false = refused
 bool writable(const char *path);
 bool removable(const char *path);
 bool is_secret(const char *path);
+void nx2d_move_home(void); // before anything else on the card. Moves only: nothing is deleted
+extern const char *g_moved; // what it did, for the log
 int make_dirs(const char *path, bool parents_only); // 0 or errno

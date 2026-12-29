@@ -38,7 +38,7 @@ const char *ask_helper(int port, int what, uint64_t save, const char *folder) {
     static char why[300];
     char path[600], token[80] = "", msg[400], hex[65];
     uint8_t mac[32];
-    snprintf(path, sizeof path, "%s/config/nx2upload/token", sys_root());
+    home_path(path, sizeof path, "/token");
     FILE *f = fopen(path, "rb");
     if (f) { token[fread(token, 1, sizeof token - 1, f)] = '\0'; fclose(f); }
     token[strspn(token, "0123456789abcdef")] = '\0';

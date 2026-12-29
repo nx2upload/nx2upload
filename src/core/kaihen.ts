@@ -17,8 +17,8 @@ import { unzip } from "./unzip.js";
 
 const HOUR = 3_600_000;
 const FORKS = ["SeanHeuc/kaihen", "ouncebrew/kaihen"];
-const RECORD = "/config/nx2upload/kaihen.json";
-const STAGE = "/config/nx2upload/kaihen-update";
+const RECORD = "/switch/nx2upload/data/kaihen.json";
+const STAGE = "/switch/nx2upload/data/kaihen-update";
 const JOURNAL = `${STAGE}/journal.json`;
 const MENU = "/hbmenu.nro";
 const BOOT = ["/kaihen/bin/bootstrap.bin", "/kaihen/bootstrap.bin"]; // the entry points try them in this order

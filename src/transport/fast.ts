@@ -12,7 +12,7 @@ const FROM = 4 << 20;
 /** After a failure the helper's own way is used for this long. */
 const REST_MS = 60_000;
 /** The password for SW2Transfer's web page, command line and FTP. Fast transfers are on while the file is there. */
-export const FAST_FILE = "/config/nx2upload/fast", FAST_MARK = "/config/nx2upload/fast.starting";
+export const FAST_FILE = "/switch/nx2upload/data/fast", FAST_MARK = "/switch/nx2upload/data/fast.starting";
 const PASSWORD = /^[A-Za-z0-9]{8,64}$/;
 
 /** Unfinished uploads that keep their full size on the card, because the network went away with them: how

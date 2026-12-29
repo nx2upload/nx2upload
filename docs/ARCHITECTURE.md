@@ -28,7 +28,7 @@
   They run on this computer against a model of the SD card (`src/core/sdplan.ts`). What they would
   change becomes a list of steps, which then runs on the real card with checks. The records are
   KaiMods' own, so the console app and this one manage the same mods.
-- **Trash:** `/config/nx2upload/trash/<time>/<n>/<name>`, with an `info.json` that says where each item was
+- **Trash:** `/switch/nx2upload/data/trash/<time>/<n>/<name>`, with an `info.json` that says where each item was
   (`src/core/trash.ts`).
 - **Agent access:** `src/core/agent.ts` serves a list of read-only tools as HTTP and MCP. The list is in
   `api.ts`.

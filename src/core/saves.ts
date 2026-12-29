@@ -12,7 +12,7 @@ import { readSmall, safeLocalName } from "./files.js";
 import { errorOf, log } from "./log.js";
 import { JsonStore } from "./store.js";
 
-const DIR = "/config/nx2upload/saves", MAX = 1024 ** 3;
+const DIR = "/switch/nx2upload/data/saves", MAX = 1024 ** 3;
 /** path without a leading slash; data null = a folder. */
 interface Item { path: string; data: Buffer | null }
 export interface SaveBackup { file: string; name: string; created: number; bytes: number }

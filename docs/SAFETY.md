@@ -11,7 +11,7 @@ nx2upload away from it. A change that breaks one of them must not be merged.
 3. **Checked before replaced.** An upload goes to a temporary name. It takes the target's
    place only after its checksum matches. FTP has none, so the file is read back instead (this
    can be turned off, and the app then says "size checked only").
-4. **Guarded folders.** `/Nintendo` cannot be changed, and `/kaihen`, `/switch` and `/config`
+4. **Guarded folders.** `/Nintendo` cannot be changed, and `/kaihen`, `/switch`, `/config` and `/switch/nx2upload`
    cannot be deleted as a whole: the app refuses, and so does the helper. Changes inside
    `/kaihen` and to `.bin` and `.nro` files in the SD root need a separate confirmation.
    The same refusal sits in the connection itself (`src/transport/watched.ts`), so a feature that
@@ -35,7 +35,7 @@ do.
   matches its name. Then the content list is read, and everything is checked before the first change:
   title numbers, sizes, the system version it needs, and what is installed already.
 - A title that is there and was not installed by nx2upload is refused, never replaced.
-- A record goes to `/config/nx2upload/titles` before the first change. A step that fails is undone.
+- A record goes to `/switch/nx2upload/data/titles` before the first change. A step that fails is undone.
   After a power cut, the app shows the title as unfinished and removes what is left when asked.
 - Removing works only on titles with such a record. A file that another title uses stays. Save data is
   not touched. An imported ticket stays, because it has no effect without the game.
@@ -51,7 +51,7 @@ do.
 
 - Only saves of games, never the system's own. A save is opened read-only for a backup.
 - Before a restore, the whole backup is checked against its SHA-256 and its size against the save. Then
-  the present save is copied to `/config/nx2upload/saves/before-<id>.nxs`, and only then replaced.
+  the present save is copied to `/switch/nx2upload/data/saves/before-<id>.nxs`, and only then replaced.
 - The console keeps changes aside until they are committed. A save that fits there is replaced in one
   step. A larger one takes several, so a mark on the card shows a restore that was cut off, and
   "Undo restore" brings the copy back. If a step fails, the helper does that by itself.
@@ -86,7 +86,7 @@ do.
   Plugins go to `/kaihen/plugins/<name>/<name>.nso` and need a confirmation.
 - The program file is sent last. An update keeps settings files that exist on the card.
 - Removing an app deletes only the files that the store recorded in
-  `/config/nx2upload/installed.json`. Files that an app made stay.
+  `/switch/nx2upload/data/installed.json`. Files that an app made stay.
 
 ## Mods, cheats and captures
 
@@ -113,7 +113,7 @@ do.
 - Off by default. It listens on this computer only (127.0.0.1:28295), wants a token on every request,
   and refuses web pages.
 - It has no call that changes, sends or deletes. New calls must be read-only too.
-- `*.keys`, `/Nintendo` and `/config/nx2upload` are closed. Other text files on the card are not: an
+- `*.keys`, `/Nintendo` and `/switch/nx2upload/data` are closed. Other text files on the card are not: an
   agent can pass on what it reads.
 
 ## Games
@@ -135,12 +135,16 @@ do.
 
 - It reports ready before it touches the SD card or the network, and starts after other
   plugins (`load_priority` 90).
-- It writes `/config/nx2upload/starting` and deletes it after 30 seconds. If the file is there at
+- It writes `/switch/nx2upload/data/starting` and deletes it after 30 seconds. If the file is there at
   the next start, the last run ended early, and the helper skips that start once.
-- It logs to `/config/nx2upload/helper.log`, only after that mark is set. At 256 KiB the file becomes
+- Its own files and those of nx2uploader Companion are in `/switch/nx2upload`: `data`, and `logs` for exported
+  logs. Only the helper itself is elsewhere, in `/kaihen/plugins/nx2upload`, where kaiHEN looks for it. Versions
+  before 0.1.3 used `/config/nx2upload`: the helper moves that folder with one rename when it starts, and
+  deletes nothing. If a file in it is open, it is used where it is until the next start.
+- It logs to `/switch/nx2upload/data/helper.log`, only after that mark is set. At 256 KiB the file becomes
   `helper.old.log`. The first write error ends the logging for that run. Every line starts with the date and time;
   the clock is only read.
-- SSH is off until `/config/nx2upload/authorized_keys` exists, and starts only after those 30 seconds.
+- SSH is off until `/switch/nx2upload/data/authorized_keys` exists, and starts only after those 30 seconds.
   It has a mark of its own, `ssh-starting`: if starting SSH ended the last run, SSH stays off once and
   the rest of the helper runs.
 - The app puts this computer's public key in that file once for each console: when it installs the
@@ -153,8 +157,8 @@ do.
   (`plugin/source/paths.c`), and the access token and the host key cannot be read through it.
 - Keeping the console awake is a repeated "a user is active" message (`idle:sys`), as from a button
   press. No setting is changed, so sleep is back to normal as soon as the app stops asking.
-- An update keeps the helper that was there, as `/config/nx2upload/helper-previous.nso`.
-- A file `/config/nx2upload/disable` turns it off.
+- An update keeps the helper that was there, as `/switch/nx2upload/data/helper-previous.nso`.
+- A file `/switch/nx2upload/data/disable` turns it off.
 - It closes when HEN asks it to.
 
 ## Replacing kaiHEN
@@ -167,7 +171,7 @@ To keep that from being needed:
   `/kaihen/bootstrap.bin`, `/hbmenu.nro` and OunceShell. Settings, plugins and mods stay.
 - The download must match GitHub's SHA-256, and must hold every part that kaiHEN needs.
 - The files that it replaces are copied to the backup folder first.
-- New files are sent to `/config/nx2upload/kaihen-update` and checked there. Then they are renamed
+- New files are sent to `/switch/nx2upload/data/kaihen-update` and checked there. Then they are renamed
   into place, the bootstrap last. An error undoes the renames.
 - If the connection is lost during the renames, a journal on the card lets the app finish them. The
   console must not restart before that: until then, files of two versions are mixed.

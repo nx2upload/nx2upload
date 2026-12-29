@@ -59,6 +59,9 @@ int plat_open_write(const char *path, uint64_t keep, plat_file **out);
 int plat_read(plat_file *f, uint64_t off, void *buf, size_t n);  // all n bytes, or an error
 int plat_write(plat_file *f, uint64_t off, const void *buf, size_t n);
 int plat_close(plat_file *f, bool flush);
+// Until the folder that versions before 0.1.3 used could be moved (nx2d_move_home), paths below NX2D_CONFIG_DIR lead there.
+extern bool g_plat_old_home;
+const char *plat_place(const char *path, char *out, size_t cap);
 int plat_mkdir(const char *path); // an existing folder is success
 int plat_unlink(const char *path);
 int plat_rmdir(const char *path);

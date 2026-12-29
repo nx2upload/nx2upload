@@ -10,7 +10,7 @@ export interface LogPlace { at: number; mark: string }
 export interface LogPart { text: string; rest: string; fresh: boolean; place: LogPlace; missing: boolean }
 export const APP_LOG = "app";
 const FIXED: Array<[string, string]> = [
-  ["/config/nx2upload/helper.log", "Helper"], ["/config/nx2upload/app.log", "Companion"], ["/kaihen/plugin-status.txt", "kaiHEN plugins"],
+  ["/switch/nx2upload/data/helper.log", "Helper"], ["/switch/nx2upload/data/app.log", "Companion"], ["/kaihen/plugin-status.txt", "kaiHEN plugins"],
   ["/kaihen/kaicheat/log.txt", "KaiCheat"], ["/kaihen/layeredfs/status.txt", "Mods (LayeredFS)"],
 ];
 const PLAYED = /^\/nx2-flow\/([0-9a-f]{16})\/(log|crash)\.txt$/i;

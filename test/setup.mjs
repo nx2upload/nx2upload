@@ -32,7 +32,7 @@ const sha = (b) => crypto.createHash("sha256").update(b).digest("hex"), HP = 287
 { const B = process.cwd() + "/backups", K = process.cwd() + "/bcard", put = (p, t) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, t); }, read = (p) => { try { return fs.readFileSync(K + p, "utf8"); } catch { return null; } };
   const card = new CardTransport(K), queue = new TransferQueue({ transport: async () => card, settings: () => ({ retries: 0, ftpReadBack: false }) }), wait = async (f) => { for (let i = 0; i < 100; i++) { if (await f()) return true; await sleep(50); } return false; };
   const idle = () => wait(async () => { if (queue.jobs.some((j) => !["done", "skipped", "failed"].includes(j.state))) return false; await sleep(150); return !queue.jobs.some((j) => !["done", "skipped", "failed"].includes(j.state)); });
-  put(K + "/config/sphaira/a.ini", "one"); put(K + "/config/other/b.ini", "other one"); put(K + "/config/nx2upload/helper.json", "{}"); put(K + "/JKSV/A Game/save.zip", "save one");
+  put(K + "/config/sphaira/a.ini", "one"); put(K + "/config/other/b.ini", "other one"); put(K + "/switch/nx2upload/data/helper.json", "{}"); put(K + "/JKSV/A Game/save.zip", "save one");
   await backup.startBackup(queue, card, "x", B, ["config", "jksv"], new Date(2026, 0, 1)); await idle(); put(K + "/config/sphaira/a.ini", "two!"); put(K + "/config/other/b.ini", "other two"); await backup.startBackup(queue, card, "x", B, ["config"], new Date(2026, 0, 2)); await idle();
   put(B + "/Game saves/A Game [0100000000010000]/2026-01-01 10.00.00 Ann.zip", "z"); put(B + "/Game saves/A Game [0100000000010000]/2026-01-02 10.00.00 Ann 2.zip", "z"); put(B + "/Game saves/A Game [0100000000010000]/2026-01-02 10.00.00 shared.zip", "z");
   const list = await backup.listItems(B), it = (k) => list.find((i) => i.key === k); ok("each thing is listed, with its versions", list.map((i) => `${i.key}=${i.versions.length}`).sort().join() === "config:/config/other=2,config:/config/sphaira=2,jksv:/jksv/a game=1,save:0100000000010000:ann=2,save:0100000000010000:shared=1", list.map((i) => `${i.key}=${i.versions.length}`).join());
@@ -69,7 +69,7 @@ const sent = Buffer.concat([nro, Buffer.from(`NX2UPLOAD-TOKEN:${token}`)]);
   const g = await sendByNetLoader("127.0.0.1", "x.nro", sent, 28745).catch((x) => x.message); ok("says when nothing answers", /does not answer/.test(g), g); }
 
 // ---- Companion installs what it carries ----
-const SELF = "/switch/nx2upload.nro", AT = "/switch/nx2upload/nx2upload.nro", NSO = "/kaihen/plugins/nx2upload/nx2upload.nso", TOKEN = "/config/nx2upload/token", STAMP = "/config/nx2upload/helper.json";
+const SELF = "/switch/nx2upload.nro", AT = "/switch/nx2upload/nx2upload.nro", NSO = "/kaihen/plugins/nx2upload/nx2upload.nso", TOKEN = "/switch/nx2upload/data/token", STAMP = "/switch/nx2upload/data/helper.json";
 const card = (n, file = sent) => { const R = `${process.cwd()}/${n}`; for (const d of ["switch", "kaihen/plugins"]) fs.mkdirSync(`${R}/${d}`, { recursive: true }); fs.writeFileSync(R + SELF, file); return R; };
 const there = (p) => fs.existsSync(p), read = (p) => (there(p) ? fs.readFileSync(p) : Buffer.alloc(0));
 const put = (p, d) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, d); };
@@ -89,11 +89,15 @@ const enters = async (t) => { for (let i = 0; i < 20; i++) { const c = new Nx2dC
 { const R = card("no-hen"); fs.rmSync(R + "/kaihen", { recursive: true }); const p = run(R, "..aw..."); ok("no kaihen folder: nothing is written", (await p.end) === 0 && !there(R + "/kaihen") && there(R + SELF), p.text.slice(-300)); }
 { const R = card("old", nro), other = "b".repeat(64); put(R + NSO, "old"); put(R + TOKEN, other); put(R + STAMP, JSON.stringify({ version: "0.1.0", sha256: sha("old"), size: 3 })); put(R + "/kaihen/plugins/nx2upload/toolbox.json", "{}");
   const p = run(R, "..aw..."); ok("updates an older helper, keeps token and settings", (await p.end) === 0 && read(R + NSO).equals(helper) && read(R + TOKEN).toString() === other && read(R + "/kaihen/plugins/nx2upload/toolbox.json").toString() === "{}", p.text.slice(-300)); }
+{ const R = card("moves", nro), was = R + "/config/nx2upload", home = R + "/switch/nx2upload"; put(R + NSO, "old"); put(was + "/token", token); put(was + "/trash/1798534532735-f5854f/0/a.nro", "in the trash"); put(was + "/authorized_keys", "key"); put(R + "/nx2upload-logs/console 1.txt", "log"); put(R + "/the helper's log", "sw2"); put(R + "/config/other/a.ini", "a");
+  const p = run(R, "..aw" + ".".repeat(60)); ok("an update from before 0.1.3: the same computer still gets in", await enters(token)); ok("it ends", (await p.end) === 0, p.text.slice(-300));
+  ok("every file of this app is in /switch/nx2upload now", !there(was) && !there(R + "/nx2upload-logs") && !there(R + "/the helper's log") && String(read(R + TOKEN)) === token && String(read(home + "/data/trash/1798534532735-f5854f/0/a.nro")) === "in the trash" && String(read(home + "/data/authorized_keys")) === "key" && String(read(home + "/logs/console 1.txt")) === "log" && String(read(home + "/logs/sw2transfer.log")) === "sw2", fs.readdirSync(R, { recursive: true }).join());
+  ok("and others keep theirs", String(read(R + "/config/other/a.ini")) === "a"); }
 { const R = card("known"), other = "c".repeat(64); put(R + NSO, helper); put(R + TOKEN, other); put(R + STAMP, JSON.stringify({ version: V, sha256: sha(helper), size: helper.length }));
   const p = run(R, "..a...."); ok("a console that is set up keeps its token", (await p.end) === 0 && read(R + TOKEN).toString() === other && !there(R + SELF) && read(R + AT).equals(nro), p.text.slice(-300)); }
 { const R = card("broken", nro); put(R + AT, nro); fs.rmSync(R + SELF); put(R + NSO, "damaged"); put(R + STAMP, JSON.stringify({ version: V, sha256: sha(helper), size: helper.length }));
   const p = run(R, "waw....", { SELF: AT, PLUGIN_ONCE: "202" }); ok("0x202: installing again repairs it", (await p.end) === 0 && read(R + NSO).equals(helper) && /action nx2upload/.test(p.text), p.text.slice(-300));
-  const l = read(R + "/config/nx2upload/app.log").toString(); ok("and the log says at which step", /0x202, while/.test(l)); }
+  const l = read(R + "/switch/nx2upload/data/app.log").toString(); ok("and the log says at which step", /0x202, while/.test(l)); }
 
 // ---- FTP with room for three connections, that drops one now and then ----
 { let open = 0, most = 0, refused = 0, lists = 0; const body = crypto.randomBytes(400_000);

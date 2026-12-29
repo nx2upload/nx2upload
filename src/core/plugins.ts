@@ -11,8 +11,8 @@ import { unzip } from "./unzip.js";
 
 const ROOT = "/kaihen/plugins";
 export const HELPER = "nx2upload";
-const TOKEN = "/config/nx2upload/token";
-const DISABLE = "/config/nx2upload/disable";
+const TOKEN = "/switch/nx2upload/data/token";
+const DISABLE = "/switch/nx2upload/data/disable";
 export interface PluginInfo {
   name: string; size: number; autoStart: boolean; priority: number; status: string | null; loose: boolean;
   /** A file of another size lies beside its folder. kaiHEN moves it in at the next start. */ replaced?: boolean;
@@ -196,11 +196,11 @@ export async function helperMissing(t: Transport): Promise<boolean> {
   for (const p of [`${ROOT}/${HELPER}.nso`, `${ROOT}/${HELPER}/${HELPER}.nso`]) if ((await t.stat(p)).type === EntryType.File) return false;
   return true;
 }
-const CONFIG = "/config/nx2upload", STAMP = `${CONFIG}/helper.json`, OLD = `${CONFIG}/helper-previous.nso`, OLD_STAMP = `${CONFIG}/helper-previous.json`;
+const CONFIG = "/switch/nx2upload/data", STAMP = `${CONFIG}/helper.json`, OLD = `${CONFIG}/helper-previous.nso`, OLD_STAMP = `${CONFIG}/helper-previous.json`;
 const KEYS = `${CONFIG}/authorized_keys`, TARGET = `${ROOT}/${HELPER}/${HELPER}.nso`, NSO_MAX = 16 << 20;
 const APP = "/switch/nx2upload/nx2upload.nro"; // the app that opens on the console
 const LOADER = "/switch/nx2upload/nx2-game.nro"; // nx2-flow's game loader, unchanged (docs/PLAY.md)
-interface Stamp { version: string; sha256: string; size: number; /** The app: its checksum and size. */ app?: string; appSize?: number; /** The game loader, the same. */ loader?: string; loaderSize?: number }
+interface Stamp { version: string; /** Its files are in CONFIG. Without this it is from before 0.1.3, and would not find the token there. */ home?: string; sha256: string; size: number; /** The app: its checksum and size. */ app?: string; appSize?: number; /** The game loader, the same. */ loader?: string; loaderSize?: number }
 export interface HelperBundle { version: string; sha256: string; size: number; app: string; appSize: number; loader?: string; loaderSize?: number }
 /** installed null: not there. version null: there, but from before versions were recorded. */
 export interface HelperState { installed: { version: string | null } | null; bundled: string | null; change: "install" | "update" | "none" | "newer"; previous: string | null; ssh: boolean; /** Fast transfers are turned on, with this password. */ fast: string | null }
@@ -237,13 +237,15 @@ async function stamp(t: Transport, path: string, nso: string): Promise<Stamp | n
 }
 export async function helperState(t: Transport, bundle: HelperBundle | null): Promise<HelperState> {
   const there = (await t.stat(TARGET)).type === EntryType.File || (await t.stat(`${ROOT}/${HELPER}.nso`)).type === EntryType.File;
-  const now = there ? await stamp(t, STAMP, TARGET) : null, old = await stamp(t, OLD_STAMP, OLD), ssh = (await t.stat(KEYS)).type === EntryType.File;
+  const now = there ? await stamp(t, STAMP, TARGET) : null, old = await earlier(t), ssh = (await t.stat(KEYS)).type === EntryType.File;
   const order = now && bundle ? compareVersions(bundle.version, now.version) : 1;
   const a = bundle && now?.app === bundle.app ? await t.stat(APP) : null, l = bundle?.loader && now?.loader === bundle.loader ? await t.stat(LOADER) : null;
   const app = !!a && a.type === EntryType.File && a.size === bundle!.appSize && (!bundle!.loader || (!!l && l.type === EntryType.File && l.size === bundle!.loaderSize));
   const change = !there ? "install" : !bundle ? "none" : order < 0 ? "newer" : order === 0 && now?.sha256 === bundle.sha256 && app ? "none" : "update";
   return { installed: there ? { version: now?.version ?? null } : null, bundled: bundle?.version ?? null, change, previous: old?.version ?? null, ssh, fast: await fastPassword(t) };
 }
+/** The helper from before the last update, if it can be used. */
+async function earlier(t: Transport): Promise<Stamp | null> { const s = await stamp(t, OLD_STAMP, OLD); return s?.home === CONFIG ? s : null; }
 async function put(t: Transport, nso: Buffer, s: Stamp): Promise<void> {
   // The record goes first: with the old file still in place its size does not fit, which reads as "update".
   await writeSmall(t, STAMP, Buffer.from(JSON.stringify(s)));
@@ -272,7 +274,7 @@ export async function installHelper(t: Transport, dir: string, currentToken: str
   if ((await t.stat(`${ROOT}/${HELPER}/toolbox.json`)).type !== EntryType.File) await writeSmall(t, `${ROOT}/${HELPER}/toolbox.json`, await readFile(`${dir}/toolbox.json`));
   if (loader && !(!again && now?.loader === b.loader && (await t.stat(LOADER)).size === loader.length)) await writeSmall(t, LOADER, loader);
   await writeSmall(t, APP, nro); // it works without the helper, so it goes first
-  await put(t, nso, b);
+  await put(t, nso, { ...b, home: CONFIG });
   if ((await t.stat(DISABLE)).type === EntryType.File) await t.del(DISABLE);
   return token;
 }
@@ -285,7 +287,7 @@ export async function packCard(t: Transport, dir: string): Promise<string> {
 }
 /** Puts the previous helper back. */
 export async function rollBackHelper(t: Transport): Promise<string> {
-  const s = await stamp(t, OLD_STAMP, OLD);
+  const s = await earlier(t);
   if (!s) throw new Error("No earlier helper is on the SD card.");
   const nso = await readSmall(t, OLD, NSO_MAX);
   assertCompleteNso(nso);
@@ -303,7 +305,7 @@ export async function allowSsh(t: Transport, publicKey: string): Promise<void> {
   const have = (await t.stat(KEYS)).type === EntryType.File ? (await readSmall(t, KEYS, 16_384)).toString("utf8") : "";
   if (have.includes(m[2])) return;
   const all = `${have.trimEnd()}${have.trim() ? "\n" : ""}${m[1]} ${m[2]}\n`;
-  if (all.length > 16_384) throw new Error("There are too many keys in /config/nx2upload/authorized_keys.");
+  if (all.length > 16_384) throw new Error("There are too many keys in /switch/nx2upload/data/authorized_keys.");
   await writeSmall(t, KEYS, Buffer.from(all));
 }
 /** The same without being asked. SSH that was turned off stays off: then false. */
@@ -333,6 +335,6 @@ export async function removeHelper(t: Transport): Promise<void> {
   if ((await t.stat(`${ROOT}/${HELPER}`)).type === EntryType.Dir) await t.del(`${ROOT}/${HELPER}`, true);
   for (const p of [KEYS, `${KEYS}.off`]) if ((await t.stat(p)).type === EntryType.File) await t.del(p); // a new installation pairs again
   for (const p of [FAST_FILE, `${FAST_FILE}.off`, FAST_MARK, STAMP, OLD, OLD_STAMP, APP, LOADER]) if ((await t.stat(p)).type === EntryType.File) await t.del(p);
-  if ((await t.stat("/switch/nx2upload")).type === EntryType.Dir && !(await t.list("/switch/nx2upload")).length) await t.del("/switch/nx2upload");
+  if ((await t.stat("/switch/nx2upload")).type === EntryType.Dir && !(await t.list("/switch/nx2upload")).length) await t.del("/switch/nx2upload").catch(() => {}); // an empty folder may stay
   if (t.kind !== "nx2d" && (await t.stat(TOKEN)).type === EntryType.File) await t.del(TOKEN);
 }

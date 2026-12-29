@@ -3,7 +3,7 @@
 //  - the log: each command with its paths, duration and result.
 import { checkChange } from "../core/guard.js";
 import { errorOf, log } from "../core/log.js";
-import type { Transport } from "./types.js";
+import { EntryType, type Transport } from "./types.js";
 
 function floor(path: unknown, op: "write" | "remove", mkdir = false): void {
   const v = checkChange(path as string, op); // also refuses anything that is not a plain SD path
@@ -17,8 +17,17 @@ const RULES: Record<string, (a: unknown[]) => void> = {
 const QUIET = new Set(["info", "sysinfo"]); // asked every 15 seconds: only their errors are news
 const brief = (r: unknown): unknown => (Array.isArray(r) ? `${r.length} entries` : Buffer.isBuffer(r) ? `${r.length} bytes` : r && typeof r === "object" ? r : r);
 let count = 0;
+const DATA = "/switch/nx2upload/data", BEFORE = "/config/nx2upload"; // before 0.1.3; the new helper moves it when it starts
+const ours = (x: unknown): x is string => typeof x === "string" && (x === DATA || x.startsWith(DATA + "/"));
+
 
 export function watched<T extends Transport>(t: T): T {
+  let moved = false;
+  /** Whether the helper's files are still where versions before 0.1.3 had them. */
+  const old = async (): Promise<boolean> => {
+    if (moved || (moved = (await t.stat(DATA)).type !== EntryType.Missing)) return false;
+    return (await t.stat(BEFORE)).type === EntryType.Dir;
+  };
   const id = ++count;
   return new Proxy(t, {
     get(target, key) {
@@ -29,7 +38,8 @@ export function watched<T extends Transport>(t: T): T {
         const say = (end: Record<string, unknown>): void => log(`${target.kind}#${id} ${key}`, { args, ...(offset ? { offset } : {}), ms: Date.now() - t0, ...end });
         const failed = (e: unknown): never => { say(errorOf(e)); throw e; };
         let r: unknown;
-        try { RULES[key]?.(a); r = (v as (...x: unknown[]) => unknown).apply(target, a); } catch (e) { if (RULES[key]) { say(errorOf(e)); return Promise.reject(e as Error); } return failed(e); }
+        const run = (x: unknown[]): unknown => (v as (...x: unknown[]) => unknown).apply(target, x);
+        try { RULES[key]?.(a); r = a.some(ours) ? old().then((o) => run(o ? a.map((x) => (ours(x) ? BEFORE + x.slice(DATA.length) : x)) : a)) : run(a); } catch (e) { if (RULES[key]) { say(errorOf(e)); return Promise.reject(e as Error); } return failed(e); }
         if (!(r instanceof Promise)) return r;
         if (key === "put" || key === "get") log(`${target.kind}#${id} ${key} starts`, { args, ...(offset ? { offset } : {}) });
         return r.then((x: unknown) => { if (!QUIET.has(key)) say({ result: brief(x) }); return x; }, failed);

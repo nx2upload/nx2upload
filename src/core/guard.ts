@@ -3,7 +3,9 @@
 import { assertSdPath } from "../transport/types.js";
 
 export type Verdict = { level: "ok" } | { level: "confirm" | "deny"; reason: string };
-const KEEP = ["/kaihen", "/kaihen/bin", "/kaihen/plugins", "/switch", "/config", "/config/nx2upload", "/config/nx2upload/trash"];
+/** Everything of this app on the card, but the helper itself, which kaiHEN starts from /kaihen/plugins. */
+const HOME = "/switch/nx2upload";
+const KEEP = ["/kaihen", "/kaihen/bin", "/kaihen/plugins", "/switch", "/config", HOME, `${HOME}/data`, `${HOME}/data/trash`];
 const under = (p: string, d: string): boolean => p === d || p.startsWith(d + "/");
 
 export function checkChange(path: string, op: "write" | "remove"): Verdict {

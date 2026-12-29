@@ -6,8 +6,8 @@ const D = fileURLToPath(new URL("../", import.meta.url)), U = fs.mkdtempSync(pat
 // nothing here may reach a network
 os.networkInterfaces = () => ({}); dgram.Socket.prototype.send = function (...a) { const cb = a.at(-1); if (typeof cb === "function") cb(null); };
 const connect = net.Socket.prototype.connect; net.Socket.prototype.connect = function (...a) { const o = Array.isArray(a[0]) ? a[0][0] : a[0]; if (o && typeof o === "object" && o.host && o.host !== "127.0.0.1") { o.host = "127.0.0.1"; o.port = 1; } return connect.apply(this, a); };
-for (const d of ["/kaihen/plugins/nx2upload", "/config/nx2upload", "/games", "/other/deep"]) fs.mkdirSync(R + d, { recursive: true });
-fs.writeFileSync(R + "/kaihen/plugins/nx2upload/nx2upload.nso", "x"); fs.writeFileSync(R + "/config/nx2upload/token", "c".repeat(64));
+for (const d of ["/kaihen/plugins/nx2upload", "/switch/nx2upload/data", "/games", "/other/deep"]) fs.mkdirSync(R + d, { recursive: true });
+fs.writeFileSync(R + "/kaihen/plugins/nx2upload/nx2upload.nso", "x"); fs.writeFileSync(R + "/switch/nx2upload/data/token", "c".repeat(64));
 for (const f of ["one.txt", "two.txt", "three.txt"]) fs.writeFileSync(`${R}/${f}`, f);
 fs.mkdirSync(R + "/nx2-flow/0400000000010000/save", { recursive: true }); fs.writeFileSync(R + "/nx2-flow/0400000000010000/save/main.sav", "flow"); fs.mkdirSync(R + "/.saves/00000000000000a1/data", { recursive: true }); fs.writeFileSync(R + "/.saves/00000000000000a1/info", "0400000000010000 1 1048576 1048576 Ann"); fs.writeFileSync(R + "/.saves/00000000000000a1/data/main.sav", "home");
 fs.writeFileSync(U + "/local.txt", "from the computer"); for (const d of ["data", "out"]) fs.mkdirSync(`${U}/${d}`);

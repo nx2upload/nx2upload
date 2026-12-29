@@ -1301,6 +1301,7 @@ void nx2d_serve(int port, int ssh_port, volatile bool *quit) {
 // so that a fault in it is caught as well.
 bool nx2d_guard_begin(void) {
     int type;
+    nx2d_move_home();
     if (plat_stat(DISABLE_FILE, &type, NULL) || type != PLAT_MISSING) return false;
     if (plat_stat(GUARD_FILE, &type, NULL)) return false;
     if (type == PLAT_FILE) { if (plat_rename(GUARD_FILE, SKIPPED_FILE)) plat_unlink(GUARD_FILE); return false; }
@@ -1308,6 +1309,7 @@ bool nx2d_guard_begin(void) {
     if (make_dirs(NX2D_CONFIG_DIR, false) || plat_open_write(GUARD_FILE, 0, &f) || plat_close(f, true)) return false;
     nx2d_log_start();
     nx2d_log("---- helper %s starts", NX2D_VERSION);
+    if (g_moved) nx2d_log("%s", g_moved);
     if (!plat_stat(SKIPPED_FILE, &type, NULL) && type == PLAT_FILE) {
         nx2d_log("the run before ended within 30 seconds, so one start was skipped");
         plat_unlink(SKIPPED_FILE);

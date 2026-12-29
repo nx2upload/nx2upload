@@ -39,7 +39,7 @@ if (!window.nx2end) {
   window.addEventListener("keydown", (e) => { if (e.key === "Tab" || (e.key.startsWith("Arrow") && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement))) document.documentElement.dataset.keys = ""; }, true);
   window.addEventListener("pointerdown", () => { delete document.documentElement.dataset.keys; }, true);
 }
-const HELPER_NOTE = <><p>This writes the app /switch/nx2upload, the helper /kaihen/plugins/nx2upload and an access token in /config/nx2upload. Open the app on the console to start the helper. Later it starts with kaiHEN.</p><p>It also puts this computer's public SSH key there, so that ssh and SFTP programs on this computer can reach the SD card. You can turn that off on the kaiHEN page.</p><p className="dim">The helper is new. If kaiHEN has trouble starting afterwards, delete the folder /kaihen/plugins/nx2upload from the SD card on a computer.</p></>;
+const HELPER_NOTE = <><p>This writes the app /switch/nx2upload, the helper /kaihen/plugins/nx2upload and an access token in /switch/nx2upload/data. Open the app on the console to start the helper. Later it starts with kaiHEN.</p><p>It also puts this computer's public SSH key there, so that ssh and SFTP programs on this computer can reach the SD card. You can turn that off on the kaiHEN page.</p><p className="dim">The helper is new. If kaiHEN has trouble starting afterwards, delete the folder /kaihen/plugins/nx2upload from the SD card on a computer.</p></>;
 const HELPER_DONE = "Installed. Now open nx2uploader Companion on the console.";
 function Connect({ s, ui }: { s: AppState; ui: Ui }) {
   const [host, setHost] = useState("");

@@ -1,5 +1,5 @@
 {
- "This writes the app /switch/nx2upload, the helper /kaihen/plugins/nx2upload and an access token in /config/nx2upload. Open the app on the console to start the helper. Later it starts with kaiHEN.": "Dies schreibt die App /switch/nx2upload, den Helfer /kaihen/plugins/nx2upload und einen Zugangsschlüssel in /config/nx2upload. Öffne die App auf der Konsole, um den Helfer zu starten. Später startet er mit kaiHEN.",
+ "This writes the app /switch/nx2upload, the helper /kaihen/plugins/nx2upload and an access token in /switch/nx2upload/data. Open the app on the console to start the helper. Later it starts with kaiHEN.": "Dies schreibt die App /switch/nx2upload, den Helfer /kaihen/plugins/nx2upload und einen Zugangsschlüssel in /switch/nx2upload/data. Öffne die App auf der Konsole, um den Helfer zu starten. Später startet er mit kaiHEN.",
  "It also puts this computer's public SSH key there, so that ssh and SFTP programs on this computer can reach the SD card. You can turn that off on the kaiHEN page.": "Auch der öffentliche SSH-Schlüssel dieses Computers kommt dorthin, damit ssh- und SFTP-Programme auf diesem Computer die SD-Karte erreichen. Auf der Seite kaiHEN kannst du das ausschalten.",
  "The helper is new. If kaiHEN has trouble starting afterwards, delete the folder /kaihen/plugins/nx2upload from the SD card on a computer.": "Der Helfer ist neu. Falls kaiHEN danach Startprobleme hat, lösche an einem Computer den Ordner /kaihen/plugins/nx2upload von der SD-Karte.",
  "Installed. Now open nx2uploader Companion on the console.": "Installiert. Öffne jetzt nx2uploader Companion auf der Konsole.",
@@ -1416,7 +1416,7 @@
  "No earlier helper is on the SD card.": "Auf der SD-Karte ist kein früherer Helfer.",
  "The earlier helper on the SD card is damaged.": "Der frühere Helfer auf der SD-Karte ist beschädigt.",
  "This is not a public key that the helper can use (Ed25519, ECDSA P-256 or RSA).": "Das ist kein öffentlicher Schlüssel, den der Helfer nutzen kann (Ed25519, ECDSA P-256 oder RSA).",
- "There are too many keys in /config/nx2upload/authorized_keys.": "In /config/nx2upload/authorized_keys sind zu viele Schlüssel.",
+ "There are too many keys in /switch/nx2upload/data/authorized_keys.": "In /switch/nx2upload/data/authorized_keys sind zu viele Schlüssel.",
  "another file is already on its way to {0}": "eine andere Datei ist schon unterwegs nach {0}",
  "This does not fit on the SD card. It needs {0}, and {1} is free{2}. Nothing was sent.": "Das passt nicht auf die SD-Karte. Es braucht {0}, und {1} sind frei{2}. Nichts wurde gesendet.",
  "This computer does not have enough free space. It needs {0}, and {1} is free. Nothing was copied.": "Dieser Computer hat nicht genug freien Platz. Es braucht {0}, und {1} sind frei. Nichts wurde kopiert.",

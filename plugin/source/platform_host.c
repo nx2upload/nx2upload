@@ -17,7 +17,7 @@
 
 static char g_root[1024];
 void plat_host_root(const char *r) { snprintf(g_root, sizeof g_root, "%s", r); }
-#define FULL(v, p) char v[2048]; snprintf(v, sizeof v, "%s%s", g_root, p)
+#define FULL(v, p) char v[2048], v##_at[1024]; snprintf(v, sizeof v, "%s%s", g_root, plat_place(p, v##_at, sizeof v##_at))
 
 struct plat_thread { pthread_t t; void (*fn)(void *); void *arg; };
 struct plat_mutex { pthread_mutex_t m; };

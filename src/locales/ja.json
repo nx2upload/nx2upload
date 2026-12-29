@@ -1,5 +1,5 @@
 {
- "This writes the app /switch/nx2upload, the helper /kaihen/plugins/nx2upload and an access token in /config/nx2upload. Open the app on the console to start the helper. Later it starts with kaiHEN.": "アプリを/switch/nx2uploadに、ヘルパーを/kaihen/plugins/nx2uploadに、アクセスキーを/config/nx2uploadに書き込みます。本体でアプリを開くとヘルパーが起動します。その後はkaiHENと一緒に起動します。",
+ "This writes the app /switch/nx2upload, the helper /kaihen/plugins/nx2upload and an access token in /switch/nx2upload/data. Open the app on the console to start the helper. Later it starts with kaiHEN.": "アプリを/switch/nx2uploadに、ヘルパーを/kaihen/plugins/nx2uploadに、アクセスキーを/switch/nx2upload/dataに書き込みます。本体でアプリを開くとヘルパーが起動します。その後はkaiHENと一緒に起動します。",
  "It also puts this computer's public SSH key there, so that ssh and SFTP programs on this computer can reach the SD card. You can turn that off on the kaiHEN page.": "このパソコンの公開SSHキーも書き込むので、このパソコンのsshやSFTPのソフトからSDカードにアクセスできます。kaiHENのページでオフにできます。",
  "The helper is new. If kaiHEN has trouble starting afterwards, delete the folder /kaihen/plugins/nx2upload from the SD card on a computer.": "ヘルパーは新しいものです。その後kaiHENの起動に問題が出たら、パソコンでSDカードの/kaihen/plugins/nx2uploadフォルダーを削除してください。",
  "Installed. Now open nx2uploader Companion on the console.": "インストールしました。次に本体でnx2uploader Companionを開いてください。",
@@ -1416,7 +1416,7 @@
  "No earlier helper is on the SD card.": "SDカードに以前のヘルパーはありません。",
  "The earlier helper on the SD card is damaged.": "SDカードの以前のヘルパーが壊れています。",
  "This is not a public key that the helper can use (Ed25519, ECDSA P-256 or RSA).": "ヘルパーで使える公開鍵（Ed25519、ECDSA P-256、RSA）ではありません。",
- "There are too many keys in /config/nx2upload/authorized_keys.": "/config/nx2upload/authorized_keysのキーが多すぎます。",
+ "There are too many keys in /switch/nx2upload/data/authorized_keys.": "/switch/nx2upload/data/authorized_keysのキーが多すぎます。",
  "another file is already on its way to {0}": "別のファイルがすでに{0}に向かっています",
  "This does not fit on the SD card. It needs {0}, and {1} is free{2}. Nothing was sent.": "SDカードに入りません。{0}必要ですが、空きは{1}です{2}。何も送っていません。",
  "This computer does not have enough free space. It needs {0}, and {1} is free. Nothing was copied.": "このパソコンの空き容量が足りません。{0}必要ですが、空きは{1}です。何もコピーしていません。",

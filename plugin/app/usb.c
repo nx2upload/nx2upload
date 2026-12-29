@@ -199,7 +199,7 @@ static bool open_stream(int id) {
 }
 static bool greet(uint32_t nonce) {
     char token[80] = "", path[600], t[240];
-    snprintf(path, sizeof path, "%s/config/nx2upload/token", sys_root());
+    home_path(path, sizeof path, "/token");
     FILE *f = fopen(path, "rb");
     if (f) { token[fread(token, 1, sizeof token - 1, f)] = '\0'; fclose(f); }
     token[strspn(token, "0123456789abcdef")] = '\0';

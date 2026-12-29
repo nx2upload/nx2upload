@@ -40,7 +40,7 @@ there. An app is matched to the store by its path, by a file name that only one 
 the title inside the program. A match by title alone is only a suggestion.
 
 A matched app is updated and removed here at once, whoever installed it. For an app without a sure match, **Choose app**
-links it to a store app: that writes to `/config/nx2upload/installed.json` and changes nothing else.
+links it to a store app: that writes to `/switch/nx2upload/data/installed.json` and changes nothing else.
 
 - An update replaces the program where it is, so shortcuts keep working. Settings files stay.
 - Only the program file is known to belong to an app that something else installed. Removing it leaves its

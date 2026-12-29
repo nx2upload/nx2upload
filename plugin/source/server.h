@@ -8,7 +8,9 @@
 #error "NX2D_VERSION is not set"
 #endif
 #define NX2D_PORT 28290
-#define NX2D_CONFIG_DIR "/config/nx2upload"
+#define NX2D_OLD_DIR "/config" "/nx2upload" // before 0.1.3
+#define NX2D_HOME "/switch/nx2upload"
+#define NX2D_CONFIG_DIR "/switch/nx2upload/data"
 
 // Reads the access token, then serves until *quit is set. Retries the network for as long
 // as it is down. Uses threads of its own for clients and discovery.

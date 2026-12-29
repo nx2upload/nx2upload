@@ -7,7 +7,7 @@
 #pragma once
 #include "titles.h"
 
-#define SAVES_DIR "/config/nx2upload/saves"
+#define SAVES_DIR "/switch/nx2upload/data/saves"
 
 char *saves_list(void); // JSON; free() it. NULL = no answer from the system
 title_error saves_backup(uint64_t save_id, const char *archive);

@@ -15,7 +15,7 @@ import type { Job, TransferQueue } from "./queue.js";
 import { JsonStore } from "./store.js";
 import { unzip } from "./unzip.js";
 
-const RECORD = "/config/nx2upload/installed.json";
+const RECORD = "/switch/nx2upload/data/installed.json";
 const MAX_CATALOG = 8 * 1024 * 1024;
 const MAX_PACKAGE = 1024 ** 3;
 const FRESH_MS = 60 * 60_000;

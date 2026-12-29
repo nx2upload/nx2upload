@@ -1,5 +1,5 @@
 {
- "This writes the app /switch/nx2upload, the helper /kaihen/plugins/nx2upload and an access token in /config/nx2upload. Open the app on the console to start the helper. Later it starts with kaiHEN.": "앱은 /switch/nx2upload에, 헬퍼는 /kaihen/plugins/nx2upload에, 접근 키는 /config/nx2upload에 씁니다. 본체에서 앱을 열면 헬퍼가 시작됩니다. 그다음부터는 kaiHEN과 함께 시작됩니다.",
+ "This writes the app /switch/nx2upload, the helper /kaihen/plugins/nx2upload and an access token in /switch/nx2upload/data. Open the app on the console to start the helper. Later it starts with kaiHEN.": "앱은 /switch/nx2upload에, 헬퍼는 /kaihen/plugins/nx2upload에, 접근 키는 /switch/nx2upload/data에 씁니다. 본체에서 앱을 열면 헬퍼가 시작됩니다. 그다음부터는 kaiHEN과 함께 시작됩니다.",
  "It also puts this computer's public SSH key there, so that ssh and SFTP programs on this computer can reach the SD card. You can turn that off on the kaiHEN page.": "이 컴퓨터의 SSH 공개 키도 함께 넣어서, 이 컴퓨터의 ssh와 SFTP 프로그램으로 SD 카드에 접근할 수 있습니다. kaiHEN 페이지에서 끌 수 있습니다.",
  "The helper is new. If kaiHEN has trouble starting afterwards, delete the folder /kaihen/plugins/nx2upload from the SD card on a computer.": "헬퍼는 새로 추가되는 것입니다. 이후 kaiHEN 시작에 문제가 생기면 컴퓨터에서 SD 카드의 /kaihen/plugins/nx2upload 폴더를 삭제하세요.",
  "Installed. Now open nx2uploader Companion on the console.": "설치했습니다. 이제 본체에서 nx2uploader Companion을 여세요.",
@@ -1416,7 +1416,7 @@
  "No earlier helper is on the SD card.": "SD 카드에 이전 헬퍼가 없습니다.",
  "The earlier helper on the SD card is damaged.": "SD 카드의 이전 헬퍼가 손상되었습니다.",
  "This is not a public key that the helper can use (Ed25519, ECDSA P-256 or RSA).": "헬퍼가 쓸 수 있는 공개 키(Ed25519, ECDSA P-256, RSA)가 아닙니다.",
- "There are too many keys in /config/nx2upload/authorized_keys.": "/config/nx2upload/authorized_keys에 키가 너무 많습니다.",
+ "There are too many keys in /switch/nx2upload/data/authorized_keys.": "/switch/nx2upload/data/authorized_keys에 키가 너무 많습니다.",
  "another file is already on its way to {0}": "다른 파일이 이미 {0}(으)로 가고 있습니다",
  "This does not fit on the SD card. It needs {0}, and {1} is free{2}. Nothing was sent.": "SD 카드에 들어가지 않습니다. {0} 필요하지만 남은 공간은 {1}입니다{2}. 아무것도 보내지 않았습니다.",
  "This computer does not have enough free space. It needs {0}, and {1} is free. Nothing was copied.": "이 컴퓨터의 공간이 부족합니다. {0} 필요하지만 남은 공간은 {1}입니다. 아무것도 복사하지 않았습니다.",

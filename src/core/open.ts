@@ -5,7 +5,7 @@
 import { assertSdPath, EntryType, Transport } from "../transport/types.js";
 import { readSmall, writeSmall } from "./files.js";
 
-export const REQUEST = "/config/nx2upload/open.txt";
+export const REQUEST = "/switch/nx2upload/data/open.txt";
 export type Opened = { state: "opened" } | { state: "closed" } | { state: "refused"; why: string };
 export async function openOnConsole(t: Transport, path: string, wait = 6000): Promise<Opened> {
   assertSdPath(path);
