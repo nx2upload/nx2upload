@@ -7,11 +7,6 @@ There are no dates: this is made in spare time, and plans change. Is something m
 
 | What | Release |
 |---|---|
-| **One file for the console**: Companion brings the helper and the game loader, and installs them | 0.1.2 |
-| **Install with NetLoader** from the homebrew menu | 0.1.2 |
-| **Drag and drop onto folders**, to send files into them and to move files on the card | 0.1.2 |
-| **From Wi-Fi to the cable without a restart**: the helper answers after the console loses its Wi-Fi | 0.1.2 |
-| **Steadier FTP**: fewer connections, and a new one when one drops | 0.1.2 |
 | **Open a folder**: manage a copy of your SD card on the computer, or a card in a reader, like a console | 0.2.0 |
 | **Sync that folder to the console**: one way, shows the changes first, never deletes by itself, leaves saves, captures and `/Nintendo` alone | 0.2.0 |
 | **[SW2Transfer](https://github.com/Rodpad/SW2Transfer) inside the console service**, for faster Wi-Fi transfers. Its web page, command line and FTP stay | 0.2.0 |
@@ -28,6 +23,13 @@ There are no dates: this is made in spare time, and plans change. Is something m
 
 | What | Release |
 |---|---|
+| One file for the console: Companion brings the helper and the game loader, and installs them | 0.1.2 |
+| Install with NetLoader from the homebrew menu | 0.1.2 |
+| Drag and drop onto folders, to send files into them and to move files on the card | 0.1.2 |
+| From Wi-Fi to the cable by itself, without a restart | 0.1.2 |
+| Steadier FTP: fewer connections, and a new one when one drops | 0.1.2 |
+| Backups item by item, with every version restored on its own | 0.1.2 |
+| Transfers as a table, with duration, start and end | 0.1.2 |
 | USB cable instead of Wi-Fi, for everything, while nx2uploader Companion is open | 0.1.1 |
 | First-time setup without Wi-Fi, from a zip for the SD card | 0.1.1 |
 | The helper answers again by itself after the console loses its network | 0.1.1 |
