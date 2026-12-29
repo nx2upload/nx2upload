@@ -1,6 +1,6 @@
 // The one layout of Games, Apps, Saves and the Store: a bar with search, choices and the view, then the items as
 // tiles or as a table. A page only says which columns it has.
-import { createContext, ReactNode, useContext } from "react";
+import { createContext, ReactNode, useContext, useLayoutEffect, useRef } from "react";
 import { IconBtn, Search, useKept, View, ViewToggle } from "./kit.js";
 
 /** wide: left out when the window is narrow. by: what a click on it sorts by. down: that starts with the highest. */
@@ -23,8 +23,20 @@ export function SortHead({ h, order, set, className }: { h: Pick<Head, "label" |
 const Shape = createContext<{ view: View; heads: Head[] }>({ view: "grid", heads: [] });
 const kind = (h?: Head): string => `${h?.num ? "num" : ""} ${h?.wide ? "wide-only" : ""}`.trim();
 
-export function ShelfBar({ what, q, setQ, view, setView, sorts, order, setOrder, children }: { sorts: Array<Pick<Head, "label" | "by" | "down">>; order: Order; setOrder: SetOrder; what: string; q: string; setQ(s: string): void; /** Left out: always a table. */ view?: View; setView?(v: View): void; children?: ReactNode }) {
-  return <div className="inline wrap filters"><Search label={what} value={q} set={setQ} />{children}<div className="inline sorter"><select aria-label="Sort by" value={order.by} onChange={(e) => setOrder(pick(sorts.find((x) => x.by === e.target.value)!, { by: "", up: true }))}>{sorts.map((x) => <option key={x.by} value={x.by}>{x.label}</option>)}</select><IconBtn n={order.up ? "up" : "down"} label={order.up ? "Ascending. Turn round" : "Descending. Turn round"} onClick={() => setOrder({ ...order, up: !order.up })} /></div>{view && setView && <ViewToggle view={view} set={setView} />}</div>;
+/** Stays at the top while the page scrolls. The heads of the table below it stay under it: they get its height. */
+export function Pinned({ children }: { children: ReactNode }) {
+  const el = useRef<HTMLDivElement>(null);
+  const tell = (): void => el.current?.closest<HTMLElement>(".body")?.style.setProperty("--bar", `${el.current.offsetHeight}px`);
+  useLayoutEffect(tell); // what is in it can change with every drawing
+  useLayoutEffect(() => {
+    const o = new ResizeObserver(tell), page = el.current!.closest<HTMLElement>(".body"); // and with the window
+    o.observe(el.current!);
+    return () => { o.disconnect(); page?.style.removeProperty("--bar"); };
+  }, []);
+  return <div ref={el} className="pinned">{children}</div>;
+}
+export function ShelfBar({ what, q, setQ, view, setView, sorts, order, setOrder, children, note }: { /** Below the bar, and stays with it. */ note?: ReactNode; sorts: Array<Pick<Head, "label" | "by" | "down">>; order: Order; setOrder: SetOrder; what: string; q: string; setQ(s: string): void; /** Left out: always a table. */ view?: View; setView?(v: View): void; children?: ReactNode }) {
+  return <Pinned><div className="inline wrap filters"><Search label={what} value={q} set={setQ} />{children}<div className="inline sorter"><select aria-label="Sort by" value={order.by} onChange={(e) => setOrder(pick(sorts.find((x) => x.by === e.target.value)!, { by: "", up: true }))}>{sorts.map((x) => <option key={x.by} value={x.by}>{x.label}</option>)}</select><IconBtn n={order.up ? "up" : "down"} label={order.up ? "Ascending. Turn round" : "Descending. Turn round"} onClick={() => setOrder({ ...order, up: !order.up })} /></div>{view && setView && <ViewToggle view={view} set={setView} />}</div>{note}</Pinned>;
 }
 export function Shelf({ view, first, heads, order, setOrder, children }: { view: View; first: string; heads: Head[]; order: Order; setOrder: SetOrder; children: ReactNode }) {
   return <Shape.Provider value={{ view, heads }}>{view === "grid" ? <div className="grid shelf">{children}</div>

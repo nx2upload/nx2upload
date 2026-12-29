@@ -10,6 +10,8 @@
 - **Saves of games that run from the card** (nx2-flow, and BreRun when it plays them directly) are on the Saves page of the app on your computer too. Back them up, or copy one to HOME.
 - **Delete a save** from the same table. A copy is always kept first.
 - **Send again:** on the Home page, copies nx2uploader Companion to the console once more, if its files are missing or damaged.
+- **Search and column heads stay in view** while you scroll a list.
+- **Copy buttons work again**, and so does the report that "Report a problem" puts on the clipboard.
 - **Companion notices its own update:** when the app on your computer sends a new one, the open one offers to change over.
 - **Companion opens on its menu**, so up and down choose a page right away.
 - **App updates are found sooner:** the app looks at the newest release of the apps that you have, also when the catalogs are behind. The Store shows their number in the menu, and a click on the new version shows what changed.

@@ -91,7 +91,7 @@ function start(): void {
   }, (s) => { if (win && !win.isDestroyed()) win.webContents.send("nx2:state", s); show(s); });
 
   protocol.handle(CLIP_SCHEME, (r) => core.clip(r.url, r.headers.get("range")));
-  session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false));
+  session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(p === "clipboard-sanitized-write")); // the buttons that copy; reading stays refused
   ipcMain.handle("nx2:call", async (ev, method: unknown, args: unknown) => {
     if (ev.senderFrame?.url.split("#")[0] !== pageUrl) throw new Error("refused");
     if (typeof method !== "string" || !Object.hasOwn(core.api, method) || !Array.isArray(args)) throw new Error("unknown call");

@@ -9,6 +9,7 @@ import type { PluginList } from "../core/plugins.js";
 import type { Usage } from "../core/usage.js";
 import { Icon, IconName } from "./icons.js";
 import { Busy, call, Empty, IconBtn, Refresh, size, Tabs, ToolInstall, Ui, useKept, when } from "./kit.js";
+import { Pinned } from "./shelf.js";
 import { clipStill, Front, TrashDialog, Viewer } from "./extra.js";
 
 /** Asks for SW2Transfer's password and connects with it. False when the user cancels. */
@@ -174,7 +175,7 @@ export function Captures({ s, ui }: { s: AppState; ui: Ui }) {
 // ---- credits ----
 const HOW: Record<Use, string> = { code: "Part of this app", protocol: "Talks to it", format: "Reads its files", data: "On request", design: "Idea", bundled: "Included" };
 export function Credits({ s, ui }: { s: AppState; ui: Ui }) {
-  return <><div className="head"><h1>Credits</h1></div><div className="body"><p className="dim sum">nx2upload {s.version} is free software under the GPL, version 3 or later. It builds on the work of others:</p>
+  return <><div className="head"><h1>Credits</h1></div><div className="body"><Pinned><p className="dim sum">nx2upload {s.version} is free software under the GPL, version 3 or later. It builds on the work of others:</p></Pinned>
     <div className="tablewrap"><table className="shelf credits"><thead><tr><th>Project</th><th>By</th><th>What for</th><th>Use</th><th>Version</th><th>Date</th><th>License</th><th aria-label="GitHub" /></tr></thead><tbody>{CREDITS.map((c) => { const v = bundled(c.name), none = <span className="dim">–</span>; return <tr key={c.name}>
       <td><b>{c.name}</b></td><td>{c.by}</td><td className="long">{c.what}</td><td title={USES[c.use]}>{HOW[c.use]}</td><td>{v ? v.version.replace(/ \(.*\)$/, "") : none}</td><td>{v ? v.date : none}</td><td>{c.license ?? <span className="dim">None stated</span>}</td>
       <td className="end">{c.repo && <IconBtn n="external" label={`Open ${c.name} on GitHub`} onClick={() => void ui.run(() => call("openLink", `https://github.com/${c.repo}`))} />}</td></tr>; })}</tbody></table></div></div></>;

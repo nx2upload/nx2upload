@@ -67,10 +67,9 @@ export function SavesPage({ s, ui }: { s: AppState; ui: Ui }) {
   const rows = it ? [...it.home, ...it.card].sort((a, b) => (b.saved ?? 0) - (a.saved ?? 0)) : [];
   return <><div className="head"><h1>Saves</h1><button className="btn" onClick={() => void ui.run(() => call("open", "saves"))}><Icon n="external" />Open folder</button><button className="btn main-action" disabled={!all.length || !!busy} onClick={() => void many(all)}><Icon n="backups" />Back up all</button><Refresh onClick={() => void load()} /></div>
     <div className="body">
-      <ShelfBar what="Search saves" q={q} setQ={setQ} view={view} setView={setView} sorts={[{ label: "Name", by: "name" }, ...HEADS]} order={order} setOrder={setOrder} />
+      <ShelfBar what="Search saves" q={q} setQ={setQ} view={view} setView={setView} sorts={[{ label: "Name", by: "name" }, ...HEADS]} order={order} setOrder={setOrder} note={!!list && shown.length > 0 && <p className="dim small sum">{shown.length} {shown.length === 1 ? "game" : "games"}, {size(shown.reduce((n, g) => n + g.bytes, 0))}{never > 0 && `, ${never} never backed up`}</p>} />
       {busy && <div className="note" role="status">{busy}…</div>}
       {list === undefined ? <Busy>Asking the console for its saves…</Busy> : list === null ? <Empty icon="saves"><p>Saves need the current nx2upload helper. Install or update it on the Home page, then restart it.</p></Empty> : !shown.length ? <Empty icon="saves"><p>{q ? "No save matches." : "The console has no game saves yet."}</p></Empty> : <>
-        <p className="dim small sum">{shown.length} {shown.length === 1 ? "game" : "games"}, {size(shown.reduce((n, g) => n + g.bytes, 0))}{never > 0 && `, ${never} never backed up`}</p>
         <Shelf view={view} first="Game" heads={HEADS} order={order} setOrder={setOrder}>{shown.map((g) => <Item key={g.app} art={<div className="icon" aria-hidden="true">{g.icon ? <img src={g.icon} alt="" /> : g.title.slice(0, 1)}</div>} title={g.title} open={() => setGame(g.app)} sub={from1(g)}
           notes={g.home.some((x) => x.broken) && <p className="small" style={{ color: "var(--bad)" }}>A restore was cut off. Open the game and choose Undo restore before you play.</p>}
           cells={[count(g), at(g.saved), size(g.bytes), g.backups.length ? when(last(g)) : <span className="dim">Never</span>]} facts={[`${count(g)} ${count(g) === 1 ? "save" : "saves"}, ${size(g.bytes)}`, g.saved ? `Last saved ${at(g.saved)}` : null, g.backups.length ? `Backed up ${when(last(g))}` : "Never backed up"]}
@@ -78,7 +77,7 @@ export function SavesPage({ s, ui }: { s: AppState; ui: Ui }) {
     </div>
     {it && !from && <Modal wide label={`Saves of ${it.title}`} onClose={() => setGame(null)}><h1>{it.title}</h1>
       {busy && <div className="note" role="status">{busy}…</div>}
-      <div className="tablewrap"><table className="shelf saves"><thead><tr><th>User</th><th>Origin</th><th>Created</th><th>Last saved</th><th className="num">Size</th><th aria-label="Actions" /></tr></thead><tbody>{rows.map((x, n) => { const card = "path" in x; return <tr key={card ? x.path : x.id}>
+      <div className="tablewrap scrolls" tabIndex={0}><table className="shelf saves"><thead><tr><th>User</th><th>Origin</th><th>Created</th><th>Last saved</th><th className="num">Size</th><th aria-label="Actions" /></tr></thead><tbody>{rows.map((x, n) => { const card = "path" in x; return <tr key={card ? x.path : x.id}>
         <td><b className="name">{card ? slot(x) : who(x)}</b>{!n && rows.length > 1 && !!x.saved && <div className="dim small">Newest</div>}{card && x.used && <div className="dim small">Last played with nx2-flow</div>}{!card && x.broken && <div className="small" style={{ color: "var(--bad)" }}>A restore was cut off. Choose Undo restore before you play.</div>}</td>
         <td>{card ? x.origin : "HOME"}</td><td>{(card && at(x.made)) || <span className="dim">–</span>}</td><td>{at(x.saved) || <span className="dim">–</span>}</td><td className="num">{size(x.bytes)}</td>
         <td className="end"><div className="inline wrap"><button className="btn" disabled={!!busy} onClick={() => void backup(x)}>Back up</button>
