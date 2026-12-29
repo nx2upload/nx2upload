@@ -32,7 +32,7 @@ export async function reportProblem(ui: Ui): Promise<void> {
   const copied = await navigator.clipboard.writeText(r.report).then(() => true, () => false);
   if (await ui.run(async () => { await call("openLink", r.url); return true; })) ui.say(copied ? "The report is copied. Paste it into the issue on GitHub." : "The report could not be copied. Attach the file from Export logs to the issue.");
 }
-export function Home({ s, ui, go, top }: { s: AppState; ui: Ui; go(page: string): void; /** The state of nx2uploader Companion on the console. */ top: ReactNode }) {
+export function Home({ s, ui, go, steps, companion }: { s: AppState; ui: Ui; go(page: string): void; /** What is left to do until the helper runs: at the top. */ steps: ReactNode; /** nx2uploader Companion on the console: at the end. */ companion: ReactNode }) {
   const st = s.status!, mine = (k: string): string => `home.${st.host}.${k}`;
   const [hen, setHen] = useKept<KaihenState | null | "bad">(mine("hen"), null);
   const [plugins, setPlugins] = useKept<PluginList | null>(mine("plugins"), null);
@@ -80,7 +80,7 @@ export function Home({ s, ui, go, top }: { s: AppState; ui: Ui; go(page: string)
   cards.sort((a, b) => rank[a.tone] - rank[b.tone]);
   const problems = cards.filter((c) => c.tone === "bad" || c.tone === "warn").length;
   return <><div className="head"><h1>Home</h1>{loading && <span className="spin" role="status" aria-label="Checking" />}<Refresh onClick={() => void load()} disabled={loading} /><button className="btn" title="Opens a new issue on GitHub" onClick={() => void reportProblem(ui)}><Icon n="log" />Report a problem</button></div><div className="body"><div className="stack">
-    {top}
+    {steps}
     <Front s={s} open={() => go("transfers")} />
     <section className="quick"><button className="btn main-action" onClick={() => go("files")}><Icon n="upload" />Send files</button><button className="btn" onClick={() => go("mods")}><Icon n="mods" />Add a mod</button><button className="btn" onClick={() => go("store")}><Icon n="store" />Find apps</button>
       <button className="btn" onClick={async () => { const n = await ui.run(() => call("savesNow")); if (n !== undefined) ui.say(n ? `Copying ${n} new save ${n === 1 ? "file" : "files"}` : "You have every save export already"); }}><Icon n="backups" />Copy new saves</button></section>
@@ -95,6 +95,7 @@ export function Home({ s, ui, go, top }: { s: AppState; ui: Ui; go(page: string)
           {same ? same.length ? <div className="rows">{same.map((g) => <div className="row" key={g[0]}><div className="grow small">{g.map((p) => <div className="split" key={p}><span className="cut sel">{p}</span><IconBtn n="trash" label={`Delete ${p}`} danger disabled={busy} onClick={() => void wipe([p], "Delete this copy?", `The same file stays at ${g.filter((x) => x !== p).join(", ")}. Programs that look for it in the deleted place will not find it.`)} /></div>)}</div></div>)}</div> : <p className="dim small">Same size, different content. Nothing is there twice.</p>
             : <div className="rows">{use.twins.map((g) => <div className="row small" key={g[0].path}><span className="num dim">{size(g[0].size)}</span><div className="grow">{g.map((x) => <div className="cut" key={x.path}>{x.path}</div>)}</div></div>)}</div>}</>}
         <h3>Largest files</h3><div className="rows">{use.large.slice(0, 10).filter((f, i) => i < 3 || f.size > 1e6).map((f) => <div className="row small" key={f.path}><span className="grow cut">{f.path}</span><span className="num dim">{size(f.size)}</span></div>)}</div></>}</section>
+    {companion}
   </div></div>
   {trash && <TrashDialog ui={ui} close={() => setTrash(false)} changed={() => { void call("trashList").then((l) => { if (!l.length) setUse((u) => u && { ...u, trash: 0 }); }).catch(() => {}); }} />}</>;
 }
