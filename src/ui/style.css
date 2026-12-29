@@ -152,9 +152,9 @@ th button { color: inherit; font: inherit; white-space: nowrap; } th button:hove
 /* What belongs to a row, such as its progress, lines up with its name. */
 .shelf .what { flex-wrap: nowrap; } .shelf .what > .about { flex: 1; } .shelf .about .num { text-align: left; }
 table.shelf.credits { table-layout: fixed; } .shelf.credits td { vertical-align: top; white-space: normal; overflow-wrap: break-word; width: auto; max-width: none; }
-.credits th { width: 142px; } .credits th:first-child { width: 142px; min-width: 0; } .credits th:nth-child(3) { width: auto; } .credits th:nth-child(4) { width: 128px; } .credits th:nth-child(5) { width: 98px; } .credits th:nth-child(6) { width: 102px; } .credits th:nth-child(7) { width: 104px; } .credits th:nth-child(8) { width: 54px; }
+.credits th { width: 142px; } .credits th:first-child { width: 142px; min-width: 0; } .credits th:nth-child(2) { width: 160px; } .credits th:nth-child(3) { width: auto; } .credits th:nth-child(4) { width: 128px; } .credits th:nth-child(5) { width: 114px; } .credits th:nth-child(6) { width: 108px; } .credits th:nth-child(7) { width: 104px; } .credits th:nth-child(8) { width: 54px; }
 @media (min-width: 1400px) { .credits th:nth-child(-n+2) { width: 200px; } .credits th:nth-child(7) { width: 150px; } }
-@media (max-width: 1100px) { .credits :is(th, td):is(:nth-child(4), :nth-child(5), :nth-child(6)) { display: none; } }
+@media (max-width: 1280px) { .credits :is(th, td):is(:nth-child(4), :nth-child(6)) { display: none; } } @media (max-width: 1100px) { .credits :is(th, td):nth-child(5) { display: none; } }
 .link.new { color: var(--accent-text); } .link.new:hover { text-decoration: underline; }
 /* Files: folders side by side, with their tools above. */
 .tools { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 5px 16px; border-bottom: 1px solid var(--line); } .tools hr { width: 1px; height: 20px; margin: 0 6px; border: 0; background: var(--line); } .tools .count { margin-left: auto; padding-left: 8px; } .tools .btn:disabled { opacity: .35; } .tools [aria-pressed=true] .ic path { fill: currentColor; fill-opacity: .25; }

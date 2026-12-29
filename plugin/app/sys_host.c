@@ -183,6 +183,7 @@ int main(int argc, char **argv) {
         }
     }
     printf("ended %d home %d launch %s\n", !on, app_ends_home(), g_launch);
+    fflush(stdout); // the check for leaks at the end can drop what is still held back
     sys_usb(false, NULL);
     if (g_helper) { g_quit = true; plat_thread_join(g_helper); }
     free(font);
