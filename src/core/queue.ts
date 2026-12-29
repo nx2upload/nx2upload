@@ -15,7 +15,7 @@ export type JobState = "waiting" | "active" | "verifying" | "paused" | "done" | 
 export interface Job {
   id: string; host: string; kind: "upload" | "download"; local: string; remote: string; size: number; done: number;
   state: JobState; conflict: Conflict; attempts: number; error: string | null; verified: Verification | null;
-  rate: number; group: string | null; /** From KaiDump's server, not the SD card. */ via?: "kaidump"; started: boolean; mtime: number | null; finishedAt: number | null;
+  rate: number; group: string | null; /** From KaiDump's server, not the SD card. */ via?: "kaidump"; started: boolean; mtime: number | null; finishedAt: number | null; addedAt?: number; /** When its first run began. */ startedAt?: number;
   /** Milliseconds of work so far, without pauses. */ spent?: number; /** When the last bytes moved. */ movedAt?: number; /** Start of the present run. */ since?: number | null;
 }
 /** What sending these files would change on the card. */
@@ -57,7 +57,7 @@ export class TransferQueue extends EventEmitter<{ change: []; finished: [Job] }>
       return;
     }
     if (same) throw new Error(`another file is already on its way to ${j.remote}`);
-    this.jobs.push({ ...j, id: randomUUID(), done: 0, state: "waiting", attempts: 0, error: null, verified: null, rate: 0, started: false, finishedAt: null });
+    this.jobs.push({ ...j, id: randomUUID(), done: 0, state: "waiting", attempts: 0, error: null, verified: null, rate: 0, started: false, finishedAt: null, addedAt: Date.now() });
   }
 
   private async collect(locals: string[], remoteDir: string, confirmed: boolean | null): Promise<Local[]> {
@@ -186,6 +186,7 @@ export class TransferQueue extends EventEmitter<{ change: []; finished: [Job] }>
     job.state = "active";
     job.error = null;
     const began = Date.now(), before = job.spent ?? 0;
+    job.startedAt ??= began;
     job.movedAt = job.since = began;
     this.changed();
     try { await this.run(job, abort.signal); } catch (e) { await this.failed(job, e as Error, abort.signal); }

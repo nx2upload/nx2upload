@@ -337,31 +337,40 @@ function Files({ s, ui, dir, setDir, find, found }: { s: AppState; ui: Ui; dir: 
 
 // ---- transfers ----
 const CHECKED = { crc: "checked by CRC", sha256: "checked by SHA-256", readback: "checked by reading back", size: "size checked only" };
+const JOB_ORDER = { active: 0, verifying: 0, failed: 1, paused: 2, waiting: 3, done: 4, skipped: 4 };
+const JOB_HEADS: Head[] = [{ label: "Status", by: "status" }, { label: "Size", by: "size", down: true, num: true }, { label: "Speed", by: "speed", down: true, num: true, wide: true }, { label: "Started", by: "started", down: true }, { label: "Finished", by: "finished", down: true }];
+const folder = (p: string): string => p.slice(0, p.lastIndexOf("/")) || "/";
+/** Bytes a second: now, or over the whole transfer once it is done. */
+const speed = (j: Job, now: number): number | null => { const t = spent(j, now); return j.state === "active" ? j.rate || null : j.state === "done" && t > 2 ? Math.round(j.size / t) : null; };
+const Stamp = ({ ms }: { ms: number }): ReactNode => <time className="small num" dateTime={new Date(ms).toISOString()} title={new Date(ms).toLocaleString(undefined, { dateStyle: "full", timeStyle: "medium" })}>{when(ms)}</time>;
 function JobRow({ j, ui, now, first }: { j: Job; ui: Ui; now: number; first: boolean }) {
   const q = (op: string) => () => void ui.run(() => call("queue", op, j.id));
-  const left = j.rate > 0 ? time((j.size - j.done) / j.rate) : "";
-  const still = stalled(j, now), took = spent(j, now), all = took > 0 ? `, ${time(took)}${took > 2 && j.state === "done" ? ` at ${size(Math.round(j.size / took))}/s` : j.state === "done" ? "" : " so far"}` : "";
-  const text = { waiting: "Waiting", active: j.error ? `Trying again: ${j.error}` : still ? `Stalled at ${size(j.done)} of ${size(j.size)}: nothing has moved for ${time(still)}. Is the console awake?` : `${size(j.done)} of ${size(j.size)}${j.rate ? `, ${size(j.rate)}/s, ${left} left` : ""}${all}`, verifying: "Checking the copy…", paused: `Paused at ${size(j.done)} of ${size(j.size)}`, done: `${size(j.size)}, ${CHECKED[j.verified ?? "size"]}${all}`, skipped: "Skipped, already there", failed: j.error ?? "Failed" }[j.state];
+  const still = stalled(j, now), took = spent(j, now), rate = speed(j, now), pct = j.size ? Math.floor((j.done / j.size) * 100) : 0;
   const open = ["active", "verifying", "paused"].includes(j.state);
-  return <div className="row"><span className={`mark ${j.state === "failed" ? "bad" : j.state === "done" ? "good" : ["active", "verifying"].includes(j.state) ? "on" : ""}`}><Icon n={j.state === "failed" ? "warn" : j.state === "done" || j.state === "skipped" ? "check" : j.state === "paused" ? "pause" : j.kind === "upload" ? "upload" : "download"} /></span><div className="grow"><div className="cut" title={`${j.local}\n${j.remote}`}><b>{base(j.remote)}</b> <span className="dim small">{j.kind === "upload" ? `to ${j.remote.slice(0, j.remote.lastIndexOf("/")) || "/"}` : j.via ? "from KaiDump" : `from ${j.remote.slice(0, j.remote.lastIndexOf("/")) || "/"}`}</span></div>
-    {open && <div className="bar" style={{ margin: "6px 0" }} role="progressbar" aria-valuenow={j.size ? Math.floor((j.done / j.size) * 100) : 0} aria-label={base(j.remote)}><i style={{ width: `${j.size ? (j.done / j.size) * 100 : 100}%` }} /></div>}
-    <p className="small num sel" style={{ color: j.state === "failed" ? "var(--bad)" : still ? "var(--warn)" : "var(--dim)" }}>{text}</p></div>
-    {!first && (j.state === "waiting" || j.state === "paused") && <button className="btn" title="Goes before the others that wait. The file on its way is not interrupted." onClick={q("next")}>Send next</button>}
-    {(j.state === "active" || j.state === "waiting") && <IconBtn n="pause" label="Pause" onClick={q("pause")} />}
-    {j.state === "paused" && <IconBtn n="play" label="Resume" onClick={q("resume")} />}{j.state === "failed" && <button className="btn" onClick={q("resume")}><Icon n="refresh" />Retry</button>}
-    <IconBtn n="close" label="Remove from the list" onClick={q("remove")} /></div>;
+  const status = { waiting: "Waiting", active: j.error ? "Trying again" : still ? `Stalled, ${pct}%` : `${j.kind === "upload" ? "Sending" : "Fetching"}, ${pct}%`, verifying: "Checking", paused: `Paused, ${pct}%`, done: "Done", skipped: "Skipped", failed: "Failed" }[j.state];
+  const more = { waiting: "", active: j.error ?? (still ? `Nothing has moved for ${time(still)}. Is the console awake?` : `${size(j.done)} of ${size(j.size)}${j.rate > 0 ? `, ${time((j.size - j.done) / j.rate)} left` : ""}`), verifying: "Comparing the copy with the original", paused: `${size(j.done)} of ${size(j.size)}`, done: "", skipped: "Already there", failed: j.error ?? "" }[j.state];
+  const tone = j.state === "failed" ? "var(--bad)" : still || (j.state === "active" && j.error) ? "var(--warn)" : undefined;
+  return <Item title={base(j.remote)} sub={<span title={`${j.local}\n${j.remote}`}>{j.kind === "upload" ? `To ${folder(j.remote)}` : j.via ? "From KaiDump" : `From ${folder(j.remote)}`}</span>}
+    art={<span className={`mark ${j.state === "failed" ? "bad" : j.state === "done" ? "good" : ["active", "verifying"].includes(j.state) ? "on" : ""}`}><Icon n={j.state === "failed" ? "warn" : j.state === "done" || j.state === "skipped" ? "check" : j.state === "paused" ? "pause" : j.kind === "upload" ? "upload" : "download"} /></span>}
+    notes={<>{open && <div className="bar" style={{ marginTop: 6 }} role="progressbar" aria-valuenow={pct} aria-label={base(j.remote)}><i style={{ width: `${j.size ? (j.done / j.size) * 100 : 100}%` }} /></div>}{more && <p className="small num sel" style={{ color: tone ?? "var(--dim)" }}>{more}</p>}</>}
+    cells={[<span style={{ color: tone }} title={j.state === "done" ? CHECKED[j.verified ?? "size"] : undefined}>{status}</span>, size(j.size), rate && `${size(Math.round(rate))}/s`,
+      j.startedAt ? <Stamp ms={j.startedAt} /> : j.addedAt && j.state === "waiting" && <span className="dim">Added <Stamp ms={j.addedAt} /></span>, j.finishedAt && <span title={took ? `Took ${time(took)}` : undefined}><Stamp ms={j.finishedAt} /></span>]} facts={[]}
+    actions={<>{!first && (j.state === "waiting" || j.state === "paused") && <button className="btn" title="Goes before the others that wait. The file on its way is not interrupted." onClick={q("next")}>Send next</button>}
+      {(j.state === "active" || j.state === "waiting") && <IconBtn n="pause" label="Pause" onClick={q("pause")} />}
+      {j.state === "paused" && <IconBtn n="play" label="Resume" onClick={q("resume")} />}{j.state === "failed" && <button className="btn" onClick={q("resume")}><Icon n="refresh" />Retry</button>}
+      <IconBtn n="close" label="Remove from the list" onClick={q("remove")} /></>} />;
 }
 function Transfers({ s, ui }: { s: AppState; ui: Ui }) {
-  const order = { active: 0, verifying: 0, failed: 1, paused: 2, waiting: 3, done: 4, skipped: 4 };
-  const jobs = [...s.jobs].sort((a, b) => order[a.state] - order[b.state] || (b.finishedAt ?? 0) - (a.finishedAt ?? 0));
   const some = (...st: Job["state"][]): boolean => s.jobs.some((j) => st.includes(j.state));
   const pend = s.jobs.filter((j) => ["active", "verifying", "waiting", "paused"].includes(j.state));
-  const now = useClock(some("active")), first = jobs.find((j) => j.state === "waiting");
+  const now = useClock(some("active")), first = s.jobs.find((j) => j.state === "waiting"); // the one that goes next, however the list is sorted
+  const [order, setOrder] = useOrder("transfers", "status");
+  const jobs = sorted(s.jobs, order, (j, by) => (by === "status" ? JOB_ORDER[j.state] : by === "size" ? j.size : by === "speed" ? speed(j, now) : by === "started" ? j.startedAt : by === "finished" ? j.finishedAt : base(j.remote)), (a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0));
   return <><div className="head"><h1>Transfers</h1>{pend.length > 0 && <span className="dim small num">{pend.length} to go, {size(pend.reduce((a, j) => a + j.size - j.done, 0))}</span>}
     <button className="btn" onClick={() => void ui.run(() => call("open", "downloads"))}><Icon n="external" />Open downloads</button>
     {some("done", "skipped") && <button className="btn" onClick={() => void ui.run(() => call("queue", "clear"))}>Clear finished</button>}
     {some("active", "waiting") ? <button className="btn" onClick={() => void ui.run(() => call("queue", "pauseAll"))}><Icon n="pause" />Pause all</button> : some("paused") && <button className="btn main-action" disabled={!s.status} onClick={() => void ui.run(() => call("queue", "resumeAll"))}><Icon n="play" />Resume all</button>}</div>
-    <div className="body">{jobs.length ? <div className="rows">{jobs.slice(0, 300).map((j) => <JobRow key={j.id} j={j} ui={ui} now={now} first={j === first || (jobs.length === 1)} />)}{jobs.length > 300 && <div className="row dim">and {jobs.length - 300} more</div>}</div> : <Empty icon="transfers"><p>No transfers. Send files from the Files page, or drop them there.</p></Empty>}</div></>;
+    <div className="body">{jobs.length ? <Shelf view="list" first="File" heads={JOB_HEADS} order={order} setOrder={setOrder}>{jobs.slice(0, 300).map((j) => <JobRow key={j.id} j={j} ui={ui} now={now} first={j === first || jobs.length === 1} />)}</Shelf> : <Empty icon="transfers"><p>No transfers. Send files from the Files page, or drop them there.</p></Empty>}{jobs.length > 300 && <p className="dim small">and {jobs.length - 300} more</p>}</div></>;
 }
 
 // ---- library ----

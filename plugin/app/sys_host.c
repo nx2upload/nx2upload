@@ -12,6 +12,8 @@
 #include "usb.h"
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <time.h>
+#include <errno.h>
 #include <netinet/in.h>
 #include <signal.h>
 #include <stdio.h>
@@ -118,6 +120,8 @@ static void lose_port(int sig) {
         if ((u = socket(AF_INET, SOCK_DGRAM, 0)) >= 0) { dup2(u, fd); close(u); }
     }
 }
+// A signal does not cut it short.
+static void rest(void) { struct timespec t = {.tv_nsec = 100000000}; while (nanosleep(&t, &t) < 0 && errno == EINTR) {} }
 int main(int argc, char **argv) {
     if (argc < 5) return 2;
     snprintf(g_root, sizeof g_root, "%s", argv[1]);
@@ -153,8 +157,8 @@ int main(int argc, char **argv) {
         case 'x': in.keys = KEY_X; break;
         case 'y': in.keys = KEY_Y; break;
         case 't': in.tap = true; in.x = (int)strtol(s + 1, (char **)&s, 10); in.y = (int)strtol(s + 1, (char **)&s, 10); break;
-        case '.': usleep(100000); break;
-        case 'w': for (int i = 0; i < 14; i++) { usleep(100000); on = app_step(in) && on; } break;
+        case '.': rest(); break;
+        case 'w': for (int i = 0; i < 14; i++) { rest(); on = app_step(in) && on; } break;
         default: break;
         }
         on = app_step(in);
