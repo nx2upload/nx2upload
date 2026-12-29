@@ -1797,11 +1797,11 @@ static void draw_rows(void) {
             char s[32];
             int e = b.x + b.w - 22 - 372;
             day(r->when, true, s, sizeof s);
-            gfx_text((float)e - 118, b.y + b.h / 2, 17, INK, 112, s);
+            gfx_text((float)e - 126, b.y + b.h / 2, 16, INK, 126, s);
             day(r->made, false, s, sizeof s);
-            gfx_text((float)e - 238, b.y + b.h / 2, 17, DIM, 112, s);
-            gfx_text((float)e - 330, b.y + b.h / 2, 17, DIM, 84, r->ver);
-            right = e - 340;
+            gfx_text((float)e - 246, b.y + b.h / 2, 16, DIM, 116, s);
+            gfx_text((float)e - 336, b.y + b.h / 2, 16, DIM, 86, r->ver);
+            right = e - 344;
         }
         gfx_text((float)x, b.y + 21, 22, INK, right - x, r->title);
         gfx_text((float)x, b.y + 47, 17, r->tone, right - x, r->text);
@@ -1882,10 +1882,10 @@ void app_draw(uint32_t *px, size_t stride) {
         gfx_text(X0, 74, 18, DIM, W0 - 130, t);
         gfx_fill((rect){X0, 104, W0, 1}, LINE);
         if (saves) {
-            gfx_text(X0 + 22, 138, 16, DIM, 0, "Save");
-            gfx_text((float)e - 330, 138, 16, DIM, 0, "Origin");
-            gfx_text((float)e - 238, 138, 16, DIM, 0, "Created");
-            gfx_text((float)e - 118, 138, 16, DIM, 0, "Last saved");
+            gfx_text(X0 + 22, 138, 16, DIM, 0, "User");
+            gfx_text((float)e - 336, 138, 16, DIM, 0, "Origin");
+            gfx_text((float)e - 246, 138, 16, DIM, 0, "Created");
+            gfx_text((float)e - 126, 138, 16, DIM, 0, "Last saved");
         }
         gfx_round(TRASH_RECT, 9, LINE);
         gfx_center(TRASH_RECT.x + TRASH_RECT.w / 2, TRASH_RECT.y + TRASH_RECT.h / 2, 18, INK, 0, "Back");

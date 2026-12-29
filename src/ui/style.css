@@ -167,3 +167,5 @@ table.shelf.credits { table-layout: fixed; } .shelf.credits td { vertical-align:
 .pins { width: 150px; flex: none; overflow-y: auto; padding: 8px 6px; border-right: 1px solid var(--line); background: var(--side); } .pins > b { display: block; padding: 0 6px 4px; font-weight: 600; } .pins .cell { cursor: pointer; }
 .pane .pane-list { display: flex; padding: 0; overflow: hidden; } .pane .pane-list > .empty { flex: 1; } .pane .column { width: 200px; }
 @media (max-width: 960px) { .pins { width: 120px; } }
+/* The saves of a game, as nx2uploader Companion shows them: each action has its place. */
+.three { display: grid; grid-template-columns: repeat(3, minmax(84px, auto)); gap: 6px; justify-content: end; } .three .btn { justify-content: center; } .saves .last { color: var(--good); } .saves .link.small { text-decoration: underline; }
