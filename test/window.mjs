@@ -1,6 +1,6 @@
 // The app's window against Companion on this computer: dragging on the Files page.
 // xvfb-run electron --no-sandbox test/window.mjs, after "make -C plugin host" and "npm run build". FONT: any .ttf file.
-import { app, BrowserWindow, shell } from "electron"; import { spawn } from "node:child_process"; import dgram from "node:dgram"; import fs from "node:fs"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
+import { app, BrowserWindow, ipcMain, shell } from "electron"; import { spawn } from "node:child_process"; import dgram from "node:dgram"; import fs from "node:fs"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 process.on("uncaughtException", (e) => { console.log("UNCAUGHT", e.stack); process.exit(1); });
 const D = fileURLToPath(new URL("../", import.meta.url)), U = fs.mkdtempSync(path.join(os.tmpdir(), "nx2window-")), R = U + "/card", HP = 28290, UP = 28762;
 // nothing here may reach a network
@@ -16,6 +16,7 @@ app.setPath("userData", U + "/data"); app.setPath("home", U); fs.writeFileSync(U
 process.env.NX2_USB_TCP = String(UP);
 const h = spawn(D + "plugin/build/nx2app-host", [R, process.env.FONT, U + "/out", ".".repeat(900)], { stdio: "ignore", env: { ...process.env, PORT: String(HP), USB_PORT: String(UP) } });
 const sleep = (n) => new Promise((r) => setTimeout(r, n)), there = (p) => fs.existsSync(R + p);
+let slow = false; const handle = ipcMain.handle.bind(ipcMain); ipcMain.handle = (n, f) => handle(n, async (ev, m, ...a) => { const r = await f(ev, m, ...a); if (slow && m === "move") await sleep(900); return r; });
 const limit = setTimeout(() => { console.log("FAIL took too long"); h.kill("SIGKILL"); process.exit(1); }, 110_000);
 await import(pathToFileURL(D + "dist/desktop/main.js").href);
 app.whenReady().then(async () => {
@@ -37,10 +38,10 @@ app.whenReady().then(async () => {
     r = await drag("null", row("other"), { from: "computer", paths: [U + "/local.txt"] }); ok("from the computer into a folder", r.lit === "other" && !r.big && await until(() => there("/other/local.txt")), JSON.stringify(r)); ok("and only there", !there("/local.txt")); ok("a drop opens Transfers", await onTransfers());
     r = await drag("null", row("one.txt"), { from: "computer", paths: [U + "/local.txt"] }); ok("beside the folders: into the column", r.lit.split(",").includes("/") && !r.big && await until(() => there("/local.txt")), JSON.stringify(r)); ok("this one too", await onTransfers());
     await js(`${row("other")}.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}))`); await until(async () => (await rows()).includes("deep")); r = await drag(row("local.txt"), crumb("SD card")); await sleep(500); ok("a name that is taken: nothing moves", there("/other/local.txt") && fs.readFileSync(R + "/local.txt", "utf8") === "from the computer" && await has("already exists"));
-    r = await drag(row("deep"), crumb("SD card")); ok("a folder to the path at the top", r.takes && await until(() => there("/deep") && !there("/other/deep")), JSON.stringify(r));
+    slow = true; r = await drag(row("deep"), crumb("SD card")); ok("a folder to the path at the top", r.takes && await until(() => there("/deep") && !there("/other/deep")), JSON.stringify(r));
     // columns: a click opens the next one, a drop goes into the column under the pointer, the star needs one click
     const cols = () => js(`[...document.querySelectorAll("[data-col]")].map(c=>c.dataset.col).join()`), tool = (l) => js(`document.querySelector('.tools [aria-label="${l}"]')?.click()`), step = (k) => js(`window.dispatchEvent(new KeyboardEvent("keydown",{key:${JSON.stringify(k)},bubbles:true}))`);
-    await js(`document.querySelector(".crumbs button").click()`); await until(async () => (await cols()) === "/"); await js(`${row("games")}.click()`); ok("a click opens the next column", await until(async () => (await cols()) === "/,/games" && (await rows()).includes("two.txt")), await cols());
+    await js(`document.querySelector(".crumbs button").click()`); await until(async () => (await cols()) === "/"); await sleep(1500); slow = false; ok("a move that ends late: the folder that is open now stays", (await rows()).includes("games"), await rows()); await js(`${row("games")}.click()`); ok("a click opens the next column", await until(async () => (await cols()) === "/,/games" && (await rows()).includes("two.txt")), await cols());
     fs.writeFileSync((process.env.SHOTS ?? U) + "/files.png", (await w.webContents.capturePage()).toPNG());
     r = await drag(row("two.txt"), `document.querySelector('[data-col="/"]')`); ok("from one column to another", r.takes && await until(() => there("/two.txt") && !there("/games/two.txt")), JSON.stringify(r)); r = await drag(row("games"), `document.querySelector('[data-col="/games"]')`); ok("no folder into itself", !r.takes, JSON.stringify(r));
     await js(`${row("games")}.click()`); await until(async () => (await cols()) === "/,/games"); await sleep(200); await tool("Pin this folder"); ok("the star pins at once", await until(() => js(`document.querySelector(".pins .cell")?.textContent==="games"`)) && !(await js(`!!document.querySelector(".pop")`))); await tool("Unpin this folder"); ok("and unpins", await until(() => js(`!document.querySelector(".pins")`)));

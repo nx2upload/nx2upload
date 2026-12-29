@@ -153,11 +153,14 @@ function Files({ s, ui, dir, setDir, find, found, sent }: { s: AppState; ui: Ui;
   // What the folders held when they were last read: a column shows it at once, and then what is there now.
   const [lists, setLists] = useState<Record<string, DirEntry[] | string>>({}), [tick, setTick] = useState(0), known = useRef(lists);
   known.current = lists;
+  // Always the folder that is open now: what called this may have begun in another one, such as a move that has just ended.
+  const here = useRef(dir);
+  here.current = dir;
   const load = useCallback(async () => {
-    const mine = ++turn.current;
+    const mine = ++turn.current, d = here.current, mineStill = (): boolean => mine === turn.current && d === here.current;
     setTick(mine);
-    try { const l = await call("list", dir); if (mine === turn.current) { setItems(l); setLists((x) => ({ ...x, [dir]: l })); setListed(dir); setError(null); } } catch (e) { if (mine === turn.current) setError((e as Error).message); }
-  }, [dir]);
+    try { const l = await call("list", d); if (mineStill()) { setItems(l); setLists((x) => ({ ...x, [d]: l })); setListed(d); setError(null); } } catch (e) { if (mineStill()) setError((e as Error).message); }
+  }, []);
   /** What is selected once this folder is open. */
   const then = useRef<string[]>([]);
   const go = useCallback((d: string, names: string[] = []): void => { if (d === dir) setPicked(new Set(names)); else { then.current = names; setDir(d); } last.current = names[0] ?? null; }, [dir, setDir]);

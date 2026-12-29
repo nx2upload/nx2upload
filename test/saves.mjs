@@ -11,7 +11,7 @@ const put = (p, d, t) => { fs.mkdirSync(path.dirname(p), { recursive: true }); f
 // One game with a save of nx2-flow, played last, one of BreRun, and Ann's on HOME.
 // Companion starts the helper at first, and takes no buttons meanwhile: each script begins with w.
 const card = (name) => { const R = `${process.cwd()}/${name}`;
-  put(R + "/kaihen/plugins/nx2upload/nx2upload.nso", "x"); put(R + "/config/nx2upload/token", TOKEN); put(R + "/config/nx2upload/names.txt", `${ID} The Test Game\n`); put(R + GAME, "nup");
+  put(R + "/kaihen/plugins/nx2upload/nx2upload.nso", "x"); put(R + "/config/nx2upload/token", TOKEN); put(R + "/config/nx2upload/names.txt", `${ID} The Test Game\n`); put(R + GAME, "nup"); put(R + "/switch/nx2upload/nx2-game.nro", "loader");
   put(`${R}/nx2-flow/${ID}/save/sub/main.sav`, "flow", 1791000000); put(`${R}/switch/nx2-brerun/contents/${ID.toUpperCase()}/saves/direct/slot-1/main.sav`, "brerun", 1780000000);
   put(`${R}/.console/${ID}/Ann/main.sav`, "home"); put(`${R}/.console/${ID}/.Ann`, HOME); put(`${R}/.saves/${HOME}/info`, `${ID} 1 1048576 1048576 Ann`); put(`${R}/.saves/${HOME}/data/main.sav`, "home"); return R; };
 const run = async (R, script, name) => { const out = `${process.cwd()}/out-${path.basename(R)}-${port}`; fs.mkdirSync(out); const p = spawn(D + "plugin/build/nx2app-host", [R, process.env.FONT, out, script], { env: { ...process.env, PORT: String(port++), USB_PORT: String(port++) } });

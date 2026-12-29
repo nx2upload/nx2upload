@@ -13,6 +13,8 @@
 - **App updates are found sooner:** the app looks at the newest release of the apps that you have, also when the catalogs are behind. The Store shows their number in the menu, and a click on the new version shows what changed.
 - **New captures appear by themselves** while the Captures page is open.
 - **From the cable to the network without a stop:** pull the cable out and the app goes on over Wi-Fi, if the console is there. If it can't, it stays on the page and says why.
+- **Files always shows the open folder:** when you opened another folder before a move had ended, the page could show the files of the old one.
+- **The cable connects reliably:** if the helper is just starting, the app tries again by itself.
 - **The helper restarts reliably:** it now closes its connections at once. Before, a restart could leave it stopped.
 - **Always the newest parts:** each release is built with the newest version of the software in it. The Credits page shows which.
 
