@@ -774,10 +774,13 @@ function HelperSection({ s, ui, live, busy, act, restart, showLog, reload }: { s
   };
   const fast = async (): Promise<void> => {
     const on = !!h?.fast;
-    if (!(await ui.ask({ title: on ? "Turn off faster transfers?" : "Turn on faster transfers?", body: on ? <p>The helper restarts. Files then go over the helper alone.</p> : <><p>Large files go over many connections at once, with SW2Transfer by Rodpad inside the helper. Its web page, command line and FTP come with it, for other computers and phones on your network. They ask for a password, which this app makes.</p><p>The helper restarts, and uses about 80 MB more of the console's memory. If the helper has trouble with it, it starts without it the next time.</p><p className="dim">The connection is not encrypted, so use it in your own network only.</p></>, actions: [{ label: on ? "Turn off" : "Turn on", value: "y", style: "main-action" }] }))) return;
+    if (!(await ui.ask({ title: on ? "Turn off faster transfers?" : "Turn on faster transfers?", body: on ? <p>The helper restarts. Files then go over the helper alone.</p> : <><p>Large files go over many connections at once, with SW2Transfer by Rodpad inside the helper. This app needs nothing else from you. Phones and other computers on your network can use its web page too, with a password that you find under "Use in a browser".</p><p>The helper restarts, and uses about 80 MB more of the console's memory. If the helper has trouble with it, it starts without it the next time.</p><p className="dim">The connection is not encrypted, so use it in your own network only.</p></>, actions: [{ label: on ? "Turn off" : "Turn on", value: "y", style: "main-action" }] }))) return;
     if (await act("nx2upload", async () => { await call("helperFast", !on); return true; }, live ? undefined : on ? "Faster transfers are off" : "Faster transfers are on") && live) await restart();
   };
   const page = `http://${host}:6967`;
+  const browser = async (): Promise<void> => {
+    if (await ui.ask({ title: "Send files from another device", body: <><p>For a phone or another computer on your network. This app signs in by itself.</p><p>Address: <code>{page}</code><br />Password: <code>{h?.fast}</code></p><p className="dim small">FTP programs use port 6700 and the same password.</p></>, actions: [{ label: "Copy the password", value: "y", style: "main-action" }] })) await ui.run(() => navigator.clipboard.writeText(h?.fast ?? ""), "Copied");
+  };
   const cmd = `ssh ${/[\\/]\.ssh[\\/]id_ed25519$/.test(s.settings.sshKeyPath) ? "" : `-i "${s.settings.sshKeyPath}" `}-p ${run?.sshPort || 2022} switch@${host}`;
   return <section><h2>nx2uploader Companion on the console</h2><p className="dim">An app for the homebrew menu, and a helper that keeps this computer connected while you play. It also starts and stops plugins, copies files on the console, and can let SSH and SFTP programs in.</p>
     <div className="rows"><div className="row"><div className="grow">{!h ? <b>Checking…</b> : there ? <><b>{v ? `Version ${v}` : "Installed, version unknown"}</b>{h.change === "update" && <span className="tag up">{h.bundled} available</span>}<p className="dim small">{s.status?.kind === "nx2d" ? "Connected through it now." : s.status?.services.nx2d ? "Running. Reconnect to use it." : "The helper is not running."}{waits}{h.change === "newer" && ` This app has the older ${h.bundled}.`}</p></> : <><b>Not installed</b>{h.bundled ? <p className="dim small">Version {h.bundled} is in this app.</p> : <p className="dim small">This copy of the app does not contain the helper. Build it first: see plugin/README.md.</p>}</>}</div>
@@ -791,9 +794,9 @@ function HelperSection({ s, ui, live, busy, act, restart, showLog, reload }: { s
         {h?.ssh && run?.sshKey && <IconBtn n="copy" label="Copy the ssh command" onClick={() => void ui.run(() => navigator.clipboard.writeText(cmd), "Copied")} />}
         <button className="switch" role="switch" aria-label="SSH and SFTP" aria-checked={!!h?.ssh} disabled={busy || !h} onClick={() => void ssh()} /></div>}
       {there && (run ? run.fast !== null : !!h?.fast) && <div className="row"><div className="grow"><b>Faster transfers</b><p className="dim small">{!h?.fast ? "Off. Sends large files over Wi-Fi with SW2Transfer, inside the helper."
-        : run?.fast === "on" ? <>On. Also in a browser at <code>{page}</code>, and by FTP at port 6700.<br />Password: <code>{h.fast}</code></>
+        : run?.fast === "on" ? "On. Large files go over many connections at once."
         : run?.fast === "failed" ? "It did not start. Turn it off and on again to try once more. The log says why." : run?.fast === "waiting" ? "On. Waiting for the network." : run?.fast === "off" ? "On after the next restart of the helper." : "On. It starts half a minute after the helper."}</p></div>
-        {h?.fast && run?.fast === "on" && <IconBtn n="copy" label="Copy the password" onClick={() => void ui.run(() => navigator.clipboard.writeText(h.fast ?? ""), "Copied")} />}
+        {h?.fast && run?.fast === "on" && <button className="btn" onClick={() => void browser()}>Use in a browser</button>}
         <button className="switch" role="switch" aria-label="Faster transfers" aria-checked={!!h?.fast} disabled={busy || !h} onClick={() => void fast()} /></div>}</div></section>;
 }
 
