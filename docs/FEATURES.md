@@ -25,7 +25,7 @@ The app "nx2uploader Companion" in the homebrew menu.
 - Files and folders both ways, in a queue that survives a restart of the app
 - Every file is checked by checksum, or read back over FTP, before it replaces the old one
 - Resume, retry with growing pauses, pause, "Send next" for a waiting file
-- A table with status, size, speed, and the date and time of start and end, sorted by any column
+- A table with status, size, speed, duration, and the date and time of start and end, sorted by any column
 - Refuses what does not fit before sending, where the connection reports free space (FTP does not)
 - USB cable instead of Wi-Fi, for everything, while Companion is open on the console
 - Comparison before sending: new, other size, same size. Send all, only new, or new and changed

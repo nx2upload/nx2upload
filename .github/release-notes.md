@@ -34,7 +34,7 @@ New here? Follow the [three steps in the README](https://github.com/nx2upload/nx
 - **Steadier over FTP**, for example with OunceShell. The app uses fewer connections, and connects again when one drops.
 - **Backups item by item:** every save, plugin and settings folder is listed with all its versions. Restore any one of them on its own. What it replaces is copied first.
 - **Report a problem** on the Home page opens a new issue on GitHub, with your versions filled in and the report ready to paste.
-- **Transfers in columns:** status, size, speed, and the date and time of start and end. Click a column to sort.
+- **Transfers in columns:** status, size, speed, duration, and the date and time of start and end. Click a column to sort.
 - **Store sources:** a GitHub project can be added when its README has no links. Escape closes every dialog, wherever you clicked last.
 - **From Wi-Fi to the cable:** the helper no longer stops answering when the console loses its Wi-Fi. If it ever does, Companion restarts it by itself.
 - When the helper doesn't start, Companion says at which step, and can install it again.

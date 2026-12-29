@@ -338,8 +338,10 @@ function Files({ s, ui, dir, setDir, find, found }: { s: AppState; ui: Ui; dir: 
 // ---- transfers ----
 const CHECKED = { crc: "checked by CRC", sha256: "checked by SHA-256", readback: "checked by reading back", size: "size checked only" };
 const JOB_ORDER = { active: 0, verifying: 0, failed: 1, paused: 2, waiting: 3, done: 4, skipped: 4 };
-const JOB_HEADS: Head[] = [{ label: "Status", by: "status" }, { label: "Size", by: "size", down: true, num: true }, { label: "Speed", by: "speed", down: true, num: true, wide: true }, { label: "Started", by: "started", down: true }, { label: "Finished", by: "finished", down: true }];
+const JOB_HEADS: Head[] = [{ label: "Status", by: "status" }, { label: "Size", by: "size", down: true, num: true }, { label: "Speed", by: "speed", down: true, num: true, wide: true }, { label: "Duration", by: "duration", down: true, num: true }, { label: "Started", by: "started", down: true }, { label: "Finished", by: "finished", down: true }];
 const folder = (p: string): string => p.slice(0, p.lastIndexOf("/")) || "/";
+/** 0:07, 12:30, 1:02:05 */
+const clock = (s: number): string => { const p = (n: number): string => String(n).padStart(2, "0"), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h}:${p(m)}:${p(s % 60)}` : `${m}:${p(s % 60)}`; };
 /** Bytes a second: now, or over the whole transfer once it is done. */
 const speed = (j: Job, now: number): number | null => { const t = spent(j, now); return j.state === "active" ? j.rate || null : j.state === "done" && t > 2 ? Math.round(j.size / t) : null; };
 const Stamp = ({ ms }: { ms: number }): ReactNode => <time className="small num" dateTime={new Date(ms).toISOString()} title={new Date(ms).toLocaleString(undefined, { dateStyle: "full", timeStyle: "medium" })}>{when(ms)}</time>;
@@ -353,8 +355,8 @@ function JobRow({ j, ui, now, first }: { j: Job; ui: Ui; now: number; first: boo
   return <Item title={base(j.remote)} sub={<span title={`${j.local}\n${j.remote}`}>{j.kind === "upload" ? `To ${folder(j.remote)}` : j.via ? "From KaiDump" : `From ${folder(j.remote)}`}</span>}
     art={<span className={`mark ${j.state === "failed" ? "bad" : j.state === "done" ? "good" : ["active", "verifying"].includes(j.state) ? "on" : ""}`}><Icon n={j.state === "failed" ? "warn" : j.state === "done" || j.state === "skipped" ? "check" : j.state === "paused" ? "pause" : j.kind === "upload" ? "upload" : "download"} /></span>}
     notes={<>{open && <div className="bar" style={{ marginTop: 6 }} role="progressbar" aria-valuenow={pct} aria-label={base(j.remote)}><i style={{ width: `${j.size ? (j.done / j.size) * 100 : 100}%` }} /></div>}{more && <p className="small num sel" style={{ color: tone ?? "var(--dim)" }}>{more}</p>}</>}
-    cells={[<span style={{ color: tone }} title={j.state === "done" ? CHECKED[j.verified ?? "size"] : undefined}>{status}</span>, size(j.size), rate && `${size(Math.round(rate))}/s`,
-      j.startedAt ? <Stamp ms={j.startedAt} /> : j.addedAt && j.state === "waiting" && <span className="dim">Added <Stamp ms={j.addedAt} /></span>, j.finishedAt && <span title={took ? `Took ${time(took)}` : undefined}><Stamp ms={j.finishedAt} /></span>]} facts={[]}
+    cells={[<span style={{ color: tone }} title={j.state === "done" ? CHECKED[j.verified ?? "size"] : undefined}>{status}</span>, size(j.size), rate && `${size(Math.round(rate))}/s`, j.since || j.spent !== undefined ? <span title="Time spent working on it, without pauses">{clock(took)}</span> : null,
+      j.startedAt ? <Stamp ms={j.startedAt} /> : j.addedAt && j.state === "waiting" && <span className="dim">Added <Stamp ms={j.addedAt} /></span>, j.finishedAt && <Stamp ms={j.finishedAt} />]} facts={[]}
     actions={<>{!first && (j.state === "waiting" || j.state === "paused") && <button className="btn" title="Goes before the others that wait. The file on its way is not interrupted." onClick={q("next")}>Send next</button>}
       {(j.state === "active" || j.state === "waiting") && <IconBtn n="pause" label="Pause" onClick={q("pause")} />}
       {j.state === "paused" && <IconBtn n="play" label="Resume" onClick={q("resume")} />}{j.state === "failed" && <button className="btn" onClick={q("resume")}><Icon n="refresh" />Retry</button>}
@@ -363,9 +365,9 @@ function JobRow({ j, ui, now, first }: { j: Job; ui: Ui; now: number; first: boo
 function Transfers({ s, ui }: { s: AppState; ui: Ui }) {
   const some = (...st: Job["state"][]): boolean => s.jobs.some((j) => st.includes(j.state));
   const pend = s.jobs.filter((j) => ["active", "verifying", "waiting", "paused"].includes(j.state));
-  const now = useClock(some("active")), first = s.jobs.find((j) => j.state === "waiting"); // the one that goes next, however the list is sorted
+  const now = useClock(some("active", "verifying")), first = s.jobs.find((j) => j.state === "waiting"); // the one that goes next, however the list is sorted
   const [order, setOrder] = useOrder("transfers", "status");
-  const jobs = sorted(s.jobs, order, (j, by) => (by === "status" ? JOB_ORDER[j.state] : by === "size" ? j.size : by === "speed" ? speed(j, now) : by === "started" ? j.startedAt : by === "finished" ? j.finishedAt : base(j.remote)), (a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0));
+  const jobs = sorted(s.jobs, order, (j, by) => (by === "status" ? JOB_ORDER[j.state] : by === "size" ? j.size : by === "speed" ? speed(j, now) : by === "duration" ? (j.since || j.spent !== undefined ? spent(j, now) : null) : by === "started" ? j.startedAt : by === "finished" ? j.finishedAt : base(j.remote)), (a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0));
   return <><div className="head"><h1>Transfers</h1>{pend.length > 0 && <span className="dim small num">{pend.length} to go, {size(pend.reduce((a, j) => a + j.size - j.done, 0))}</span>}
     <button className="btn" onClick={() => void ui.run(() => call("open", "downloads"))}><Icon n="external" />Open downloads</button>
     {some("done", "skipped") && <button className="btn" onClick={() => void ui.run(() => call("queue", "clear"))}>Clear finished</button>}
