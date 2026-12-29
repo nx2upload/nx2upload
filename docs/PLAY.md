@@ -36,8 +36,7 @@ a table: user, origin, created, last saved and size, the one saved last first.
 Before the game starts, its save is copied to `/nx2-flow/<title ID>/save-backups/0001`, `0002` and so on. The highest
 number is the newest. If that fails, the game does not start. The app never deletes anything in there.
 
-The page Saves shows the same table for each game. **Delete** moves a save of nx2-flow to `save-backups/`, and empties
-one on HOME (see [SAFETY.md](SAFETY.md)). **To HOME** replaces the console's own save of a user. BreRun's saves are not
+**Delete** moves a save of nx2-flow to `save-backups/`, and empties one on HOME (see [SAFETY.md](SAFETY.md)). **To HOME** replaces the console's own save of a user. BreRun's saves are not
 deleted here, and that of Civilization VII is never changed.
 
 nx2-flow does not say whose save it keeps. The app notes the user beside a save that it copied from HOME, in

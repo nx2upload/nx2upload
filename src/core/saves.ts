@@ -226,16 +226,6 @@ export async function flowSaves(t: Nx2dClient, root: string): Promise<FlowSave[]
   for (const id of ids) kept.set(id, await backupsOf(root, id));
   return list.map((s) => ({ ...s, title: look.get(s.app)!.title, icon: look.get(s.app)!.icon, backups: kept.get(s.app)!, used: /\/save$/i.test(s.path) }));
 }
-let noted = "";
-/** The names of games, for nx2uploader Companion: the console does not name them all, and Companion cannot ask as this app does. */
-export async function noteNames(t: Nx2dClient, more: Array<{ app: string; title: string }>): Promise<void> {
-  const names = new Map<string, string>();
-  for (const [id, i] of info) if (i.title) names.set(id, i.title);
-  for (const m of more) if (!m.title.startsWith("Game 0")) names.set(m.app.toLowerCase(), m.title);
-  const b = Buffer.from([...names].sort().map(([id, n]) => `${id} ${n.replace(/\s+/g, " ").slice(0, 100)}\n`).join("")), key = b.toString("base64");
-  if (!b.length || key === noted) return;
-  try { await t.put("/config/nx2upload/names.txt", Readable.from([b]), b.length); noted = key; } catch (e) { if (!t.alive) throw e; log("names of games were not noted on the card", errorOf(e)); }
-}
 async function readFolder(t: Nx2dClient, root: string, dir = "", out: Item[] = [], depth = 0): Promise<Item[]> {
   if (depth > 32) throw new Error("The save has too many folders inside each other.");
   for (const e of await t.list(`${root}${dir && `/${dir}`}`)) {

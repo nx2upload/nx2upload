@@ -41,9 +41,9 @@
 #define WARN RGB(226, 178, 86)
 #define BAD RGB(255, 143, 171)
 
-enum { P_HOME, P_GAMES, P_SAVES, P_APPS, P_PLUGINS, P_LOG, PAGES };
-static const char *const TITLES[PAGES] = {"Home", "Games", "Saves", "Apps", "kaiHEN", "Log"};
-enum { R_HELPER = 1, R_AUTO, R_SSH, R_FAST, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL, R_SAVE, R_SAVED };
+enum { P_HOME, P_GAMES, P_APPS, P_PLUGINS, P_LOG, PAGES };
+static const char *const TITLES[PAGES] = {"Home", "Games", "Apps", "kaiHEN", "Log"};
+enum { R_HELPER = 1, R_AUTO, R_SSH, R_FAST, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL, R_SAVE };
 typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size, id; int64_t when, made; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
 #define ROWS_MAX 256
 static row g_rows[ROWS_MAX];
@@ -54,7 +54,7 @@ static int g_ctl = -1; // the chosen button in the selected row, -1: the first o
 static int g_mode, g_sort, g_was; // g_was: the row to come back to
 static char g_dir[512];
 // The saves of one game, on the page Games (before it starts) or Saves.
-static struct { bool on, play; uint64_t id; char title[96], path[512]; int was, top; } g_tab;
+static struct { bool on; uint64_t id; char title[96], path[512]; int was, top; } g_tab;
 static bool g_dirty = true, g_over, g_dead, g_apps_cut;
 
 // ---- a question, or the result of something ----
@@ -825,14 +825,12 @@ static void table_rows(void) {
         snprintf(r->text, sizeof r->text, "%s%s%s", s, newest ? ",  newest" : "", r->act ? ",  last played here" : "");
         if (newest) r->tone = GOOD;
     }
-    if (g_tab.play) {
-        row *r = add(R_SAVE, -1, "Start without a save", g_count ? "The others stay in this list" : unread ? "The console has a save that cannot be read now" : "There is no save of this game yet");
-        if (r) snprintf(r->path, sizeof r->path, "none");
-    }
+    row *r = add(R_SAVE, -1, "Start without a save", g_count ? "The others stay in this list" : unread ? "The console has a save that cannot be read now" : "There is no save of this game yet");
+    if (r) snprintf(r->path, sizeof r->path, "none");
 }
 static void table_open(uint64_t id, const char *title, const char *path) {
     g_tab.was = g_sel[g_page]; g_tab.top = g_top[g_page];
-    g_tab.on = true; g_tab.play = path[0] != 0; g_tab.id = id;
+    g_tab.on = true; g_tab.id = id;
     snprintf(g_tab.title, sizeof g_tab.title, "%.95s", title);
     snprintf(g_tab.path, sizeof g_tab.path, "%s", path);
     g_sel[g_page] = g_top[g_page] = 0;
@@ -849,59 +847,6 @@ static void ask_save(const char *path, const char *name) {
     ask("Play it without a save?", "The name of this file has no title ID, so its saves cannot be told apart. If the screen stays black, hold the power button.");
     choice("Play", D_PLAY); choice("Cancel", D_CLOSE);
     snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", p);
-}
-// The page Saves: the games that have one. Their names: names.txt comes from the computer, KaiCheat notes those it saw.
-static void name_of(uint64_t id, char *o, size_t n) {
-    static char *names;
-    char k[20], p[80];
-    if (!names) names = slurp(CONFIG "/names.txt", 1 << 20, NULL);
-    snprintf(k, sizeof k, "%016llx ", (unsigned long long)id);
-    char *l = names ? strstr(names, k) : NULL;
-    if (l) { snprintf(o, n, "%.*s", (int)strcspn(l + 17, "\r\n"), l + 17); return; }
-    snprintf(p, sizeof p, "/kaihen/kaicheat/games/%016llX.name", (unsigned long long)id);
-    char *j = slurp(p, 200, NULL);
-    if (j) j[strcspn(j, "\r\n")] = '\0';
-    if (j && *j) snprintf(o, n, "%s", j); else snprintf(o, n, "Game %016llX", (unsigned long long)id);
-    free(j);
-}
-static void game_row(uint64_t id, int from) { // 1 HOME, 2 nx2-flow, 4 BreRun
-    row *r = NULL;
-    for (int i = 0; i < g_count && !r; i++) if (g_rows[i].id == id) r = &g_rows[i];
-    if (!r) {
-        char t[128];
-        name_of(id, t, sizeof t);
-        if (!(r = add(R_SAVED, -1, t, ""))) return;
-        r->id = id;
-        snprintf(r->button, sizeof r->button, "Open");
-    }
-    r->act |= from;
-    snprintf(r->text, sizeof r->text, "%s%s%s", r->act & 1 ? "HOME" : "", r->act & 2 ? (r->act & 1 ? ",  nx2-flow" : "nx2-flow") : "", r->act & 4 ? (r->act & 3 ? ",  BreRun" : "BreRun") : "");
-}
-static void saved_rows(void) {
-    uint64_t *l = malloc(ROWS_MAX * sizeof *l);
-    int n = l ? sys_save_games(l, ROWS_MAX) : 0;
-    for (int i = 0; i < n; i++) game_row(l[i], 1);
-    free(l);
-    DIR *d = opendir(full("/nx2-flow"));
-    struct dirent *e;
-    while (d && (e = readdir(d))) if (strlen(e->d_name) == 16 && strspn(e->d_name, "0123456789abcdefABCDEF") == 16) {
-        uint64_t id = strtoull(e->d_name, NULL, 16);
-        char p[600], q[600];
-        folder_of(id, "/save", p, sizeof p);
-        folder_of(id, SLOTS, q, sizeof q);
-        if (has_files(p) || has_files(q)) game_row(id, 2);
-    }
-    if (d) closedir(d);
-    for (int i = 0; i < 2; i++) {
-        if (!(d = opendir(full(BRERUN[i])))) continue;
-        while ((e = readdir(d))) if (strlen(e->d_name) == 16 && strspn(e->d_name, "0123456789abcdefABCDEF") == 16) {
-            char p[600];
-            snprintf(p, sizeof p, "%s%s/%.16s/saves/direct", sys_root(), BRERUN[i], e->d_name);
-            if (has_files(p)) game_row(strtoull(e->d_name, NULL, 16), 4);
-        }
-        closedir(d);
-    }
-    qsort(g_rows, (size_t)g_count, sizeof *g_rows, by_title);
 }
 static void plugin_text(row *r) {
     int st = sys_plugin_state(r->path);
@@ -1115,7 +1060,6 @@ static void load(void) { // the rows of a page
     g_dirty = true;
     if (g_page == P_HOME) { home_files(); home_rows(); }
     if (g_tab.on) table_rows();
-    else if (g_page == P_SAVES) saved_rows();
     else if (g_page == P_GAMES) {
         g_keys = is_file("/switch/prod.keys");
         g_compat = is_file("/nx2-flow/compat/compat0.nso.zst");
@@ -1390,7 +1334,7 @@ static int controls(const row *r, control *c) {
     if (r->what == R_APP) { c[n++] = (control){"Launch", D_LAUNCH, 2}; c[n++] = (control){"Files", D_FILES, 1}; c[n++] = (control){"Delete", D_DELETE, 0}; }
     if (r->what == R_SAVE) {
         bool none = !strcmp(r->path, "none"), home = !strncmp(r->path, "home:", 5);
-        if (g_tab.play) c[n++] = (control){"Play", D_USE, 2};
+        c[n++] = (control){"Play", D_USE, 2};
         if (!none && !home && g_tab.id != CIV7) c[n++] = (control){"To HOME", D_HOME, 1};
         if (!none && r->path[0] != 'b' && !(home && g_tab.id == CIV7)) c[n++] = (control){"Delete", D_DROP, 0};
         return n;
@@ -1487,7 +1431,6 @@ static void press(row *r) {
         g_dlg.sel = 1;
         snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", r->path);
         break;
-    case R_SAVED: { char w[128]; snprintf(w, sizeof w, "%s", r->title); table_open(r->id, w, ""); break; }
     case R_FILE: if (r->act) { snprintf(g_dir, sizeof g_dir, "%s", r->path); g_sel[P_APPS] = g_top[P_APPS] = 0; load(); } break;
     case R_GAME: {
         unsigned mb = sys_memory_mb();
@@ -1613,11 +1556,20 @@ static void fast_turn(void) {
     if (g_state == PLUG_RUNNING) act(D_RESTART, HELPER);
     else load();
 }
+// This app's own file. The computer can replace it while the app is open: what is on the screen is then the old one.
+// Its version may be the same, as with test builds, so the file itself is compared.
+#define OWN "/switch/" HELPER "/" HELPER ".nro"
+static struct stat g_own;
+static bool own_changed(void) {
+    struct stat s;
+    return g_own.st_size && !stat(full(OWN), &s) && s.st_size && (s.st_size != g_own.st_size || s.st_mtime != g_own.st_mtime);
+}
 void app_start(void) {
+    if (stat(full(OWN), &g_own)) memset(&g_own, 0, sizeof g_own);
     requested(true);
     refresh();
     load();
-    note("---- app %s starts, kaiHEN %s, helper %s", sys_version(), sys_hen() ? "answers" : "does not answer", g_state == PLUG_RUNNING ? "runs" : g_there ? "does not run" : "is not installed");
+    note("---- app %s (%s) starts, kaiHEN %s, helper %s", sys_version(), NX2D_BUILD, sys_hen() ? "answers" : "does not answer", g_state == PLUG_RUNNING ? "runs" : g_there ? "does not run" : "is not installed");
     make_token();
     arrived();
     g_focus = g_there; // on the menu, but on the row that installs the helper while there is none
@@ -1648,16 +1600,26 @@ bool app_step(sys_input in) {
         act(D_RESTART, HELPER);
         return true;
     }
-    if (g_restarted && !g_dlg.open) {
+    bool offered = g_dlg.open && !strcmp(g_dlg.arg, OWN);
+    if (g_restarted && (!g_dlg.open || offered)) { // the end of an update from the computer: on with the new app
         g_restarted = false;
-        unsigned a = 0, b = 0, c = 0;
-        sscanf(sys_version(), "%u.%u.%u", &a, &b, &c);
-        // An update replaced this app on the card too: open the new one. Only after a restart that was
-        // seen, so a card with files that do not match cannot make this repeat.
-        if (g_has_st && g_st.version != (a << 16 | b << 8 | c) && is_file("/switch/" HELPER "/" HELPER ".nro")) {
-            if (sys_launch("/switch/" HELPER "/" HELPER ".nro")) return false;
+        if (own_changed()) {
+            note("a new app is on the card: it opens");
+            if (sys_launch(OWN)) return false;
             tell("nx2uploader Companion was updated", "Close this app and open it again to use the new version.");
         } else load();
+    }
+    static uint64_t looks;
+    static int seen;
+    if (!g_dlg.open && !g_dead && !g_st.activity && seen < 3 && sys_ms() >= looks) {
+        looks = sys_ms() + 1500;
+        seen = own_changed() ? seen + 1 : 0;
+        if (seen == 3) { // for some seconds: nothing is being copied any more. Asked once.
+            note("a new app is on the card");
+            ask("A new nx2uploader Companion is on the SD card", "This one is still the old one. Open the new one now?");
+            choice("Open it", D_LAUNCH); choice("Later", D_CLOSE);
+            snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", OWN);
+        }
     }
     if (g_dlg.open) {
         if (in.keys & KEY_LEFT && g_dlg.sel) g_dlg.sel--;
@@ -1838,7 +1800,7 @@ static void draw_rows(void) {
         gfx_text((float)x, b.y + 21, 22, INK, right - x, r->title);
         gfx_text((float)x, b.y + 47, 17, r->tone, right - x, r->text);
     }
-    if (!g_count) gfx_text(X0, list_y() + 30, 20, DIM, W0, g_page == P_APPS ? g_mode == A_TRASH ? "No app is in the trash." : g_mode ? "This folder is empty." : "No homebrew was found in /switch." : g_tab.on ? "There is no save of this game." : g_page == P_SAVES ? "There are no saves yet." : g_page == P_GAMES ? "No NUP, NSP or XCI was found. Send one to /games from your computer." : "No plugins were found.");
+    if (!g_count) gfx_text(X0, list_y() + 30, 20, DIM, W0, g_page == P_APPS ? g_mode == A_TRASH ? "No app is in the trash." : g_mode ? "This folder is empty." : "No homebrew was found in /switch." : g_tab.on ? "There is no save of this game." : g_page == P_GAMES ? "No NUP, NSP or XCI was found. Send one to /games from your computer." : "No plugins were found.");
     if (all < g_count) {
         row *r = &g_rows[all];
         rect b = row_rect(all);
@@ -1886,11 +1848,11 @@ void app_draw(uint32_t *px, size_t stride) {
         if (i == g_page && g_focus) gfx_round((rect){r.x, r.y + 10, 4, r.h - 20}, 2, ACCENT);
         gfx_text((float)r.x + 20, r.y + r.h / 2, 21, i == g_page ? ACCENT_INK : INK, 0, TITLES[i]);
     }
-    { char t[40]; snprintf(t, sizeof t, "Version %.20s", sys_version()); gfx_text(30, SCREEN_H - 29, 16, DIM, 0, t); }
+    { char t[60]; snprintf(t, sizeof t, "Version %.20s  %.12s", sys_version(), NX2D_BUILD); gfx_text(30, SCREEN_H - 29, 16, DIM, 0, t); }
     gfx_text(X0, 48, 28, INK, g_tab.on ? W0 - 130 : 0, g_tab.on ? g_tab.title : TITLES[g_page]);
     if (g_tab.on) {
         int e = X0 + W0 - 22 - 372;
-        gfx_text(X0 + 22, 104, 16, DIM, 0, g_tab.play ? "Play with which save?" : "User");
+        gfx_text(X0 + 22, 104, 16, DIM, 0, "Play with which save?");
         gfx_text((float)e - 330, 104, 16, DIM, 0, "Origin");
         gfx_text((float)e - 238, 104, 16, DIM, 0, "Created");
         gfx_text((float)e - 118, 104, 16, DIM, 0, "Last saved");

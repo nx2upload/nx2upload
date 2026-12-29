@@ -99,16 +99,6 @@ int sys_saves(uint64_t app, sys_save *out, int max) {
     if (d) closedir(d);
     return n;
 }
-int sys_save_games(uint64_t *o, int max) {
-    char p[700];
-    struct dirent *e;
-    int n = 0;
-    snprintf(p, sizeof p, "%s/.console", g_root);
-    DIR *d = opendir(p);
-    while (d && n < max && (e = readdir(d))) if (strlen(e->d_name) == 16) o[n++] = strtoull(e->d_name, NULL, 16);
-    if (d) closedir(d);
-    return n;
-}
 int sys_helper_port(void) { return g_port; }
 uint32_t sys_save_open(const sys_save *s, char *folder, size_t cap) {
     static int calls;

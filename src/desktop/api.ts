@@ -18,7 +18,7 @@ import { downloadFile, readSmall, safeLocalName, writeSmall } from "../core/file
 import { checkChange, requireAllowed, Verdict } from "../core/guard.js";
 import { connectKaiDump, DumpShelf, findKaiDump, giveToSeedswap, LiveDump, shelf } from "../core/dumps.js";
 import { InstallResult, installTitle, planInstall } from "../core/titles.js";
-import { backupFlow, backupSave, dropFlow, FlowSave, flowSaves, GameSave, gameSaves, noteNames, homeGames, HomeGame, keepNames, restoreSave, savesRoot, undoRestore, type Face, faces } from "../core/saves.js";
+import { backupFlow, backupSave, dropFlow, FlowSave, flowSaves, GameSave, gameSaves, homeGames, HomeGame, keepNames, restoreSave, savesRoot, undoRestore, type Face, faces } from "../core/saves.js";
 import { OwnTitle, STORE } from "../transport/frame.js";
 import { Dump, dumpFolder, gamesState, GamesState, inspect, verify, verifyTar } from "../core/games.js";
 import { Homebrew, Installed, InstallState, SourceState, Storefront } from "../core/homebrew.js";
@@ -719,7 +719,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       if (need().kind !== "nx2d") return null;
       let t: Nx2dClient;
       try { t = await need().installer("saves"); } catch (e) { if (/too old/.test((e as Error).message)) return null; throw e; }
-      try { const root = savesRoot(settings.backupDir), home = await gameSaves(t, root), card = await flowSaves(t, root); hide([...home, ...card].map((x) => x.user), "<user>"); await noteNames(t, [...home, ...card]); return { home, card }; } finally { await t.close(); }
+      try { const root = savesRoot(settings.backupDir), home = await gameSaves(t, root), card = await flowSaves(t, root); hide([...home, ...card].map((x) => x.user), "<user>"); return { home, card }; } finally { await t.close(); }
     },
     saveBackup: async (id: unknown): Promise<string> => withSave(id, async (t, s) => backupSave(t, savesRoot(settings.backupDir), s)),
     saveRestore: async (id: unknown, file: unknown): Promise<void> => {

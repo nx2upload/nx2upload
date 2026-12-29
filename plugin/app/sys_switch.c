@@ -187,21 +187,6 @@ int sys_saves(uint64_t app, sys_save *out, int max) {
     if (names) accountExit();
     return n;
 }
-int sys_save_games(uint64_t *o, int max) {
-    FsSaveDataInfoReader r;
-    FsSaveDataInfo b;
-    s64 got = 0;
-    int n = 0;
-    if (R_FAILED(fsOpenSaveDataInfoReader(&r, FsSaveDataSpaceId_User))) return 0;
-    while (n < max && R_SUCCEEDED(fsSaveDataInfoReaderRead(&r, &b, 1, &got)) && got == 1) {
-        int k = 0;
-        if (b.save_data_type != FsSaveDataType_Account || b.save_data_index || b.save_data_rank || b.application_id < 0x0100000000010000ull) continue;
-        while (k < n && o[k] != b.application_id) k++;
-        if (k == n) o[n++] = b.application_id;
-    }
-    fsSaveDataInfoReaderClose(&r);
-    return n;
-}
 int sys_helper_port(void) { return NX2D_PORT; }
 int sys_users(char (*o)[33], int max) {
     AccountUid u[ACC_USER_LIST_SIZE];

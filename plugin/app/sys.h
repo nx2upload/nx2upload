@@ -18,6 +18,9 @@ uint64_t sys_ms(void);
 bool sys_local_time(int64_t *seconds); // the wall clock where the console is, as if it were UTC
 int sys_users(char (*names)[33], int max); // of this console, to keep them out of exported logs
 const char *sys_self(void); // the file that this program was started from, or ""
+#ifndef NX2D_BUILD
+#define NX2D_BUILD "" // the commit that this was built from
+#endif
 enum { PACK_HELPER, PACK_LOADER };
 const uint8_t *sys_pack(int which, size_t *n); // a file that this app carries; NULL: this build has none
 const char *sys_version(void); // of this running app, whatever is on the card by now
@@ -46,7 +49,6 @@ bool sys_play(const char *game);                       // the same, with the loa
 // The saves that the console itself keeps of a game, one for each user. They are only read here; the helper changes them (saves.h).
 typedef struct { uint64_t app, id, bytes; int64_t saved; uint8_t uid[16]; char user[33]; } sys_save; // saved: seconds since 1970, 0 = unknown
 int sys_saves(uint64_t app, sys_save *out, int max);
-int sys_save_games(uint64_t *apps, int max); // the games that the console has a save of
 int sys_helper_port(void);
 uint32_t sys_save_open(const sys_save *s, char *folder, size_t cap); // 0: its files are in this folder
 void sys_save_close(void);

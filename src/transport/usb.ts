@@ -136,9 +136,9 @@ export class UsbTunnel {
     if (type === T.HELLO) {
       if (value !== this.nonce || this.link) return;
       clearTimeout(this.timer);
-      const h = JSON.parse(b.toString("utf8", HEAD, HEAD + n)) as { app?: unknown; token?: unknown };
+      const h = JSON.parse(b.toString("utf8", HEAD, HEAD + n)) as { app?: unknown; build?: unknown; token?: unknown };
       this.link = { app: String(h.app ?? "").slice(0, 20), token: typeof h.token === "string" && /^[0-9a-f]{64}$/.test(h.token) ? h.token : "" };
-      log("USB: Companion answers", { version: this.link.app, helper: !!this.link.token });
+      log("USB: Companion answers", { version: this.link.app, build: String(h.build ?? "").slice(0, 12) || undefined, helper: !!this.link.token });
       this.set("ready");
       return;
     }

@@ -203,7 +203,7 @@ static bool greet(uint32_t nonce) {
     FILE *f = fopen(path, "rb");
     if (f) { token[fread(token, 1, sizeof token - 1, f)] = '\0'; fclose(f); }
     token[strspn(token, "0123456789abcdef")] = '\0';
-    snprintf(t, sizeof t, "{\"v\":1,\"app\":\"%s\",\"token\":\"%s\"}", sys_version(), strlen(token) == 64 ? token : "");
+    snprintf(t, sizeof t, "{\"v\":1,\"app\":\"%s\",\"build\":\"%s\",\"token\":\"%s\"}", sys_version(), NX2D_BUILD, strlen(token) == 64 ? token : "");
     return send_small(HELLO, 0, nonce, t);
 }
 // false: the two sides do not agree any more. Only a new HELLO helps.

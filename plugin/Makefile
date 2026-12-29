@@ -6,7 +6,8 @@
 TARGET := nx2upload
 HOST_SRC := $(wildcard source/*.c)
 HEADERS := $(wildcard source/*.h ssh/*.h) VERSION
-VERSION_FLAG := -DNX2D_VERSION='"$(shell cat VERSION)"'
+# The commit tells test builds of one version apart.
+VERSION_FLAG := -DNX2D_VERSION='"$(shell cat VERSION)"' -DNX2D_BUILD='"$(shell git rev-parse --short=7 HEAD 2>/dev/null)"'
 # SSH: wolfSSL and wolfSSH, unchanged (vendor/, brought there by scripts/latest.mjs).
 # misc.c and asn_*.c are included by other files.
 WOLF_SRC := $(filter-out %/misc.c ../vendor/wolfssl/wolfcrypt/src/asn_%.c,$(wildcard ../vendor/wolfssl/wolfcrypt/src/*.c ../vendor/wolfssh/src/*.c))

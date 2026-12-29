@@ -99,7 +99,7 @@ USB transfer is one frame, at most 256 KiB - 1:
 
 | Type | From | |
 |---|---|---|
-| 1 HELLO | both | The app sends a random value. Companion ends all connections and answers with the same value and JSON: `v`, `app` (its version), `token` (the helper's, or "") |
+| 1 HELLO | both | The app sends a random value. Companion ends all connections and answers with the same value and JSON: `v`, `app` (its version), `build` (its commit), `token` (the helper's, or "") |
 | 2 OPEN | app | A new connection |
 | 3 OPENED | Companion | value 0, or an error number |
 | 4 DATA | both | |
