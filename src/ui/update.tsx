@@ -18,7 +18,7 @@ export function UpdateLine({ s, ui }: { s: AppState; ui: Ui }) {
   return <><div className={`note split ${u.phase === "failed" ? "bad" : ""}`} style={{ margin: "12px 20px 0" }}>
     {working(s) ? <Progress s={s} /> : <><span style={{ flex: 1 }}>{u.phase === "failed" ? u.error : `nx2upload ${u.version} is available.`}</span><button className="link" onClick={() => setNotes(true)}>What's new</button><button className="link" onClick={() => act(s, ui)}>{label(s)}</button></>}</div>
     {notes && <Modal wide label="What's new" onClose={() => setNotes(false)}><h1>What's new in nx2upload {u.version}</h1><p className="dim">You have {s.version}. {u.byHand ?? "Updating replaces this copy and reopens the app. Your settings stay."}</p>
-      <div style={{ maxHeight: "50vh", overflow: "auto" }}>{u.notes ? <Markdown text={u.notes} open={(l) => void ui.run(() => call("openLink", l))} /> : <p className="dim">This release has no notes.</p>}</div>
+      <div className="scrolls" tabIndex={0}>{u.notes ? <Markdown text={u.notes} open={(l) => void ui.run(() => call("openLink", l))} /> : <p className="dim">This release has no notes.</p>}</div>
       <footer><button className="btn" onClick={() => { setNotes(false); void ui.run(() => call("saveSettings", { updateIgnored: u.version! })); }}>Skip this version</button><button className="btn" onClick={() => setNotes(false)}>Later</button><button className="btn main-action" onClick={() => { setNotes(false); act(s, ui); }}>{label(s)}</button></footer></Modal>}</>;
 }
 export function UpdateSection({ s, ui }: { s: AppState; ui: Ui }) {
