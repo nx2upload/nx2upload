@@ -145,6 +145,7 @@ abstract class FrameClient implements Transport {
     const status = h.readUInt32BE(0);
     const len = h.readUInt32BE(4);
     const payload = withPayload || status ? await this.reader.exact(len) : Buffer.alloc(0);
+    if (status === 16 && /^cannot (read|open)/.test(payload.toString("utf8"))) throw new RemoteError(status, "This file is in use on the console. Close the app or game that uses it, then try again.");
     if (status) throw new RemoteError(status, payload.toString("utf8") || `console error ${status}`);
     return { status, v1: Number(h.readBigUInt64BE(8)), v2: Number(h.readBigUInt64BE(16)), payload };
   }

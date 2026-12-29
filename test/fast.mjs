@@ -59,4 +59,5 @@ await setFast(t, true); ok("the same password comes back", (await helperState(t,
 h = start(); t = await client(); await until(async () => (await t.sysinfo()).fast === "on"); h.kill("SIGKILL"); await h.done; await t.close();
 h = start(); t = await client(); await sleep(800); ok("after a crash it stays off, and the helper runs", (await t.sysinfo()).fast === "failed" && (await t.list("/")).length > 0);
 await setFast(t, false); await setFast(t, true); await t.close(); await stop(h); h = start(); t = await client(); ok("until it is turned on again", await until(async () => (await t.sysinfo()).fast === "on")); await t.close(); await clean("and ends cleanly");
+ok("SW2Transfer's log is part of the helper's, and no file of its own", /sw2: /.test(log()) && ![...fs.readdirSync("."), ...fs.readdirSync(R)].some((n) => /log/.test(n)), fs.readdirSync(".").join());
 clearTimeout(limit); if (bad) console.log(log().split("\n").slice(-60).join("\n")); console.log(bad ? `BAD ${bad}` : "fast ALL OK"); process.exit(bad ? 1 : 0);
