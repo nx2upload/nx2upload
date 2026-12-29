@@ -1357,7 +1357,7 @@ bool app_step(sys_input in) {
     if (!g_dead && !g_restarted && sys_ms() >= g_asked) { g_asked = sys_ms() + 500; if (requested(false)) return false; }
     // It should open its port again by itself. When it does not, a restart does, and nothing can be lost: it lets nobody in.
     static uint64_t helped;
-    if (!g_dead && !g_dlg.open && g_state == PLUG_RUNNING && usb_refused() > 5000 && (!helped || sys_ms() - helped > 60000)) {
+    if (!g_dead && !g_dlg.open && g_state == PLUG_RUNNING && !g_st.activity && usb_refused() > 5000 && (!helped || sys_ms() - helped > 60000)) {
         helped = sys_ms();
         note("the helper runs but refuses connections: it is restarted");
         act(D_RESTART, HELPER);

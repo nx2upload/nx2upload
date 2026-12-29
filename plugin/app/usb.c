@@ -141,7 +141,6 @@ static void *from_helper(void *a) {
         if (!g_no_from || now - g_no_last > 1500) { __atomic_store_n(&g_no_from, now, __ATOMIC_RELEASE); say("USB: the helper refuses connections"); }
         __atomic_store_n(&g_no_last, now, __ATOMIC_RELEASE);
     } else if (err) say("USB: the helper does not answer (%d)", err);
-    else __atomic_store_n(&g_no_from, 0, __ATOMIC_RELEASE);
     bool out = !err && !pthread_create(&s->out, NULL, to_helper, s);
     if (!out) { if (!err) err = ENOMEM; lose(s); done(s); }
     bool ok = send_small(OPENED, s->id, (uint32_t)err, NULL) && out;
@@ -154,6 +153,7 @@ static void *from_helper(void *a) {
         struct pollfd p = {.fd = s->fd, .events = POLLIN};
         if (poll(&p, 1, 100) <= 0) continue;
         ssize_t n = recv(s->fd, buf + HEAD, room, 0);
+        if (n > 0) __atomic_store_n(&g_no_from, 0, __ATOMIC_RELEASE); // only an answer counts: a port on its way out still takes connections
         if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
         if (n <= 0) break;
         pthread_mutex_lock(&s->lock);
