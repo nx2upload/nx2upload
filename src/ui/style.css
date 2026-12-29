@@ -168,4 +168,4 @@ table.shelf.credits { table-layout: fixed; } .shelf.credits td { vertical-align:
 .pane .pane-list { display: flex; padding: 0; overflow: hidden; } .pane .pane-list > .empty { flex: 1; } .pane .column { width: 200px; }
 @media (max-width: 960px) { .pins { width: 120px; } }
 /* The saves of a game, as nx2uploader Companion shows them: each action has its place. */
-.three { display: grid; grid-template-columns: repeat(3, minmax(84px, auto)); gap: 6px; justify-content: end; } .three .btn { justify-content: center; } .saves .last { color: var(--good); } .saves .link.small { text-decoration: underline; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(72px, auto)); gap: 6px; justify-content: end; } .three .btn { justify-content: center; } .shelf.saves th:first-child { min-width: 110px; } .shelf.saves th, .shelf.saves td { padding: 7px 8px; } .three .btn { padding-left: 9px; padding-right: 9px; } .saves .last { color: var(--good); } .saves .link.small { text-decoration: underline; }
