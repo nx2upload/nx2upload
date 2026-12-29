@@ -95,7 +95,7 @@ The app "nx2uploader Companion" in the homebrew menu.
 - Plugins: install, delete with a copy kept, start with kaiHEN, start order
 - Start, stop and restart plugins
 - Background helper with its own fast connection
-- Faster transfers over Wi-Fi, with SW2Transfer inside the helper: large files over eight connections, continued when interrupted, plus its web page, command line and FTP, with a password. Off until you turn it on
+- Faster transfers over Wi-Fi, with SW2Transfer inside the helper: large files over eight connections, continued when interrupted, plus its web page, command line and FTP, with a password. On from the start, and can be turned off under Home
 - SSH, scp and SFTP on port 2022 for other programs, with your key only. The first connection pairs this computer by itself, with a key of the app's own if there is none in `~/.ssh`. Turned off, it stays off
 - Sends and receives large files over 4 connections, can continue them, and checks them on the console
 - Changes over to the helper by itself when it starts, once nothing is running

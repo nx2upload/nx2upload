@@ -68,6 +68,20 @@ static Result sockets_init(bool fast) {
     return socketInitialize(&cfg);
 }
 
+// The console may keep the network's memory for a while, for example when a connection was cut off
+// in the middle: 15 seconds have been seen. kaiHEN waits 5 for the helper to end, and then does not
+// start it again. So this waits 2, and the rest ends with the process.
+static void network_exit(void *arg) { (void)arg; socketExit(); }
+static void network_close(void) {
+    static Thread t;
+    static u8 stack[0x4000] __attribute__((aligned(0x1000))); // malloc's part may be full
+    if (R_FAILED(threadCreate(&t, network_exit, NULL, stack, sizeof stack, 0x2C, -2))) return;
+    if (R_FAILED(threadStart(&t))) { threadClose(&t); return; }
+    if (R_FAILED(waitSingle(waiterForThread(&t), 2000000000ULL))) { nx2d_log("the network takes long to close, the helper ends without it"); return; }
+    threadClose(&t);
+    nx2d_log("network closed");
+}
+
 int main(void) {
     Handle ready, control;
     static PluginService service;
@@ -95,8 +109,7 @@ int main(void) {
                         nx2d_log("sockets ready");
                         nx2d_serve(NX2D_PORT, NX2D_SSH_PORT, &g_quit);
                         if (fast) nx2d_fast_unmark(); // it was asked to close
-                        socketExit();
-                        nx2d_log("network closed");
+                        network_close();
                     } else {
                         nx2d_log("sockets failed: 0x%x", rc);
                     }

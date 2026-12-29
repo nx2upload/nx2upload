@@ -13,7 +13,6 @@ There are no dates: this is made in spare time, and plans change. Is something m
 | Files in columns with drag and drop between them, all actions as buttons | 0.1.3 |
 | **One table of saves per game**, on the console and the computer, also before a game starts: user, HOME or nx2-flow, created, last saved. The last played comes first. Delete a save, or copy one to HOME, with a backup | 0.1.3 |
 | **Saves of games that run from the card** (nx2-flow, BreRun and others): list, back up and restore them on the Saves page, like those of installed games | 0.1.3 |
-| **Faster transfers on by default**, once they have proven stable | Later |
 | **Android app** (APK), to manage the console from a phone or tablet | Later |
 | **Web version** for Docker and home servers: open nx2upload in a browser, with a login, and send files from the server | Later |
 | USB while a game runs | Later |

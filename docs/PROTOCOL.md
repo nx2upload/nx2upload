@@ -74,7 +74,7 @@ there. It waits up to 5 seconds for other connections that still write to the fi
 
 ## Faster transfers
 
-While `/switch/nx2upload/data/fast` exists, SW2Transfer's server runs inside the helper: HTTP on port 6967 and FTP on 6700, with
+The helper makes `/switch/nx2upload/data/fast` when it starts, unless `fast.off` is there. While it exists, SW2Transfer's server runs inside the helper: HTTP on port 6967 and FTP on 6700, with
 the text of that file as the password (8 to 64 letters and digits). A large upload goes there: ROOM gives the file with the
 `.s2xpart` name its full size, 2 MB pieces arrive over eight connections, and the helper renames and checks it as usual. A
 stopped upload is cut back with ROOM to the part without gaps, so either way continues it.

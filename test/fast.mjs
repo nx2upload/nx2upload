@@ -2,7 +2,7 @@
 // and "npm run build". Its password is not asked for from 127.0.0.1, so this uses the computer's own address.
 import { randomBytes } from "node:crypto"; import fs from "node:fs"; import net from "node:net"; import os from "node:os"; import path from "node:path";
 import { spawn } from "node:child_process"; import { Readable, Writable } from "node:stream"; import { fileURLToPath } from "node:url"; import { crc32 } from "node:zlib";
-import { FastClient } from "../dist/transport/fast.js"; import { setFast, helperState } from "../dist/core/plugins.js";
+import { FastClient } from "../dist/transport/fast.js"; import { CardTransport } from "../dist/transport/card.js"; import { setFast, helperState } from "../dist/core/plugins.js";
 const D = fileURLToPath(new URL("../", import.meta.url)); process.chdir(fs.mkdtempSync(path.join(os.tmpdir(), "nx2fast-")));
 let bad = 0; const ok = (n, c, x = "") => { console.log(c ? "ok  " : "FAIL", n, x); if (!c) bad++; }, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 8000) => { for (const e = Date.now() + ms; Date.now() < e; await sleep(50)) if (await f()) return true; return false; };
@@ -20,8 +20,8 @@ const log = () => fs.readFileSync(R + "/switch/nx2upload/data/helper.log", "utf8
 const limit = setTimeout(() => { console.log("FAIL took too long\n" + log().slice(-3000)); process.exit(1); }, 150_000);
 
 let h = start(), t = await client();
-ok("off at first", (await t.sysinfo()).fast === "off" && !(await fetch(U).then(() => true, () => false)));
-await setFast(t, true); const pw = (await helperState(t, null)).fast; ok("turned on, with a password", /^[a-z0-9]{12}$/.test(pw ?? "")); await t.close(); await clean("ends cleanly");
+ok("on by itself", await until(async () => (await t.sysinfo()).fast === "on"));
+const pw = (await helperState(t, null)).fast; ok("with a password of its own", /^[a-z0-9]{12}$/.test(pw ?? "")); await t.close(); await clean("ends cleanly");
 
 h = start(); t = await client(); ok("runs", await until(async () => (await t.sysinfo()).fast === "on"), JSON.stringify(await t.sysinfo()));
 ok("its web page and command line", /<html/i.test(await (await fetch(U)).text()) && /python/i.test(await (await fetch(U + "/sw2xfer.py")).text()));
@@ -51,7 +51,7 @@ for (const own of [false, true]) {
   await t.put("/up/cut.bin", from(part), N, { size: N, offset: part }); ok(own ? "continued by the helper alone" : "continued", card("/up/cut.bin").equals(big)); await t.del("/up/cut.bin"); t.restUntil = 0;
 }
 { const e = await t.put("/Nintendo/big.bin", from(), N, { size: N }).then(() => "sent", (x) => x.message); ok("a protected folder stays closed", e !== "sent" && !fs.readdirSync(R + "/Nintendo").some((f) => f.startsWith("big")), e); t.restUntil = 0; }
-await setFast(t, false); await t.close(); await clean("ends cleanly after all that"); ok("nothing is left behind", !fs.existsSync(R + "/switch/nx2upload/data/fast.starting") && !log().includes(pw));
+await setFast(t, false); await t.close(); await clean("ends cleanly after all that"); { const o = R + "/switch/nx2upload/data/fast.off", b = fs.readFileSync(o); fs.rmSync(o); const x = new CardTransport(R); await setFast(x, false); ok("turned off before the first start, it stays off", fs.readFileSync(o).length === 12); fs.writeFileSync(o, b); } ok("nothing is left behind", !fs.existsSync(R + "/switch/nx2upload/data/fast.starting") && !log().includes(pw));
 
 h = start(); t = await client(); ok("off again", (await t.sysinfo()).fast === "off"); await t.put("/up/big.bin", from(), N, { size: N }); ok("the helper alone still works", card("/up/big.bin").equals(big) && !t.many);
 await setFast(t, true); ok("the same password comes back", (await helperState(t, null)).fast === pw); await t.close(); await stop(h);

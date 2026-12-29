@@ -27,6 +27,24 @@ int nx2d_fast_port(void) {
 }
 void nx2d_fast_refused(const char *why) { nx2d_log("no fast transfers: %s", why); g_password[0] = '\0'; g_state = "failed"; }
 
+// On unless the user turned it off, which leaves the password in FAST_FILE ".off".
+static void first_password(void) {
+    static const char set[] = "abcdefghjkmnpqrstuvwxyz23456789"; // without those that look alike
+    char p[12];
+    int type;
+    plat_file *f;
+    if (plat_stat(FAST_FILE, &type, NULL) || type != PLAT_MISSING || plat_stat(FAST_FILE ".off", &type, NULL) || type != PLAT_MISSING) return;
+    for (size_t i = 0; i < sizeof p;) {
+        uint8_t r;
+        plat_random(&r, 1);
+        if (r < 8 * (sizeof set - 1)) p[i++] = set[r % (sizeof set - 1)];
+    }
+    if (plat_open_write(FAST_FILE, 0, &f)) return;
+    int e = plat_write(f, 0, p, sizeof p), e2 = plat_close(f, true);
+    if (e || e2) plat_unlink(FAST_FILE);
+    else nx2d_log("faster transfers have a password now");
+}
+
 bool nx2d_fast_wanted(void) {
     plat_file *f;
     uint64_t size;
@@ -34,6 +52,7 @@ bool nx2d_fast_wanted(void) {
     char t[66] = "";
     g_password[0] = '\0';
     g_state = "off";
+    first_password();
     if (plat_stat(FAST_FILE, &type, NULL) || type != PLAT_FILE || plat_open_read(FAST_FILE, &f, &size)) return false;
     bool ok = size >= 8 && size < sizeof t && !plat_read(f, 0, t, (size_t)size);
     plat_close(f, false);

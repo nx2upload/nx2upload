@@ -323,6 +323,7 @@ export async function stopSsh(t: Transport): Promise<void> {
 export async function setFast(t: Transport, on: boolean): Promise<void> {
   const is = (await t.stat(FAST_FILE)).type === EntryType.File, off = `${FAST_FILE}.off`, kept = (await t.stat(off)).type === EntryType.File;
   if ((await t.stat(FAST_MARK)).type === EntryType.File) await t.del(FAST_MARK); // it may try again
+  if (!on && !is && !kept) { await writeSmall(t, off, Buffer.from(newPassword())); return; } // or the helper turns it on at its next start
   if (on === is) return;
   if (!on) { if (kept) await t.del(off); await t.rename(FAST_FILE, off); return; } // the password stays for the next time
   if (kept) { await t.rename(off, FAST_FILE); return; }

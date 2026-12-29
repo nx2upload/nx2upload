@@ -5,8 +5,8 @@
 - **Select a file** to see its size and when it was created and changed.
 - **Every action on Files has its own button**, and one click on the star pins a folder.
 - **One folder on the SD card**: everything of this app is in `/switch/nx2upload` now. What was in `/config/nx2upload` moves there by itself. Only the helper stays in `/kaihen/plugins`, where kaiHEN looks for it.
-- **Faster transfers over Wi-Fi**, with [SW2Transfer](https://github.com/Rodpad/SW2Transfer) by Rodpad inside the helper. Turn it on under Home in the app on your computer. Large files then go over many connections at once, and an interrupted one still continues.
-- **SW2Transfer's web page, command line and FTP** come with it, for phones and other computers on your network. A password protects them.
+- **Faster transfers over Wi-Fi**, with [SW2Transfer](https://github.com/Rodpad/SW2Transfer) by Rodpad inside the helper. Large files go over many connections at once, and an interrupted one still continues. It is on from the start, and uses about 80 MB more of the console's memory. You can turn it off under Home in the app on your computer.
+- **SW2Transfer's web page, command line and FTP** come with it, for phones and other computers on your network. A random password protects them, which the app shows you. The connection is not encrypted, so use it in your own network only.
 - **All saves of a game in one table**, when you choose Play in nx2uploader Companion. It shows the user, HOME or nx2-flow, when it was made, when it was last saved and its size. The one played last comes first.
 - **Saves of games that run from the card** (nx2-flow, and BreRun when it plays them directly) are on the Saves page of the app on your computer too. Back them up, or copy one to HOME.
 - **Delete a save** from the same table. A copy is always kept first.
@@ -22,12 +22,14 @@
 - **From the cable to the network without a stop:** pull the cable out and the app goes on over Wi-Fi, if the console is there. If it can't, it stays on the page and says why.
 - **Files always shows the open folder:** when you opened another folder before a move had ended, the page could show the files of the old one.
 - **The cable connects reliably:** if the helper is just starting, the app tries again by itself.
-- **The helper restarts reliably:** it now closes its connections at once. Before, a restart could leave it stopped.
+- **The helper restarts reliably:** it now closes its connections at once. Before, a restart could leave it stopped until you opened Companion.
 - **Always the newest parts:** each release is built with the newest version of the software in it. The Credits page shows which.
 
 ## Good to know
 
 Your computer warns you at the first start, because the app has no paid certificate. The [README](https://github.com/nx2upload/nx2upload#getting-started) shows what to click.
+
+**Updating from 0.1.2:** if the helper does not come back by itself after the update, open nx2uploader Companion on the console once.
 
 **Back up your saves first, don't update your console, and remember that going online with homebrew can get it banned.**
 
