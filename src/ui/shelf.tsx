@@ -42,6 +42,6 @@ export function Item({ art, title, open, tag, sub, notes, cells, facts, actions,
   const name = open ? <button className="link name" title={title} onClick={open}>{title}</button> : <b className="name" title={title}>{title}</b>;
   if (view === "grid") return <div className="tile" ref={el}>{open ? <button className="art" tabIndex={-1} aria-hidden="true" onClick={open}>{art}</button> : <div className="art">{art}</div>}
     <div className="about">{name}{sub && <div className="dim small cut">{sub}</div>}{facts.map((f, i) => f ? <div className="dim small cut num" key={i}>{f}</div> : null)}{tag && <div>{tag}</div>}{notes}</div><div className="inline wrap acting">{actions}</div></div>;
-  return <tr ref={el} className={more ? "more" : ""}><td>{again ? <span className="hush">{title}</span> : <div className="inline">{art}<div className="about"><div className="named">{name}{tag}</div>{sub && <div className="dim small cut">{sub}</div>}</div></div>}{notes}</td>
+  return <tr ref={el} className={more ? "more" : ""}><td>{again ? <><span className="hush">{title}</span>{notes}</> : <div className="inline what">{art}<div className="about"><div className="named">{name}{tag}</div>{sub && <div className="dim small cut">{sub}</div>}{notes}</div></div>}</td>
     {cells.map((c, i) => <td key={i} className={kind(heads[i])}>{c || <span className="dim">–</span>}</td>)}<td className="end"><div className="inline">{actions}</div></td></tr>;
 }

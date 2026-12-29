@@ -144,3 +144,5 @@ th button { color: inherit; font: inherit; white-space: nowrap; } th button:hove
 .part { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--line); scroll-margin-top: 10px; } .part h2 { font-size: 18px; margin: 0; } .stack > .part { margin: 14px 0 -10px; }
 /* Credits and Settings keep their place at the bottom; the pages above them scroll. */
 .side-nav { flex: 1; min-height: 0; display: flex; flex-direction: column; } .side-nav .menu { flex: 0 1 auto; align-content: start; } .side-nav .last { flex: none; margin-top: auto; padding-top: 7px; border-top: 1px solid var(--line); } .foot { margin-top: 0; }
+/* What belongs to a row, such as its progress, lines up with its name. */
+.shelf .what { flex-wrap: nowrap; } .shelf .what > .about { flex: 1; } .shelf .about .num { text-align: left; }
