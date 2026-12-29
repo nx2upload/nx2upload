@@ -202,5 +202,7 @@ export function safeLocalName(name: string): string {
   return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n) ? "_" + n : n;
 }
 /** The helper's access token and SSH key. They belong to one console and are never copied, in either direction. */
-export const isPrivate = (path: string): boolean => /^\/config\/nx2upload\/(token|ssh_host_key)$/i.test(path);
+export const isPrivate = (path: string): boolean => /^\/(config\/nx2upload|switch\/nx2upload\/data)\/(token|ssh_host_key)$/i.test(path);
+/** Keys and this app's own folder are not for programs that ask from outside. */
+export const isClosed = (path: string): boolean => /\.keys$/i.test(path) || /^\/(nintendo|config\/nx2upload|switch\/nx2upload\/data)(\/|$)/i.test(path);
 export const isTemp = (name: string): boolean => /\.(nx2up|nx2old|s2xpart)$/i.test(name);

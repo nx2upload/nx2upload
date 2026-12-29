@@ -718,6 +718,8 @@
  "newest": "la más reciente",
  "Not complete: {0} could not be copied": "Incompleta: no se pudieron copiar {0}",
  "Logs exported": "Registros exportados",
+ "Folder on this computer": "Carpeta en este ordenador",
+ "Downloads and backups are in it, each in a folder of its own. After a change, files that are there stay in the old place.": "Contiene las descargas y las copias de seguridad, cada una en su propia carpeta. Tras un cambio, los archivos existentes se quedan en el lugar anterior.",
  "Change": "Cambiar",
  "Settings": "Ajustes",
  "Connection": "Conexión",

@@ -14,7 +14,7 @@ import { Clips } from "./clips.js";
 import { Capture, captureName, cardCaptures, deleteCaptures, helperCaptures, helperPicture, helperSave, NxGallery } from "../core/captures.js";
 import { webUrl } from "../core/catalog.js";
 import { CheatDetail, CheatGame, Cheats, readKaiCheat } from "../core/cheats.js";
-import { downloadFile, readSmall, safeLocalName, writeSmall } from "../core/files.js";
+import { downloadFile, isClosed, readSmall, safeLocalName, writeSmall } from "../core/files.js";
 import { checkChange, requireAllowed, Verdict } from "../core/guard.js";
 import { connectKaiDump, DumpShelf, findKaiDump, giveToSeedswap, LiveDump, shelf } from "../core/dumps.js";
 import { InstallResult, installTitle, planInstall } from "../core/titles.js";
@@ -33,6 +33,7 @@ import { sameContent, Usage, usage } from "../core/usage.js";
 import { CardTransport } from "../transport/card.js";
 import { watched } from "../transport/watched.js";
 import { findNetLoaders, sendByNetLoader } from "../transport/netloader.js";
+import { folderOf, inFolder, movedPath, oneFolder } from "../core/folder.js";
 import { controlPlugin, deletePlugin, setFast, allowSsh, pairSsh, HelperBundle, helperMissing, HelperState, helperState, installHelper, installPlugins, listPlugins, NewPlugin, PluginAction, readBundle, readPlugins, packCard, removeHelper, restorePlugin, rollBackHelper, stopSsh, setPlugin } from "../core/plugins.js";
 import { Conflict, Job, Preview, TransferQueue } from "../core/queue.js";
 import { Session, SessionStatus, DEFAULT_PORTS, parseAddress } from "../core/session.js";
@@ -83,18 +84,18 @@ const TEXT_MAX = 256 * 1024;
 export interface LocalEntry { name: string; path: string; dir: boolean; size: number }
 /** Free bytes in a folder of this computer, or in the nearest folder above it that exists. */
 const freeIn = async (dir: string): Promise<number | null> => { for (let d = dir; ; d = dirname(d)) { try { const s = await statfs(d); return s.bavail * s.bsize; } catch { if (dirname(d) === d) return null; } } };
-/** Keys and this app's own folder are not for programs that ask from outside. */
-const closed = (p: string): boolean => /\.keys$/i.test(p) || /^\/(nintendo|config\/nx2upload)(\/|$)/i.test(p);
 
 export function createApi(shell: Shell, push: (s: AppState) => void) {
   keepNames(shell.dataDir, shell.shrinkPicture);
   const settingsStore = new JsonStore<Partial<Settings>>(shell.dataDir, "settings.json", {});
   const consoleStore = new JsonStore<ConsoleProfile[]>(shell.dataDir, "consoles.json", []);
+  const kept = settingsStore.load(), folders = oneFolder(kept, shell);
+  if (folders.moved.length || folders.failed.length) log("one folder on this computer", { moved: folders.moved.length, failed: folders.failed });
   let settings: Settings = {
-    downloadDir: join(shell.downloads, "nx2upload"), backupDir: join(shell.documents, "nx2upload backups"),
     sshKeyPath: join(shell.home, ".ssh", "id_ed25519"), prefer: "auto", ftpReadBack: true, retries: 4, showTemp: false, autoSaves: true, stayAwake: true, agent: false, autoUpdate: true, updateIgnored: "",
-    libraryFolders: DEFAULT_FOLDERS, theme: "system", ...settingsStore.load(),
+    libraryFolders: DEFAULT_FOLDERS, theme: "system", ...kept, downloadDir: folders.downloadDir, backupDir: folders.backupDir,
   };
+  if (folders.moved.length) settingsStore.save(settings);
   const consoles = consoleStore.load(), UNNAMED = ["Switch 2", "Switch 2 by USB"];
   for (const c of consoles) if (c.name === c.host) c.name = UNNAMED[0];
   const hideConsoles = (): void => hide(consoles.map((c) => c.name).filter((n) => !UNNAMED.includes(n)), "<console>");
@@ -116,6 +117,8 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
 
   const need = (): Session => { if (!session) throw new Error("Connect to a console first."); return session; };
   let live: { host: string; t: Transport } | null = null;
+  const jobStore = new JsonStore<Job[]>(shell.dataDir, "queue.json", []);
+  if (folders.moved.length) jobStore.save(jobStore.load().map((j) => ({ ...j, local: movedPath(j.local, folders.moved) })));
   const queue = new TransferQueue({
     transport: async (host, via) => {
       if (via === "kaidump") { if (!live?.t.alive || live.host !== host) { await live?.t.close(); live = { host, t: (await connectKaiDump(host, shell.kaidumpPort)).t }; } return live.t; }
@@ -125,7 +128,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     settings: () => settings,
     cardFree: async (host) => { if (session?.profile.host !== host) return null; const i = await (await session.main()).info().catch(() => null); return i?.freeBytes ?? null; },
     localFree: freeIn,
-  }, new JsonStore<Job[]>(shell.dataDir, "queue.json", []));
+  }, jobStore);
 
   const nroMeta = async (t: Transport, p: string, size: number): Promise<NroMeta | null> => {
     const k = `${p}:${size}`;
@@ -422,11 +425,11 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
   const newToken = (): void => { agentToken = randomBytes(24).toString("base64url"); agentStore.save({ token: agentToken }); };
   /** s2xfer carries one command at a time, so a question must not cut into a transfer. */
   const quiet = async (): Promise<Transport> => { if (status?.kind === "s2xfer" && !queue.idle) throw new Error("A transfer is running, and this connection does one thing at a time. Try again later."); return tx(); };
-  const open = (p: string): string => { assertSdPath(p); if (closed(p)) throw new Error("That is not open to programs."); return p; };
+  const open = (p: string): string => { assertSdPath(p); if (isClosed(p)) throw new Error("That is not open to programs."); return p; };
   const tools: Tool[] = [
     { name: "status", about: "The console: address, connection, free space, server, note.", run: async () => (status ? { connected: true, ...status } : { connected: false }) },
     { name: "transfers", about: "The transfer list with progress and errors.", run: async () => ({ paused: queue.paused, transfers: queue.jobs.slice(-500).map((j) => ({ kind: j.kind, remote: j.remote, size: j.size, done: j.done, state: j.state, error: j.error, bytesPerSecond: Math.round(j.rate) })) }) },
-    { name: "list_folder", about: "Files and folders in one folder of the SD card.", args: { path: { about: "Absolute SD path, for example /switch" } }, run: async (a) => (await (await quiet()).list(open(a.path))).filter((e) => !closed(joinSd(a.path, e.name))).map((e) => ({ name: e.name, folder: e.type === EntryType.Dir, size: e.size })) },
+    { name: "list_folder", about: "Files and folders in one folder of the SD card.", args: { path: { about: "Absolute SD path, for example /switch" } }, run: async (a) => (await (await quiet()).list(open(a.path))).filter((e) => !isClosed(joinSd(a.path, e.name))).map((e) => ({ name: e.name, folder: e.type === EntryType.Dir, size: e.size })) },
     { name: "read_text", about: "A text file on the SD card, up to 256 KB.", args: { path: { about: "Absolute SD path" } }, run: async (a) => { const b = await readSmall(await quiet(), open(a.path), TEXT_MAX); if (b.includes(0)) throw new Error("This is not a text file."); return { path: a.path, text: b.toString("utf8") }; } },
     { name: "homebrew", about: "Homebrew apps and dumps found in the library folders.", run: async () => scan(await quiet(), settings.libraryFolders) },
     { name: "plugins", about: "kaiHEN plugins, whether they are on, and what they reported at the last start.", run: async () => listPlugins(await quiet()) },
@@ -615,7 +618,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
         const path = join(dir, e.name);
         return e.isDirectory() ? { name: e.name, path, dir: true, size: 0 } : stat(path).then((x) => ({ name: e.name, path, dir: false, size: x.size }), () => null);
       }))).filter((x): x is LocalEntry => x !== null).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-      return { dir, parent: dirname(dir) === dir ? null : dirname(dir), free: await freeIn(dir), roots: [shell.home, shell.downloads, shell.documents, settings.downloadDir, parse(dir).root], items };
+      return { dir, parent: dirname(dir) === dir ? null : dirname(dir), free: await freeIn(dir), roots: [shell.home, shell.downloads, shell.documents, folderOf(settings) ?? settings.downloadDir, parse(dir).root], items };
     },
     /** Hands a copy of these files to the system's drag and drop, or fetches the copy first. */
     dragOut: async (remotes: unknown): Promise<"dragging" | "fetching"> => {
@@ -1094,8 +1097,9 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     backupRestore: async (id: unknown) => backup.restoreBackup(queue, need().profile.host, settings.backupDir, str(id, "backup")),
 
     // ---- settings ----
-    saveSettings: async (patch: Partial<Settings>) => {
+    saveSettings: async (patch: Partial<Settings> & { /** Holds downloads and backups. */ folder?: string }) => {
       const n = { ...settings };
+      if (patch.folder !== undefined) { if (!isAbsolute(str(patch.folder, "folder"))) throw new Error("Use a full path."); Object.assign(n, inFolder(patch.folder)); }
       for (const k of ["downloadDir", "backupDir", "sshKeyPath"] as const) if (patch[k] !== undefined) { if (!isAbsolute(str(patch[k], k))) throw new Error("Use a full path."); n[k] = patch[k]!; }
       if (patch.prefer && ["auto", "nx2d", "s2xfer", "sw2", "ftp"].includes(patch.prefer)) n.prefer = patch.prefer;
       if (patch.theme && ["system", "light", "dark"].includes(patch.theme)) n.theme = patch.theme;

@@ -718,6 +718,8 @@
  "newest": "最新",
  "Not complete: {0} could not be copied": "不完整：无法复制 {0}",
  "Logs exported": "日志已导出",
+ "Folder on this computer": "此电脑上的文件夹",
+ "Downloads and backups are in it, each in a folder of its own. After a change, files that are there stay in the old place.": "下载和备份分别存放在其中各自的文件夹里。更改后，已有文件会留在原来的位置。",
  "Change": "更改",
  "Settings": "设置",
  "Connection": "连接",

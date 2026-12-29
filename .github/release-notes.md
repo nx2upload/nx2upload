@@ -1,32 +1,12 @@
-## New features
-
-- **Faster transfers over Wi-Fi, with [SW2Transfer](https://github.com/Rodpad/SW2Transfer) built in.** On from the start, and uses about 80 MB more of the console's memory. You can turn it off under Home. **Thank you, @Rodpad, for the idea and for your permission to include it!**
-- **SW2Transfer's web page, command line and FTP**, for phones and other computers. They need the password that the app shows you. The connection is not encrypted, so use it in your own network only.
-- **Six languages:** English, German, Spanish, Japanese, Korean and Chinese (Simplified).
-- **Files in columns, like macOS Finder**, with drag and drop and file details.
-- **All saves of a game in one table** when you press Play in Companion. You can delete a save there, and a copy is kept first.
-- **Saves of games that run from the card** are on the Saves page too. Back them up, or copy one to HOME.
-- **Touch scrolling** in Companion.
-- **Send again:** copies Companion to the console once more, if its files are missing or damaged.
-- **Release notes in the Store:** click a new version to see what changed.
-
 ## Changes and clean-up
 
-- **One folder on the SD card:** the app's files are in `/switch/nx2upload` now, and move there by themselves. Only the helper stays in `/kaihen/plugins`, where kaiHEN needs it.
-- Companion has the same icons as the app on your computer, and opens on its menu.
-- The connected console is at the bottom left, and the SD card's free space is at the top of Files.
-- Search and column heads stay in view while you scroll.
-- Every action in Files has its own button.
-- Each release is built with the newest version of the software in it. The Credits page shows which.
+- **One folder on your computer:** `nx2upload` in your home folder now holds `Downloads` and `Backups`. The app moves the old folders there by itself. A folder that you chose stays where it is.
+- Companion shows only the version number in releases.
 
 ## Bug fixes
 
-- The helper comes back reliably after a restart.
-- The app changes from the cable to Wi-Fi without stopping, and connects over the cable more reliably.
-- App updates show up even when the Store's catalogs are behind.
-- New captures appear without a reload.
-- Copy buttons and "Report a problem" work again.
-- Files no longer shows the wrong folder after a move.
+- Programs that you give access to the app (off by default) can no longer read the app's own folder on the console, as was meant. In 0.1.3 they could, including the password for SW2Transfer.
+- The app's own keys are left out of downloads again.
 
 ## Good to know
 

@@ -718,6 +718,8 @@
  "newest": "최신",
  "Not complete: {0} could not be copied": "불완전: {0} 복사하지 못했습니다",
  "Logs exported": "로그를 내보냈습니다",
+ "Folder on this computer": "이 컴퓨터의 폴더",
+ "Downloads and backups are in it, each in a folder of its own. After a change, files that are there stay in the old place.": "다운로드와 백업이 각각의 폴더로 나뉘어 들어 있습니다. 변경해도 기존 파일은 이전 위치에 남습니다.",
  "Change": "변경",
  "Settings": "설정",
  "Connection": "연결",

@@ -718,6 +718,8 @@
  "newest": "最新",
  "Not complete: {0} could not be copied": "不完全: {0}をコピーできませんでした",
  "Logs exported": "ログを書き出しました",
+ "Folder on this computer": "このコンピューターのフォルダー",
+ "Downloads and backups are in it, each in a folder of its own. After a change, files that are there stay in the old place.": "ダウンロードとバックアップが、それぞれ専用のフォルダーに入ります。変更しても、既存のファイルは元の場所に残ります。",
  "Change": "変更",
  "Settings": "設定",
  "Connection": "接続",
