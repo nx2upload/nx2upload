@@ -26,8 +26,6 @@
 #define PLUGINS "/kaihen/plugins"
 #define KEYS CONFIG "/authorized_keys"
 #define KEYS_OFF CONFIG "/authorized_keys.off"
-#define FAST CONFIG "/fast" // the password of the faster transfers, which are on while it is there
-#define FAST_OFF CONFIG "/fast.off"
 #define BG RGB(22, 24, 28)
 #define SIDE RGB(16, 18, 20)
 #define CARD RGB(32, 35, 39)
@@ -43,7 +41,7 @@
 
 enum { P_HOME, P_GAMES, P_APPS, P_PLUGINS, P_LOG, PAGES };
 static const char *const TITLES[PAGES] = {"Home", "Games", "Apps", "kaiHEN", "Log"};
-enum { R_HELPER = 1, R_AUTO, R_SSH, R_FAST, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL, R_SAVE };
+enum { R_HELPER = 1, R_AUTO, R_SSH, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL, R_SAVE };
 typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size, id; int64_t when, made; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
 #define ROWS_MAX 256
 static row g_rows[ROWS_MAX];
@@ -60,7 +58,7 @@ static bool g_dirty = true, g_over, g_dead, g_apps_cut;
 // ---- a question, or the result of something ----
 typedef struct { bool open; char title[96], text[512], b[5][24]; int count, sel, act[5]; char arg[512]; } dialog;
 static dialog g_dlg;
-enum { D_CLOSE, D_START, D_RESTART, D_STOP, D_AUTO, D_FAST, D_RELOAD, D_LAUNCH, D_PLAY, D_ASK, D_USE, D_TABLE, D_DROP, D_DROP2, D_HOME, D_HOME0, D_HOME1, D_HOME2, D_HOME3, D_FILES, D_DELETE, D_ONE, D_FOLDER, D_TRASH, D_GONE, D_BACK, D_INSTALL, D_END };
+enum { D_CLOSE, D_START, D_RESTART, D_STOP, D_AUTO, D_RELOAD, D_LAUNCH, D_PLAY, D_ASK, D_USE, D_TABLE, D_DROP, D_DROP2, D_HOME, D_HOME0, D_HOME1, D_HOME2, D_HOME3, D_FILES, D_DELETE, D_ONE, D_FOLDER, D_TRASH, D_GONE, D_BACK, D_INSTALL, D_END };
 
 // ---- one job at a time, on a thread of its own ----
 static struct { pthread_mutex_t lock; pthread_t t; bool running, done, reload, ok, dead, still; int act; uint64_t save; char name[128], text[512]; uint64_t t0; uint32_t rc; } g_job = {.lock = PTHREAD_MUTEX_INITIALIZER};
@@ -307,8 +305,6 @@ static row *add(int what, int sw, const char *title, const char *text) {
     snprintf(r->text, sizeof r->text, "%s", text);
     return r;
 }
-static bool g_fast_on;
-static char g_fast[65]; // the password
 static void home_files(void) { // read when the page opens and after each action
     g_there = is_file(PLUGINS "/" HELPER "/" HELPER ".nso") || is_file(PLUGINS "/" HELPER ".nso");
     g_auto = auto_get(HELPER);
@@ -316,8 +312,6 @@ static void home_files(void) { // read when the page opens and after each action
     g_off = is_file(CONFIG "/disable");
     g_key = is_file(KEYS);
     g_key_off = is_file(KEYS_OFF);
-    g_fast[0] = '\0';
-    if ((g_fast_on = is_file(FAST))) { char *w = slurp(FAST, 100, NULL); if (w) { snprintf(g_fast, sizeof g_fast, "%.64s", w); g_fast[strcspn(g_fast, "\r\n")] = '\0'; } free(w); }
     char *j = slurp(CONFIG "/helper.json", 4096, NULL), *v = j ? strstr(j, "\"version\":\"") : NULL;
     g_ver[0] = '\0';
     if (v) { snprintf(g_ver, sizeof g_ver, "%s", v + 11); g_ver[strcspn(g_ver, "\"")] = '\0'; }
@@ -344,11 +338,6 @@ static void home_rows(void) {
         add(R_AUTO, g_auto, "Start with kaiHEN", g_auto ? "The helper starts each time kaiHEN does" : "Start it here when you need it");
         if (g_key || g_key_off) add(R_SSH, g_key, "SSH and SFTP", !g_key ? "Off" : g_st.ssh_port ? "On, at port 2022" : "On. It runs once the helper has run for half a minute.");
         else add(0, -1, "SSH and SFTP", "Off. nx2upload on your computer turns it on when it connects.");
-        char w[48];
-        if (!g_fast_on) snprintf(t, sizeof t, "Off. Large files over Wi-Fi, with SW2Transfer.");
-        else if (sys_address(w, sizeof w)) snprintf(t, sizeof t, "http://%s:6967   Password: %s", w, g_fast);
-        else snprintf(t, sizeof t, "On. It needs a network. Password: %s", g_fast);
-        add(R_FAST, g_fast_on, "Faster transfers", t);
     }
 }
 static int by_title(const void *a, const void *b) { return strcasecmp(((const row *)a)->title, ((const row *)b)->title); }
@@ -1147,7 +1136,6 @@ static bool settle(const uint8_t *b, size_t n) {
 }
 static void hex_of(const void *d, size_t n, char *o) { sha256_ctx c; uint8_t h[32]; sha256_init(&c); sha256_update(&c, d, n); sha256_final(&c, h); hex_encode(h, 32, o); }
 static void make_token(void);
-static void fast_turn(void);
 // Returns why it did not work, or NULL. The .nso goes last: kaiHEN starts nothing without it.
 static const char *install_helper(void) {
     static const char FULL[] = "The SD card is full, or it cannot be written to.";
@@ -1213,7 +1201,7 @@ static void arrived(void) {
 
 // ---- what a row does ----
 static void act(int a, const char *arg) {
-    static const char *const DOES[D_END] = {[D_START] = "start", [D_RESTART] = "restart", [D_STOP] = "stop", [D_AUTO] = "start with kaiHEN, change", [D_FAST] = "faster transfers, change", [D_RELOAD] = "reload kaiHEN", [D_LAUNCH] = "open", [D_PLAY] = "play",
+    static const char *const DOES[D_END] = {[D_START] = "start", [D_RESTART] = "restart", [D_STOP] = "stop", [D_AUTO] = "start with kaiHEN, change", [D_RELOAD] = "reload kaiHEN", [D_LAUNCH] = "open", [D_PLAY] = "play",
         [D_USE] = "play with the save", [D_DROP2] = "delete the save", [D_HOME0] = "copy to HOME", [D_HOME1] = "copy to HOME", [D_HOME2] = "copy to HOME", [D_HOME3] = "copy to HOME",
         [D_TRASH] = "move to the trash", [D_GONE] = "delete for good", [D_BACK] = "put back", [D_INSTALL] = "install the helper"};
     if (a > D_CLOSE && a < D_END && DOES[a]) note("%s: %s", DOES[a], arg);
@@ -1232,7 +1220,6 @@ static void act(int a, const char *arg) {
         if (why) tell(was ? "It was not updated" : "It was not installed", why);
         else job(false, HELPER, g_state == PLUG_RUNNING ? ACT_RESTART : ACT_START);
     }
-    if (a == D_FAST) { fast_turn(); return; }
     if (a == D_AUTO) { if (!auto_set(arg, !auto_get(arg))) tell("This could not be saved", "The SD card is full, or the plugin's toolbox.json cannot be changed."); load(); }
     if (a == D_ASK) { char p[512], t[96]; snprintf(p, sizeof p, "%s", arg); snprintf(t, sizeof t, "%.95s", g_sel[P_GAMES] < g_count ? g_rows[g_sel[P_GAMES]].title : ""); ask_save(p, t); return; }
     if (a == D_USE) { // start the game with this row of the table
@@ -1413,11 +1400,6 @@ static void press(row *r) {
         load();
         break;
     }
-    case R_FAST:
-        ask(g_fast_on ? "Turn off faster transfers?" : "Turn on faster transfers?", g_fast_on ? "The helper restarts." : "The helper restarts, and uses about 80 MB more memory. Files can then also be sent from a browser on your network, with a password.");
-        choice(g_fast_on ? "Turn off" : "Turn on", D_FAST); choice("Cancel", D_CLOSE);
-        if (busy) g_dlg.sel = 1; // a transfer would stop
-        break;
     case R_RELOAD:
         snprintf(t, sizeof t, "%sPlugins stop and start again, then this app closes to the HOME Menu. If it fails, restart the console and start kaiHEN as you always do.", busy ? "A transfer is running and will stop. " : "");
         ask("Reload kaiHEN?", t);
@@ -1535,32 +1517,6 @@ static void make_token(void) {
     if (!ok) remove(full(CONFIG "/token"));
     note(ok ? "made an access token for the helper" : "cannot write an access token for the helper");
     if (ok && g_state == PLUG_RUNNING) act(D_RESTART, HELPER); // it reads the token when it starts
-}
-// The file with the password is what turns them on. It keeps its password while they are off.
-static void fast_turn(void) {
-    char from[1400];
-    bool ok;
-    remove(full(FAST ".starting")); // they may try again
-    snprintf(from, sizeof from, "%s", full(g_fast_on ? FAST : FAST_OFF));
-    if (g_fast_on) { remove(full(FAST_OFF)); ok = !rename(from, full(FAST_OFF)); }
-    else if (is_file(FAST_OFF)) ok = !rename(from, full(FAST));
-    else {
-        static const char C[] = "abcdefghjkmnpqrstuvwxyz23456789";
-        uint8_t r[12];
-        char w[13] = "";
-        sys_random(r, sizeof r);
-        for (int i = 0; i < 12; i++) w[i] = C[r[i] % (sizeof C - 1)];
-        mkdir(full("/config"), 0777);
-        mkdir(full(CONFIG), 0777);
-        FILE *f = fopen(full(FAST), "wb");
-        ok = f && fwrite(w, 1, 12, f) == 12;
-        if (f) ok = !fclose(f) && ok;
-        if (!ok) remove(full(FAST));
-    }
-    home_files();
-    if (!ok) { tell("This could not be changed", "The SD card cannot be written."); return; }
-    if (g_state == PLUG_RUNNING) act(D_RESTART, HELPER);
-    else load();
 }
 // This app's own file. The computer can replace it while the app is open: what is on the screen is then the old one.
 // Its version may be the same, as with test builds, so the file itself is compared.
