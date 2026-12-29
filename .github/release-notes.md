@@ -1,29 +1,32 @@
-## What's new
+## New features
 
-- **Six languages:** English, German, Spanish, Japanese, Korean and Chinese (Simplified). The app follows your computer's language. You can choose another one in Settings.
-- **Files in columns**, like Finder: click a folder and it opens beside the last one. Drag files between columns, onto folders, and to or from your computer. The list view is still there.
-- **Select a file** to see its size and when it was created and changed.
-- **Every action on Files has its own button**, and one click on the star pins a folder.
-- **One folder on the SD card**: everything of this app is in `/switch/nx2upload` now. What was in `/config/nx2upload` moves there by itself. Only the helper stays in `/kaihen/plugins`, where kaiHEN looks for it.
-- **Faster transfers over Wi-Fi**, with [SW2Transfer](https://github.com/Rodpad/SW2Transfer) by Rodpad inside the helper. Large files go over many connections at once, and an interrupted one still continues. It is on from the start, and uses about 80 MB more of the console's memory. You can turn it off under Home in the app on your computer.
-- **SW2Transfer's web page, command line and FTP** come with it, for phones and other computers on your network. A random password protects them, which the app shows you. The connection is not encrypted, so use it in your own network only.
-- **All saves of a game in one table**, when you choose Play in nx2upload Companion. It shows the user, HOME or nx2-flow, when it was made, when it was last saved and its size. The one played last comes first.
-- **Saves of games that run from the card** (nx2-flow, and BreRun when it plays them directly) are on the Saves page of the app on your computer too. Back them up, or copy one to HOME.
-- **Delete a save** from the same table. A copy is always kept first.
-- **Send again:** on the Home page, copies nx2upload Companion to the console once more, if its files are missing or damaged.
-- **Companion scrolls by touch:** swipe through any list, and tap to choose. Its menu has the icons of the app on your computer.
-- **A cleaner window:** the connected console is at the bottom left, and the free space on the SD card is at the top of Files.
-- **Search and column heads stay in view** while you scroll a list.
-- **Copy buttons work again**, and so does the report that "Report a problem" puts on the clipboard.
-- **Companion notices its own update:** when the app on your computer sends a new one, the open one offers to change over.
-- **Companion opens on its menu**, so up and down choose a page right away.
-- **App updates are found sooner:** the app looks at the newest release of the apps that you have, also when the catalogs are behind. The Store shows their number in the menu, and a click on the new version shows what changed.
-- **New captures appear by themselves** while the Captures page is open.
-- **From the cable to the network without a stop:** pull the cable out and the app goes on over Wi-Fi, if the console is there. If it can't, it stays on the page and says why.
-- **Files always shows the open folder:** when you opened another folder before a move had ended, the page could show the files of the old one.
-- **The cable connects reliably:** if the helper is just starting, the app tries again by itself.
-- **The helper restarts reliably:** it now closes its connections at once. Before, a restart could leave it stopped until you opened Companion.
-- **Always the newest parts:** each release is built with the newest version of the software in it. The Credits page shows which.
+- **Faster transfers over Wi-Fi, with [SW2Transfer](https://github.com/Rodpad/SW2Transfer) built in.** On from the start, and uses about 80 MB more of the console's memory. You can turn it off under Home. **Thank you, @Rodpad, for the idea and for your permission to include it!**
+- **SW2Transfer's web page, command line and FTP**, for phones and other computers. They need the password that the app shows you. The connection is not encrypted, so use it in your own network only.
+- **Six languages:** English, German, Spanish, Japanese, Korean and Chinese (Simplified).
+- **Files in columns, like macOS Finder**, with drag and drop and file details.
+- **All saves of a game in one table** when you press Play in Companion. You can delete a save there, and a copy is kept first.
+- **Saves of games that run from the card** are on the Saves page too. Back them up, or copy one to HOME.
+- **Touch scrolling** in Companion.
+- **Send again:** copies Companion to the console once more, if its files are missing or damaged.
+- **Release notes in the Store:** click a new version to see what changed.
+
+## Changes and clean-up
+
+- **One folder on the SD card:** the app's files are in `/switch/nx2upload` now, and move there by themselves. Only the helper stays in `/kaihen/plugins`, where kaiHEN needs it.
+- Companion has the same icons as the app on your computer, and opens on its menu.
+- The connected console is at the bottom left, and the SD card's free space is at the top of Files.
+- Search and column heads stay in view while you scroll.
+- Every action in Files has its own button.
+- Each release is built with the newest version of the software in it. The Credits page shows which.
+
+## Bug fixes
+
+- The helper comes back reliably after a restart.
+- The app changes from the cable to Wi-Fi without stopping, and connects over the cable more reliably.
+- App updates show up even when the Store's catalogs are behind.
+- New captures appear without a reload.
+- Copy buttons and "Report a problem" work again.
+- Files no longer shows the wrong folder after a move.
 
 ## Good to know
 
