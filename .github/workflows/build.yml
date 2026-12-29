@@ -57,10 +57,15 @@ jobs:
       - run: make -j4 -C plugin host
       - run: npm run test:setup
         env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf }
-      - run: xvfb-run -a npm run test:window
-        env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf }
+      - run: mkdir -p shots && xvfb-run -a npm run test:window
+        if: ${{ !cancelled() }}
+        env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf, SHOTS: "${{ github.workspace }}/shots" }
       - run: npm run test:usb
+        if: ${{ !cancelled() }}
         env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: window-pictures, path: shots, if-no-files-found: ignore }
   app:
     needs: console
     strategy:

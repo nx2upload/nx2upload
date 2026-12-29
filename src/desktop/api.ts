@@ -33,7 +33,7 @@ import { sameContent, Usage, usage } from "../core/usage.js";
 import { CardTransport } from "../transport/card.js";
 import { watched } from "../transport/watched.js";
 import { findNetLoaders, sendByNetLoader } from "../transport/netloader.js";
-import { controlPlugin, deletePlugin, allowSsh, pairSsh, HelperBundle, helperMissing, HelperState, helperState, installHelper, installPlugins, listPlugins, NewPlugin, PluginAction, readBundle, readPlugins, packCard, removeHelper, rollBackHelper, stopSsh, setPlugin } from "../core/plugins.js";
+import { controlPlugin, deletePlugin, allowSsh, pairSsh, HelperBundle, helperMissing, HelperState, helperState, installHelper, installPlugins, listPlugins, NewPlugin, PluginAction, readBundle, readPlugins, packCard, removeHelper, restorePlugin, rollBackHelper, stopSsh, setPlugin } from "../core/plugins.js";
 import { Conflict, Job, Preview, TransferQueue } from "../core/queue.js";
 import { Session, SessionStatus, DEFAULT_PORTS, parseAddress } from "../core/session.js";
 import { ConsoleProfile, JsonStore, Settings } from "../core/store.js";
@@ -65,7 +65,7 @@ export interface AppState {
   jobs: Job[]; queuePaused: boolean; helperBundled: boolean; /** Ask whether to install the helper on this console. */ helperOffer: boolean; /** A newer helper is in this app. from null: unknown. */ helperUpdate: { from: string | null; to: string } | null;
   /** on: kept awake now. old: needs a newer helper. link: needs the helper. */ awake: "on" | "off" | "old" | "link" | "failed" | null;
   installs: Record<string, InstallState>; /** Grows when the store has news. */ storeTick: number; /** Grows when the helper on the card changed. */ helperTick: number; /** It was restarted and does not answer yet. */ helperRestarting: boolean;
-  kaihenJob: KaihenJob | null; modJob: ModJob | null;
+  kaihenJob: KaihenJob | null; modJob: ModJob | null; /** Why the last restore of a backup did not happen. */ restoreError: string | null;
   /** The card is being searched, or an archive unpacked. */ task: { what: string; detail: string } | null;
   /** Dumps copied to this computer since the app started. */ dumpChecks: DumpCheck[];
   /** The door for scripts and agents, when it is open. */ agent: { url: string | null; error: string | null };
@@ -224,7 +224,8 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
   let incoming: { host: string; stage: string; plugins: NewPlugin[] } | null = null;
   const dropIncoming = async (): Promise<void> => { const i = incoming; incoming = null; if (i) await rm(i.stage, { recursive: true, force: true }); };
 
-  const state = (): AppState => ({
+  let restoreError: string | null = null;
+  const state = (): AppState => ({ restoreError,
     usb: usb?.state ?? { phase: "none", app: null }, update: updater.state, agent: { url: agent.url, error: agent.error }, kaihenJob: kaihen.job, modJob: mods.job, task,
     installs: store.installs, storeTick, helperTick, helperRestarting, gameCheck, dumpChecks,
     version: shell.version, settings, status, connecting, jobs: queue.jobs, queuePaused: queue.paused, helperBundled: !!bundle,
@@ -903,7 +904,12 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       ];
       return wipe(redact(parts.map(([h, b]) => `== ${h} ==\n${b.trim()}\n`).join("\n"), [shell.home, basename(shell.home), ...consoles.flatMap((c) => [c.name, c.host, c.token ?? ""])]));
     },
-    reportSave: async (text: unknown): Promise<string> => { const p = join(settings.downloadDir, `nx2upload report ${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`); await mkdir(settings.downloadDir, { recursive: true }); await writeFile(p, String(text), { flag: "wx" }); return p; },
+    /** What a new issue starts with. Only versions go into the address: nothing that identifies anyone. */
+    issue: async (): Promise<{ url: string; report: string }> => {
+      const report = await api.report();
+      const body = `**What happened?**\n\n\n**What did you do before that?**\n\n\n**Versions**\n- nx2upload ${shell.version} on ${{ darwin: "macOS", win32: "Windows", linux: "Linux" }[process.platform as string] ?? process.platform} (${process.arch})\n- Connection: ${!status ? "none" : status.cable ? "USB cable" : status.kind}\n- Helper: ${status?.helper?.version ?? "not in use"}\n- kaiHEN: ${current?.build?.id ?? "unknown"}\n\n**Report**\n<!-- It is on your clipboard: paste it between the two lines below. Names, addresses and keys are taken out. Read it before you submit. -->\n\`\`\`\n\n\`\`\`\n`;
+      return { url: `https://github.com/nx2upload/nx2upload/issues/new?body=${encodeURIComponent(body)}`, report };
+    },
 
     // ---- kaiHEN itself ----
     kaihen: async (force?: unknown): Promise<KaihenState> => (current = await kaihen.state(await tx(), need().profile.host, force === true)),
@@ -964,6 +970,26 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     backupSources: async () => { const have = await backup.availableSources(await tx()); return backup.SOURCES.map((s) => ({ ...s, available: have.includes(s.id) })); },
     backupStart: async (ids: unknown) => backup.startBackup(queue, await tx(), need().profile.host, settings.backupDir, strs(ids, "choice")),
     backups: async () => backup.listBackups(settings.backupDir),
+    backupItems: async () => { const l = await backup.listItems(settings.backupDir); hide(l.flatMap((i) => (i.user ? [i.user] : [])), "<user>"); return l; },
+    /** One version of one thing. "sent": its files are in the transfers now. */
+    backupItemRestore: async (key: unknown, id: unknown): Promise<"sent" | "done"> => {
+      const { item, version } = await backup.pickVersion(settings.backupDir, str(key, "item"), str(id, "version")), host = need().profile.host;
+      restoreError = null;
+      changed();
+      log("a backup is restored", { kind: item.kind, title: item.title, version: version.created });
+      if (item.kind === "plugin") { const t = await tx(); await queue.hold(() => restorePlugin(t, item.title, join(settings.backupDir, "Plugins", version.id), settings.backupDir)); return "done"; }
+      if (item.kind !== "save") { await backup.restoreItem(queue, await tx(), host, settings.backupDir, item, version.id, (why) => { restoreError = why; log("restore stopped", { why }); changed(); }); return "sent"; }
+      const t = await need().installer("saves");
+      try {
+        const there = (await gameSaves(t, savesRoot(settings.backupDir))).filter((s) => s.app.toLowerCase() === item.app);
+        const mine = item.user ? there.filter((s) => safeLocalName(s.user || "shared").toLowerCase() === item.user!.toLowerCase()) : there;
+        if (!mine.length) throw new Error(`${item.title} has no save${item.user && item.user !== "shared" ? " of this user" : ""} on the console. Start the game once, then try again.`);
+        if (mine.length > 1) throw new Error("It is not clear whose save this is. Restore it on the Saves page.");
+        if (mine[0].fixed) throw new Error("This save starts kaiHEN, so nx2upload only backs it up.");
+        await restoreSave(t, mine[0].id, join(savesRoot(settings.backupDir), version.id));
+        return "done";
+      } finally { await t.close(); }
+    },
     backupRestore: async (id: unknown) => backup.restoreBackup(queue, need().profile.host, settings.backupDir, str(id, "backup")),
 
     // ---- settings ----

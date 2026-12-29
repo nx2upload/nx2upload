@@ -16,7 +16,7 @@ const pageUrl = pathToFileURL(page).href;
 let win: BrowserWindow | null = null;
 /** Calls that would fill the log, and calls whose arguments are secret or whole texts. */
 let saveDir: string | null = null; // where the last file was saved
-const QUIET = new Set(["getState", "storeIcon", "captureThumb", "nroLast", "libraryLast", "logTail"]), PRIVATE = new Set(["sw2Password", "agentToken", "agentInfo", "reportSave", "saveText", "writeText"]);
+const QUIET = new Set(["getState", "storeIcon", "captureThumb", "nroLast", "libraryLast", "logTail"]), PRIVATE = new Set(["sw2Password", "agentToken", "agentInfo", "saveText", "writeText"]);
 
 if (process.env.NX2_DATA_DIR) app.setPath("userData", process.env.NX2_DATA_DIR);
 protocol.registerSchemesAsPrivileged([{ scheme: CLIP_SCHEME, privileges: { stream: true, corsEnabled: true, supportFetchAPI: true } }]); // has to come before the app is ready

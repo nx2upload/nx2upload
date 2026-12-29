@@ -1,8 +1,8 @@
 // kaiHEN plugins on the SD card, by the folder rules in kaiHEN's PLUGINS.md. Changes on the card
 // apply when kaiHEN next starts. Through the helper, plugins also start and stop at once.
 import { createHash, randomBytes } from "node:crypto";
-import { mkdir, readFile, rm, stat } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
+import { basename, join, relative, sep } from "node:path";
 import { Nx2dClient } from "../transport/frame.js";
 import { EntryType, joinSd, Transport } from "../transport/types.js";
 import { downloadFile, isTemp, readSmall, safeLocalName, uploadFile, writeSmall } from "./files.js";
@@ -145,6 +145,14 @@ export async function installPlugins(t: Transport, list: NewPlugin[]): Promise<v
 export async function deletePlugin(t: Transport, name: string, backupDir: string, looseOnly = false): Promise<string> {
   checkName(name);
   if (name.toLowerCase() === HELPER) throw new Error("Remove the helper in its own section.");
+  const c = await copyPlugin(t, name, backupDir, looseOnly);
+  if (!c) throw new Error(`plugin not found: ${name}`);
+  if (c.folder) await t.del(`${ROOT}/${name}`, true);
+  if (c.file) await t.del(`${ROOT}/${name}.nso`);
+  return c.to;
+}
+/** Keeps a dated copy of a plugin's files on this computer. null: it is not on the card. */
+async function copyPlugin(t: Transport, name: string, backupDir: string, looseOnly = false): Promise<{ to: string; folder: boolean; file: boolean } | null> {
   const dir = `${ROOT}/${name}`, loose = `${dir}.nso`;
   const files: Array<{ path: string; size: number }> = [];
   const walk = async (d: string, depth: number): Promise<void> => {
@@ -152,16 +160,32 @@ export async function deletePlugin(t: Transport, name: string, backupDir: string
     for (const e of await t.list(d)) if (e.type === EntryType.Dir) await walk(joinSd(d, e.name), depth + 1); else if (!isTemp(e.name) && !/\.nsp$/i.test(e.name)) files.push({ path: joinSd(d, e.name), size: e.size });
   };
   const folder = !looseOnly && (await t.stat(dir)).type === EntryType.Dir, file = (await t.stat(loose)).type === EntryType.File;
-  if (!folder && !file) throw new Error(`plugin not found: ${name}`);
+  if (!folder && !file) return null;
   if (folder) await walk(dir, 0);
   if (file) files.push({ path: loose, size: 0 });
-  if (files.length > 500 || files.reduce((n, f) => n + f.size, 0) > 256e6) throw new Error("This plugin's folder is too large to keep a copy of. Delete it on the Files page.");
+  if (files.length > 500 || files.reduce((n, f) => n + f.size, 0) > 256e6) throw new Error("This plugin's folder is too large to keep a copy of. Use the Files page for it.");
   const to = join(backupDir, "Plugins", `${safeLocalName(name)} ${new Date().toISOString().replace(/[T:.]/g, "-")}`);
   await mkdir(to, { recursive: true });
   try { for (const f of files) await downloadFile(t, f.path, join(to, ...f.path.slice(ROOT.length + 1).split("/").map(safeLocalName))); } catch (e) { await rm(to, { recursive: true, force: true }); throw e; }
-  if (folder) await t.del(dir, true);
-  if (file) await t.del(loose);
-  return to;
+  return { to, folder, file };
+}
+/** Puts back one copy of a plugin, with its settings. What is there now is copied first. */
+export async function restorePlugin(t: Transport, name: string, from: string, backupDir: string): Promise<void> {
+  checkName(name);
+  if (name.toLowerCase() === HELPER) throw new Error("The helper is updated on the Home page.");
+  const files: NewPlugin["files"] = [];
+  for (const e of await readdir(from, { withFileTypes: true, recursive: true })) {
+    if (!e.isFile() || e.name === ".DS_Store" || /\.nsp$/i.test(e.name)) continue;
+    const local = join(e.parentPath, e.name), rel = relative(from, local).split(sep).join("/"), low = rel.toLowerCase(), own = `${name}/`.toLowerCase();
+    if (low.startsWith(own)) files.push({ rel: rel.slice(own.length), local, size: (await stat(local)).size });
+    else if (low === `${name}.nso`.toLowerCase()) files.push({ rel: `${name}.nso`, local, size: (await stat(local)).size });
+  }
+  // Both a folder and a file beside it: kaiHEN would have used the file.
+  const nso = files.filter((f) => f.rel.toLowerCase() === `${name}.nso`.toLowerCase()).sort((a, b) => a.local.length - b.local.length)[0];
+  if (!nso) throw new Error("This copy does not hold the plugin's program.");
+  assertCompleteNso(await readFile(nso.local));
+  await copyPlugin(t, name, backupDir);
+  await installPlugins(t, [{ name, exists: false, files: [...files.filter((f) => f.rel.toLowerCase() !== nso.rel.toLowerCase()), nso] }]);
 }
 
 /** Whether the helper could be added: kaiHEN is on the card and the helper is not. */

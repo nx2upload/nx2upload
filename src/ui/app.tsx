@@ -1,7 +1,7 @@
 import { DragEvent, Fragment, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { AppState } from "../desktop/api.js";
-import type { BackupInfo } from "../core/backup.js";
+import type { BackupInfo, BackupItem, ItemKind, ItemVersion } from "../core/backup.js";
 import type { StorePackage } from "../core/catalog.js";
 import type { CardDump, DumpShelf, LiveDump } from "../core/dumps.js";
 import { MoveDialog, SavesPage } from "./saves.js";
@@ -19,7 +19,7 @@ import type { Settings } from "../core/store.js";
 import type { Found } from "../transport/discovery.js";
 import type { DirEntry } from "../transport/types.js";
 import { canFormat, canRead, formatJson } from "./format.js";
-import { fileIcon, Icon } from "./icons.js";
+import { fileIcon, Icon, IconName } from "./icons.js";
 import { Markdown } from "./markdown.js";
 import { LogPage } from "./logs.js";
 import { UpdateLine, UpdateSection } from "./update.js";
@@ -67,7 +67,7 @@ function Connect({ s, ui }: { s: AppState; ui: Ui }) {
     try { await call("connect", h); } catch (e) { if (/SW2Transfer.*password/i.test((e as Error).message)) { if (!(await enterSw2Password(ui, h))) { setAuto(false); throw e; } } else { setAuto(false); if (!/^usb(-|$)/.test(h)) void check(h.trim()); throw e; } }
   }); };
   const cable = s.usb.phase === "ready";
-  useEffect(() => { if (cable && !started && !s.connecting) go("usb"); }, [cable]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (cable && !started && !s.connecting) go("usb"); }, [cable, s.connecting]); // eslint-disable-line react-hooks/exhaustive-deps
   // Looks again every few seconds, so that a console shows up when it wakes. On the very first
   // use, with one console in sight, there is nothing to choose: connect.
   const now = useRef({ s, go, only });
@@ -904,20 +904,52 @@ function Version({ s, ui, tabs }: { s: AppState; ui: Ui; tabs: ReactNode }) {
 }
 
 // ---- backups ----
+const KINDS: Record<ItemKind, string> = { save: "Game save", plugin: "kaiHEN plugin", jksv: "JKSV export", checkpoint: "Checkpoint export", kaihen: "kaiHEN settings", config: "Homebrew settings" };
+const KIND_ICON: Record<ItemKind, IconName> = { save: "saves", plugin: "plugins", jksv: "saves", checkpoint: "saves", kaihen: "settings", config: "settings" };
+const BACKUP_HEADS: Head[] = [{ label: "Type", by: "kind" }, { label: "Versions", by: "versions", down: true, num: true }, { label: "Size", by: "size", down: true, num: true, wide: true }, { label: "Newest", by: "newest", down: true }];
+const files = (n: number): string => `${n} ${n === 1 ? "file" : "files"}`;
 function Backups({ s, ui }: { s: AppState; ui: Ui }) {
   const [src, setSrc] = useState<Array<{ id: string; label: string; path: string; available: boolean }> | null>(null);
   const [on, setOn] = useState<Set<string>>(new Set(["jksv", "checkpoint", "kaihen", "config"]));
   const [list, setList] = useState<BackupInfo[]>([]);
+  const [items, setItems] = useState<BackupItem[] | null>(null);
+  const [kind, setKind] = useState<ItemKind | "all">("all");
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const [busy, setBusy] = useState("");
+  const [order, setOrder] = useOrder("backups", "name");
   const running = s.jobs.some((j) => j.group?.startsWith("backup:") && !["done", "skipped", "failed"].includes(j.state));
-  const load = useCallback(async () => setList((await ui.run(() => call("backups"))) ?? []), [ui]);
+  const load = useCallback(async () => { const [l, i] = await Promise.all([ui.run(() => call("backups")), ui.run(() => call("backupItems"))]); setList(l ?? []); setItems(i ?? []); }, [ui]);
   useEffect(() => { void ui.run(() => call("backupSources")).then((x) => setSrc(x ?? [])); }, [ui]);
   useEffect(() => { void load(); }, [load, running]);
   const ids = (src ?? []).filter((x) => x.available && on.has(x.id)).map((x) => x.id);
-  return <><div className="head"><h1>Backups</h1><button className="btn" onClick={() => void ui.run(() => call("open", "backups"))}><Icon n="external" />Open folder</button><button className="btn main-action" disabled={!ids.length || running} onClick={() => void ui.run(() => call("backupStart", ids), "Backup started")}><Icon n="backups" />{running ? "Backing up…" : "Back up now"}</button></div><div className="body"><div className="stack">
-    <section><h2>What to back up</h2><p className="dim">Files on the SD card only. Saves of games are on the Saves page.</p><div className="rows">{(src ?? []).map((x) => <label className="row" key={x.id}><input type="checkbox" disabled={!x.available} checked={x.available && on.has(x.id)} onChange={() => { const n = new Set(on); if (!n.delete(x.id)) n.add(x.id); setOn(n); }} /><span className="grow">{x.label}<span className="dim small"> {x.available ? x.path : "not on this SD card"}</span></span></label>)}{!src && <div className="row dim">Looking at the SD card…</div>}</div></section>
-    <section><h2>On this computer</h2>{list.length ? <div className="rows">{list.map((b) => <div className="row" key={b.id}><span className={`mark ${b.complete ? "good" : "warn"}`}><Icon n={b.complete ? "check" : "warn"} /></span><div className="grow"><b>{when(b.created)}</b><p className="dim small">{b.files} files, {size(b.bytes)}, {b.sources.join(", ")}</p>{!b.complete && <p className="small" style={{ color: "var(--warn)" }}>Not complete{b.failed > 0 && `: ${b.failed} files failed`}</p>}</div>
-      <button className="btn" onClick={async () => { if (await ui.ask({ title: "Restore this backup?", body: `${b.files} files go back to their places on the SD card and replace the ones there now. This does not import saves into games: that is on the Saves page.`, actions: [{ label: "Restore", value: "y", style: "danger" }] })) await ui.run(() => call("backupRestore", b.id), "Restore added to transfers"); }}>Restore</button></div>)}</div> : <Empty icon="backups"><p>No backups yet.</p></Empty>}</section>
-  </div></div></>;
+  const kinds = (Object.keys(KINDS) as ItemKind[]).filter((k) => items?.some((i) => i.kind === k)), from = items?.find((i) => i.key === open);
+  const shown = sorted((items ?? []).filter((i) => (kind === "all" || i.kind === kind) && `${i.title} ${i.user ?? ""} ${KINDS[i.kind]}`.toLowerCase().includes(q.toLowerCase())), order, (i, by) => (by === "kind" ? KINDS[i.kind] : by === "versions" ? i.versions.length : by === "size" ? i.versions[0].bytes : by === "newest" ? i.versions[0].created : i.title), (a, b) => a.title.localeCompare(b.title) || a.key.localeCompare(b.key));
+  const restore = async (i: BackupItem, v: ItemVersion): Promise<void> => {
+    const body = i.kind === "save" ? <><p>The save on the console is replaced with this version. Close the game first.</p><p className="dim small">The present save is copied first. Undo restore on the Saves page brings it back.</p></>
+      : <><p>{files(v.files)} {v.files === 1 ? "goes" : "go"} back to {i.path} on the SD card and {v.files === 1 ? "replaces" : "replace"} what is there now. Other files in that folder stay.</p><p className="dim small">What is there now is copied first, and appears here as a version of its own.</p></>;
+    if (!(await ui.ask({ title: `Restore ${i.title} from ${when(v.created)}?`, body, actions: [{ label: "Restore", value: "y", style: "danger" }] }))) return;
+    setOpen(null);
+    setBusy(`Restoring ${i.title}`);
+    const r = await ui.run(() => call("backupItemRestore", i.key, v.id));
+    setBusy("");
+    if (r) ui.say(r === "sent" ? "Restore added to transfers" : i.kind === "plugin" ? `${i.title} is back. It is used when kaiHEN next starts.` : "The save was restored");
+    void load();
+  };
+  return <><div className="head"><h1>Backups</h1><button className="btn" onClick={() => void ui.run(() => call("open", "backups"))}><Icon n="external" />Open folder</button><button className="btn main-action" disabled={!ids.length || running} onClick={() => void ui.run(() => call("backupStart", ids), "Backup started")}><Icon n="backups" />{running ? "Backing up…" : "Back up now"}</button></div><div className="body">
+    {s.restoreError && <div className="note" role="alert">{s.restoreError}</div>}{busy && <div className="note" role="status">{busy}…</div>}
+    <ShelfBar what="backups" q={q} setQ={setQ} sorts={[{ label: "Name", by: "name" }, ...BACKUP_HEADS]} order={order} setOrder={setOrder}><select aria-label="Type" value={kinds.includes(kind as ItemKind) ? kind : "all"} onChange={(e) => setKind(e.target.value as ItemKind | "all")}><option value="all">All types</option>{kinds.map((k) => <option key={k} value={k}>{KINDS[k]}</option>)}</select></ShelfBar>
+    {!items ? <Busy>Looking at your backups…</Busy> : !shown.length ? <Empty icon="backups"><p>{items.length ? "No backup matches." : "No backups yet."}</p></Empty> :
+      <Shelf view="list" first="Item" heads={BACKUP_HEADS} order={order} setOrder={setOrder}>{shown.map((i) => <Item key={i.key} title={i.title} sub={i.kind === "save" ? (i.user === "shared" ? "All users" : i.user || "Unknown user") : i.path} art={<span className="mark"><Icon n={KIND_ICON[i.kind]} /></span>}
+        cells={[KINDS[i.kind], String(i.versions.length), size(i.versions[0].bytes), when(i.versions[0].created)]} facts={[]} actions={<button className="btn" disabled={!!busy} onClick={() => setOpen(i.key)}>Restore</button>} />)}</Shelf>}
+    <div className="stack" style={{ marginTop: 26 }}>
+    <section><h2>What to back up</h2><p className="dim">Files on the SD card only. New backups of game saves are made on the Saves page.</p><div className="rows">{(src ?? []).map((x) => <label className="row" key={x.id}><input type="checkbox" disabled={!x.available} checked={x.available && on.has(x.id)} onChange={() => { const n = new Set(on); if (!n.delete(x.id)) n.add(x.id); setOn(n); }} /><span className="grow">{x.label}<span className="dim small"> {x.available ? x.path : "not on this SD card"}</span></span></label>)}{!src && <div className="row dim">Looking at the SD card…</div>}</div></section>
+    {list.length > 0 && <section><h2>Whole backups</h2><p className="dim">Everything that was copied at one time.</p><div className="rows">{list.map((b) => <div className="row" key={b.id}><span className={`mark ${b.complete ? "good" : "warn"}`}><Icon n={b.complete ? "check" : "warn"} /></span><div className="grow"><b>{when(b.created)}</b><p className="dim small">{files(b.files)}, {size(b.bytes)}, {b.sources.join(", ")}</p>{!b.complete && <p className="small" style={{ color: "var(--warn)" }}>Not complete{b.failed > 0 && `: ${files(b.failed)} failed`}</p>}</div>
+      <button className="btn" onClick={async () => { if (await ui.ask({ title: "Restore this whole backup?", body: `${files(b.files)} go back to their places on the SD card and replace the ones there now. To restore one thing, choose it in the list above.`, actions: [{ label: "Restore", value: "y", style: "danger" }] })) await ui.run(() => call("backupRestore", b.id), "Restore added to transfers"); }}>Restore all</button></div>)}</div></section>}
+  </div></div>
+  {from && <Modal wide label="Choose a version" onClose={() => setOpen(null)}><h1>Restore {from.title}</h1><p className="dim">{KINDS[from.kind]}{from.kind === "save" ? `, ${from.user === "shared" ? "all users" : from.user || "unknown user"}` : `, ${from.path}`}. You are asked once more before anything changes.</p>
+    <div className="rows" style={{ maxHeight: "50vh", overflow: "auto" }}>{from.versions.map((v, n) => <div className="row" key={v.id}><div className="grow"><b>{when(v.created)}</b>{n === 0 && <span className="dim small"> newest</span>}<p className="dim small">{from.kind !== "save" && `${files(v.files)}, `}{size(v.bytes)}</p>{v.missing > 0 && <p className="small" style={{ color: "var(--warn)" }}>Not complete: {files(v.missing)} could not be copied</p>}</div><button className="btn" onClick={() => void restore(from, v)}>Restore</button></div>)}</div>
+    <footer><button className="btn" onClick={() => setOpen(null)}>Cancel</button></footer></Modal>}</>;
 }
 
 // ---- settings ----

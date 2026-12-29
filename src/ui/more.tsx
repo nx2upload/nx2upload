@@ -8,7 +8,7 @@ import type { KaihenState } from "../core/kaihen.js";
 import type { PluginList } from "../core/plugins.js";
 import type { Usage } from "../core/usage.js";
 import { Icon, IconName } from "./icons.js";
-import { Busy, call, Empty, IconBtn, Modal, Refresh, size, Tabs, ToolInstall, Ui, useKept, when } from "./kit.js";
+import { Busy, call, Empty, IconBtn, Refresh, size, Tabs, ToolInstall, Ui, useKept, when } from "./kit.js";
 import { clipStill, Front, TrashDialog, Viewer } from "./extra.js";
 
 /** Asks for SW2Transfer's password and connects with it. False when the user cancels. */
@@ -25,6 +25,13 @@ type Tone = "good" | "warn" | "bad" | "on" | "";
 export function Fact({ tone, n, title, children, action }: { tone: Tone; n: IconName; title: string; children?: ReactNode; action?: ReactNode }) {
   return <div className="row"><span className={`mark ${tone}`}><Icon n={n} /></span><div className="grow"><b>{title}</b>{children && <p className="dim small">{children}</p>}</div>{action}</div>;
 }
+/** A new issue on GitHub, with the versions filled in. The report itself is long: it goes to the clipboard, for the user to read and paste. */
+export async function reportProblem(ui: Ui): Promise<void> {
+  const r = await ui.run(() => call("issue"));
+  if (!r) return;
+  const copied = await navigator.clipboard.writeText(r.report).then(() => true, () => false);
+  if (await ui.run(async () => { await call("openLink", r.url); return true; })) ui.say(copied ? "The report is copied. Paste it into the issue on GitHub." : "The report could not be copied. Attach the file from Export logs to the issue.");
+}
 export function Home({ s, ui, go, top }: { s: AppState; ui: Ui; go(page: string): void; /** The state of nx2uploader Companion on the console. */ top: ReactNode }) {
   const st = s.status!, mine = (k: string): string => `home.${st.host}.${k}`;
   const [hen, setHen] = useKept<KaihenState | null | "bad">(mine("hen"), null);
@@ -34,7 +41,6 @@ export function Home({ s, ui, go, top }: { s: AppState; ui: Ui; go(page: string)
   const [loading, setLoading] = useState(false);
   const [same, setSame] = useState<string[][] | null>(null);
   const [trash, setTrash] = useState(false);
-  const [report, setReport] = useState<string | null>(null);
   const load = useCallback(async () => {
     setLoading(true);
     // One after the other: some connections carry one command at a time.
@@ -73,7 +79,7 @@ export function Home({ s, ui, go, top }: { s: AppState; ui: Ui; go(page: string)
   const rank: Record<Tone, number> = { bad: 0, warn: 1, on: 2, "": 3, good: 4 };
   cards.sort((a, b) => rank[a.tone] - rank[b.tone]);
   const problems = cards.filter((c) => c.tone === "bad" || c.tone === "warn").length;
-  return <><div className="head"><h1>Home</h1>{loading && <span className="spin" role="status" aria-label="Checking" />}<Refresh onClick={() => void load()} disabled={loading} /><button className="btn" onClick={async () => { const r = await ui.run(() => call("report")); if (r) setReport(r); }}><Icon n="log" />Report a problem</button></div><div className="body"><div className="stack">
+  return <><div className="head"><h1>Home</h1>{loading && <span className="spin" role="status" aria-label="Checking" />}<Refresh onClick={() => void load()} disabled={loading} /><button className="btn" title="Opens a new issue on GitHub" onClick={() => void reportProblem(ui)}><Icon n="log" />Report a problem</button></div><div className="body"><div className="stack">
     {top}
     <Front s={s} open={() => go("transfers")} />
     <section className="quick"><button className="btn main-action" onClick={() => go("files")}><Icon n="upload" />Send files</button><button className="btn" onClick={() => go("mods")}><Icon n="mods" />Add a mod</button><button className="btn" onClick={() => go("store")}><Icon n="store" />Find apps</button>
@@ -90,8 +96,7 @@ export function Home({ s, ui, go, top }: { s: AppState; ui: Ui; go(page: string)
             : <div className="rows">{use.twins.map((g) => <div className="row small" key={g[0].path}><span className="num dim">{size(g[0].size)}</span><div className="grow">{g.map((x) => <div className="cut" key={x.path}>{x.path}</div>)}</div></div>)}</div>}</>}
         <h3>Largest files</h3><div className="rows">{use.large.slice(0, 10).filter((f, i) => i < 3 || f.size > 1e6).map((f) => <div className="row small" key={f.path}><span className="grow cut">{f.path}</span><span className="num dim">{size(f.size)}</span></div>)}</div></>}</section>
   </div></div>
-  {trash && <TrashDialog ui={ui} close={() => setTrash(false)} changed={() => { void call("trashList").then((l) => { if (!l.length) setUse((u) => u && { ...u, trash: 0 }); }).catch(() => {}); }} />}
-  {report !== null && <Modal wide label="Report a problem" onClose={() => setReport(null)}><h1>Report a problem</h1><p className="dim">Names, addresses, file names of transfers, passwords and keys are removed. Read it before you give it to anyone. This app does not send it.</p><textarea aria-label="Report" value={report} onChange={(e) => setReport(e.target.value)} spellCheck={false} /><footer><button className="btn" onClick={() => setReport(null)}>Close</button><button className="btn" onClick={() => void ui.run(() => navigator.clipboard.writeText(report), "Copied")}><Icon n="copy" />Copy</button><button className="btn main-action" onClick={() => void ui.run(async () => { ui.say(`Saved: ${await call("reportSave", report)}`); setReport(null); })}>Save</button></footer></Modal>}</>;
+  {trash && <TrashDialog ui={ui} close={() => setTrash(false)} changed={() => { void call("trashList").then((l) => { if (!l.length) setUse((u) => u && { ...u, trash: 0 }); }).catch(() => {}); }} />}</>;
 }
 
 // ---- captures ----

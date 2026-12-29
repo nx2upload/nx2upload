@@ -1,6 +1,6 @@
 // The app's window against Companion on this computer: dragging on the Files page.
 // xvfb-run electron --no-sandbox test/window.mjs, after "make -C plugin host" and "npm run build". FONT: any .ttf file.
-import { app, BrowserWindow } from "electron"; import { spawn } from "node:child_process"; import dgram from "node:dgram"; import fs from "node:fs"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
+import { app, BrowserWindow, shell } from "electron"; import { spawn } from "node:child_process"; import dgram from "node:dgram"; import fs from "node:fs"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 process.on("uncaughtException", (e) => { console.log("UNCAUGHT", e.stack); process.exit(1); });
 const D = fileURLToPath(new URL("../", import.meta.url)), U = fs.mkdtempSync(path.join(os.tmpdir(), "nx2window-")), R = U + "/card", HP = 28761, UP = 28762;
 // nothing here may reach a network
@@ -14,7 +14,7 @@ app.setPath("userData", U + "/data"); app.setPath("home", U); fs.writeFileSync(U
 process.env.NX2_USB_TCP = String(UP);
 const h = spawn(D + "plugin/build/nx2app-host", [R, process.env.FONT, U + "/out", ".".repeat(900)], { stdio: "ignore", env: { ...process.env, PORT: String(HP), USB_PORT: String(UP) } });
 const sleep = (n) => new Promise((r) => setTimeout(r, n)), there = (p) => fs.existsSync(R + p);
-const limit = setTimeout(() => { console.log("FAIL took too long"); h.kill("SIGKILL"); process.exit(1); }, 60_000);
+const limit = setTimeout(() => { console.log("FAIL took too long"); h.kill("SIGKILL"); process.exit(1); }, 110_000);
 await import(pathToFileURL(D + "dist/desktop/main.js").href);
 app.whenReady().then(async () => {
   let bad = 0; const ok = (n, c, x = "") => { console.log(c ? "ok  " : "FAIL", n, x); if (!c) bad++; };
@@ -22,7 +22,7 @@ app.whenReady().then(async () => {
   try {
     let w; await until(() => (w = BrowserWindow.getAllWindows().find((x) => /index\.html/.test(x.webContents.getURL())))); w.webContents.on("console-message", (e) => { if (/rror/.test(e.message)) console.log("UI:", e.message); });
     const js = (c) => w.webContents.executeJavaScript(c, true), rows = () => js(`[...document.querySelectorAll("tr[data-name]")].map(r=>r.dataset.name).join()`), has = (t) => js(`document.body.innerText.includes(${JSON.stringify(t)})`), click = (t) => js(`[...document.querySelectorAll("button")].filter(x=>x.textContent.trim()===${JSON.stringify(t)}).pop()?.click()`);
-    ok("connects", await until(() => has("Disconnect")) || await until(() => has("USB cable"))); await until(async () => { await click("Files"); await sleep(150); return (await rows()).includes("one.txt"); }); ok("lists the card", (await rows()).includes("one.txt"), await rows());
+    const front = () => js(`[...document.querySelectorAll("h1")].some(h=>h.textContent==="Home")`); ok("connects by itself", await until(front, 15000), (await front()) ? "" : (await js(`document.body.innerText`)).slice(0, 600)); await until(async () => { await click("Files"); await sleep(150); return (await rows()).includes("one.txt"); }); ok("lists the card", (await rows()).includes("one.txt"), await rows());
     const row = (n) => `document.querySelector('tr[data-name="${n}"]')`, crumb = (t) => `[...document.querySelectorAll(".crumbs button")].find(b=>b.getAttribute("aria-label")===${JSON.stringify(t)}||b.textContent.trim()===${JSON.stringify(t)})`;
     // one drag, as the browser reports it; says what lit up on the way
     const drag = (from, to, data) => js(`(async()=>{const d=new DataTransfer(),a=${from},b=${to},go=(x,t)=>{const e=new DragEvent(t,{bubbles:true,cancelable:true,dataTransfer:d,clientX:200,clientY:200});x.dispatchEvent(e);return e.defaultPrevented};
@@ -38,6 +38,15 @@ app.whenReady().then(async () => {
     await click("Transfers"); const heads = () => js(`[...document.querySelectorAll("table.shelf th button")].map(b=>b.textContent.replace(/[↑↓]/g,"")).join()`), cells = () => js(`[...document.querySelectorAll("table.shelf tbody tr")].map(r=>[...r.querySelectorAll("td")].map(c=>c.textContent))`);
     ok("transfers in columns", await until(async () => (await heads()) === "File,Status,Size,Speed,Started,Finished"), await heads()); const done = await cells(); ok("with the date and time of start and end", done.length === 2 && done.every((c) => c[1] === "Done" && /\d.*\d:\d\d/.test(c[4]) && /\d.*\d:\d\d/.test(c[5])), JSON.stringify(done));
     fs.writeFileSync((process.env.SHOTS ?? U) + "/transfers.png", (await w.webContents.capturePage()).toPNG());
+    // a problem: a new issue, with nothing in its address but versions
+    let went = ""; shell.openExternal = async (u) => { went = u; }; await js(`navigator.clipboard.writeText=async t=>{window.copied=t}`); await click("Home"); await until(front); await click("Report a problem"); await until(() => went); const body = new URL(went || "x:").searchParams.get("body") ?? "";
+    ok("Report a problem opens a new issue", went.startsWith("https://github.com/nx2upload/nx2upload/issues/new?") && /nx2upload \d/.test(body) && /USB cable/.test(body) && went.length < 4000, went.slice(0, 60)); ok("the report waits on the clipboard, without the token", await js(`/== App ==/.test(window.copied)&&!/c{64}/.test(window.copied)`));
+    // Backups: versions of one thing
+    for (const [d, t] of [["2026-01-01-00-00-00", "one"], ["2026-01-02-00-00-00", "two"]]) { fs.mkdirSync(`${U}/backups/${d}/sd/config/thing`, { recursive: true }); fs.writeFileSync(`${U}/backups/${d}/sd/config/thing/a.ini`, t); fs.writeFileSync(`${U}/backups/${d}/manifest.json`, JSON.stringify({ version: 1, host: "x", created: Date.parse(d.slice(0, 10)), sources: ["Homebrew settings"], files: [{ remote: "/config/thing/a.ini", local: "sd/config/thing/a.ini", size: 3 }], failed: [], complete: true })); }
+    fs.mkdirSync(R + "/config/thing"); fs.writeFileSync(R + "/config/thing/a.ini", "now"); await click("Backups"); ok("each thing in one row, with its versions", await until(async () => (await cells()).some((c) => c[0].startsWith("thing") && c[2] === "2")), JSON.stringify(await cells()));
+    fs.writeFileSync((process.env.SHOTS ?? U) + "/backups.png", (await w.webContents.capturePage()).toPNG());
+    await js(`[...document.querySelectorAll("table.shelf tbody tr")].find(r=>r.textContent.startsWith("thing")).querySelector("button.btn").click()`); await until(() => js(`document.querySelectorAll(".dialog .row").length===2`)); await js(`document.querySelectorAll(".dialog .row button")[1].click()`); await until(() => has("Restore thing from")); await click("Restore");
+    ok("the older version comes back", await until(() => fs.readFileSync(R + "/config/thing/a.ini", "utf8") === "one")); ok("what was there is a third version", await until(async () => (await cells()).some((c) => c[0].startsWith("thing") && c[2] === "3")), JSON.stringify(await cells()));
     // Escape closes the top dialog, also when nothing in it has the focus
     const dialogs = () => js(`document.querySelectorAll(".dialog").length`), esc = () => js(`document.activeElement?.blur();document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}))`);
     await click("Store"); await until(() => js(`!!document.querySelector('button[aria-label="Store sources"]')`)); await js(`document.querySelector('button[aria-label="Store sources"]').click()`); ok("the store's sources open", await until(async () => (await dialogs()) === 1));

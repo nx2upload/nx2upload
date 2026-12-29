@@ -4,7 +4,7 @@
 import crypto from "node:crypto"; import dgram from "node:dgram"; import fs from "node:fs"; import net from "node:net"; import os from "node:os"; import path from "node:path";
 import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url"; import { inflateSync } from "node:zlib";
 import { findNetLoaders, sendByNetLoader } from "../dist/transport/netloader.js"; import { FtpTransport } from "../dist/transport/ftp.js";
-import { Nx2dClient } from "../dist/transport/frame.js"; import { CardTransport } from "../dist/transport/card.js"; import { helperState } from "../dist/core/plugins.js"; import { Homebrew } from "../dist/core/homebrew.js";
+import { Nx2dClient } from "../dist/transport/frame.js"; import { CardTransport } from "../dist/transport/card.js"; import { helperState, restorePlugin } from "../dist/core/plugins.js"; import { Homebrew } from "../dist/core/homebrew.js"; import * as backup from "../dist/core/backup.js"; import { TransferQueue } from "../dist/core/queue.js";
 const D = fileURLToPath(new URL("../", import.meta.url)), V = fs.readFileSync(D + "plugin/VERSION", "utf8").trim();
 process.chdir(fs.mkdtempSync(path.join(os.tmpdir(), "nx2setup-")));
 let bad = 0;
@@ -17,6 +17,24 @@ const sha = (b) => crypto.createHash("sha256").update(b).digest("hex"), HP = 287
   const store = new Homebrew({ dataDir: process.cwd(), changed() {}, queue: { jobs: [], on() {} }, fetch: async (u) => new Response(web[u] ?? "", { status: web[u] ? 200 : 404 }) }, async () => { throw new Error("no console"); });
   for (const s of store.sources()) store.conf.disabled.push(s.id);
   const r = await store.addSource("https://github.com/some/tool").catch((e) => ({ error: e.message })); ok("a project whose README has no links can be a source", r.count === 1 && r.name === "some/tool", JSON.stringify(r)); }
+
+// ---- backups: one thing, one version ----
+{ const B = process.cwd() + "/backups", K = process.cwd() + "/bcard", put = (p, t) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, t); }, read = (p) => { try { return fs.readFileSync(K + p, "utf8"); } catch { return null; } };
+  const card = new CardTransport(K), queue = new TransferQueue({ transport: async () => card, settings: () => ({ retries: 0, ftpReadBack: false }) }), wait = async (f) => { for (let i = 0; i < 100; i++) { if (await f()) return true; await sleep(50); } return false; };
+  const idle = () => wait(async () => { if (queue.jobs.some((j) => !["done", "skipped", "failed"].includes(j.state))) return false; await sleep(150); return !queue.jobs.some((j) => !["done", "skipped", "failed"].includes(j.state)); });
+  put(K + "/config/sphaira/a.ini", "one"); put(K + "/config/other/b.ini", "other one"); put(K + "/config/nx2upload/helper.json", "{}"); put(K + "/JKSV/A Game/save.zip", "save one");
+  await backup.startBackup(queue, card, "x", B, ["config", "jksv"], new Date(2026, 0, 1)); await idle(); put(K + "/config/sphaira/a.ini", "two!"); put(K + "/config/other/b.ini", "other two"); await backup.startBackup(queue, card, "x", B, ["config"], new Date(2026, 0, 2)); await idle();
+  put(B + "/Game saves/A Game [0100000000010000]/2026-01-01 10.00.00 Ann.zip", "z"); put(B + "/Game saves/A Game [0100000000010000]/2026-01-02 10.00.00 Ann 2.zip", "z"); put(B + "/Game saves/A Game [0100000000010000]/2026-01-02 10.00.00 shared.zip", "z");
+  const list = await backup.listItems(B), it = (k) => list.find((i) => i.key === k); ok("each thing is listed, with its versions", list.map((i) => `${i.key}=${i.versions.length}`).sort().join() === "config:/config/other=2,config:/config/sphaira=2,jksv:/jksv/a game=1,save:0100000000010000:ann=2,save:0100000000010000:shared=1", list.map((i) => `${i.key}=${i.versions.length}`).join());
+  put(K + "/config/sphaira/a.ini", "three"); put(K + "/config/sphaira/new.ini", "mine"); const s = it("config:/config/sphaira"); let why = ""; await backup.restoreItem(queue, card, "x", B, s, s.versions[1].id, (w) => { why = w; }); ok("the older version comes back", await wait(() => read("/config/sphaira/a.ini") === "one"), why); await idle();
+  ok("nothing else changes", read("/config/other/b.ini") === "other two" && read("/config/sphaira/new.ini") === "mine"); const after = (await backup.listItems(B)).find((i) => i.key === s.key); ok("what it replaced is a version now", after.versions.length === 3 && fs.readFileSync(`${B}/${after.versions[0].id}/sd/config/sphaira/a.ini`, "utf8") === "three");
+  // the present files cannot be copied: nothing is replaced
+  const get = card.get; card.get = async () => { throw new Error("broken"); }; await backup.restoreItem(queue, card, "x", B, s, s.versions[0].id, (w) => { why = w; }); ok("no copy, no restore", await wait(() => !!why) && read("/config/sphaira/a.ini") === "one", why); card.get = get;
+  const m = `${B}/${s.versions[0].id}/manifest.json`, j = JSON.parse(fs.readFileSync(m, "utf8")); for (const f of j.files) if (/sphaira/.test(f.remote)) f.local = "../../secret"; fs.writeFileSync(m, JSON.stringify(j)); ok("a list that points outside its folder is refused", await backup.restoreItem(queue, card, "x", B, s, s.versions[0].id, () => {}).then(() => false, (e) => /damaged/.test(e.message)));
+  // a plugin: with its settings, and the present one is kept
+  const nso = Buffer.alloc(0x200); nso.write("NSO0"); put(B + "/Plugins/tool 2026-01-01-10-00-00-000Z/tool/tool.nso", nso); put(B + "/Plugins/tool 2026-01-01-10-00-00-000Z/tool/toolbox.json", "{\"old\":1}"); put(K + "/kaihen/plugins/tool/tool.nso", "now"); put(K + "/kaihen/plugins/tool/toolbox.json", "{}");
+  const p = (await backup.listItems(B)).find((i) => i.kind === "plugin"); await restorePlugin(card, p.title, `${B}/Plugins/${p.versions[0].id}`, B); ok("a plugin comes back with its settings", fs.readFileSync(K + "/kaihen/plugins/tool/tool.nso").equals(nso) && read("/kaihen/plugins/tool/toolbox.json") === "{\"old\":1}"); ok("and the replaced one is kept", (await backup.listItems(B)).find((i) => i.kind === "plugin").versions.length === 2);
+}
 
 // ---- NetLoader ----
 const nro = crypto.randomBytes(300_000); nro.write("NRO0", 0x10); nro.writeUInt32LE(200_000, 0x18);

@@ -49,6 +49,7 @@ The app "nx2uploader Companion" in the homebrew menu.
 - What fills the card: large folders and files, leftovers, the same file twice, the trash
 
 ### Home and getting around
+- "Report a problem" opens a new issue on GitHub with the versions filled in, and puts a cleaned report on the clipboard
 - Home page: the running transfer, kaiHEN, plugins, app updates, space, saves, what needs attention
 - Go to or do anything with Cmd+K or Ctrl+K. All shortcuts with ?
 - Light and dark theme. A fault in one page does not close the app
@@ -78,6 +79,7 @@ The app "nx2uploader Companion" in the homebrew menu.
 - Cheats for Switch 1 games: online list, own files, on and off KaiCheat runs them. It comes with the app and goes into a game along with its cheats
 
 ### Captures and saves
+- Backups list every save, plugin and settings folder with all its versions. Each version can be restored on its own, and what it replaces is copied first
 
 - Deletes screenshots and clips from the console's album, after a question
 - Groups the saves of a game: one for each user, and one that all users share
