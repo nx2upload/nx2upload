@@ -1590,5 +1590,6 @@
  "SW2Transfer gives SHA-256 checksums only": "SW2Transfer 只提供 SHA-256 校验和",
  "unsafe SD path ({0}): {1}": "不安全的 SD 路径（{0}）：{1}",
  "a frame is not whole": "数据帧不完整",
- "Refused: {0}. {1}": "已拒绝：{0}。{1}"
+ "Refused: {0}. {1}": "已拒绝：{0}。{1}",
+ "Is nx2uploader Companion open on the console? Close it with + and open it again. Until then, the old version stays on its screen.": "主机上是否正打开着 nx2uploader Companion?请按 + 关闭后重新打开。在此之前,屏幕上仍是旧版本。"
 }

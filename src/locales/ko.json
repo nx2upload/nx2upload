@@ -1590,5 +1590,6 @@
  "SW2Transfer gives SHA-256 checksums only": "SW2Transfer는 SHA-256 체크섬만 제공합니다",
  "unsafe SD path ({0}): {1}": "안전하지 않은 SD 경로({0}): {1}",
  "a frame is not whole": "데이터 프레임이 불완전합니다",
- "Refused: {0}. {1}": "거부됨: {0}. {1}"
+ "Refused: {0}. {1}": "거부됨: {0}. {1}",
+ "Is nx2uploader Companion open on the console? Close it with + and open it again. Until then, the old version stays on its screen.": "본체에서 nx2uploader Companion이 열려 있나요? + 버튼으로 닫고 다시 여세요. 그 전까지는 이전 버전이 화면에 남아 있습니다."
 }

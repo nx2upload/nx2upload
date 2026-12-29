@@ -1590,5 +1590,6 @@
  "SW2Transfer gives SHA-256 checksums only": "SW2Transfer solo da sumas SHA-256",
  "unsafe SD path ({0}): {1}": "ruta de SD insegura ({0}): {1}",
  "a frame is not whole": "una trama está incompleta",
- "Refused: {0}. {1}": "Rechazado: {0}. {1}"
+ "Refused: {0}. {1}": "Rechazado: {0}. {1}",
+ "Is nx2uploader Companion open on the console? Close it with + and open it again. Until then, the old version stays on its screen.": "¿nx2uploader Companion está abierto en la consola? Ciérralo con + y vuelve a abrirlo. Hasta entonces, la consola sigue mostrando la versión anterior."
 }

@@ -149,7 +149,7 @@ function Files({ s, ui, dir, setDir, find, found, sent }: { s: AppState; ui: Ui;
   const [edit, setEdit] = useState<TextAt | null>(null);
   const last = useRef<string | null>(null);
   const turn = useRef(0);
-  const [view, setView] = useState<"columns" | "list">(() => (localStorage.getItem("files.view") === "list" ? "list" : "columns")), columns = view === "columns";
+  const [view, setView] = useState<"columns" | "list">("columns"), columns = view === "columns";
   // What the folders held when they were last read: a column shows it at once, and then what is there now.
   const [lists, setLists] = useState<Record<string, DirEntry[] | string>>({}), [tick, setTick] = useState(0), known = useRef(lists);
   known.current = lists;
@@ -364,7 +364,7 @@ function Files({ s, ui, dir, setDir, find, found, sent }: { s: AppState; ui: Ui;
   return <>
     <div className="head"><IconBtn n="up" label={`Parent folder (${MOD}↑)`} disabled={!parts.length} onClick={() => setDir("/" + parts.slice(0, -1).join("/"))} /><nav className="crumbs" aria-label="Folder" title={dir}><button aria-label="SD card" {...into("/")} onClick={() => setDir("/")}><Icon n="card" />{parts.length < 3 && " SD card"}</button>{parts.length > 2 && <span className="mid"><i>/</i><button aria-label="Folders between" onClick={(e) => below(e, parts.slice(0, -1).map((p, i) => ({ label: p, n: "files" as const, run: () => setDir("/" + parts.slice(0, i + 1).join("/")) })))}>…</button></span>}{parts.map((p, i) => i >= parts.length - (parts.length > 2 ? 1 : 2) && <span key={i}><i>/</i><button {...into("/" + parts.slice(0, i + 1).join("/"))} onClick={() => setDir("/" + parts.slice(0, i + 1).join("/"))}>{p}</button></span>)}</nav>
       <Search label="Filter" value={filter} set={setFilter} width={130} />
-      <div className="tabs" role="group" aria-label="View">{(["columns", "list"] as const).map((v) => <button key={v} title={v === "columns" ? "Column view" : "List view"} aria-label={v === "columns" ? "Column view" : "List view"} aria-pressed={view === v} onClick={() => { localStorage.setItem("files.view", v); setView(v); }}><Icon n={v} /></button>)}</div>
+      <div className="tabs" role="group" aria-label="View">{(["columns", "list"] as const).map((v) => <button key={v} title={v === "columns" ? "Column view" : "List view"} aria-label={v === "columns" ? "Column view" : "List view"} aria-pressed={view === v} onClick={() => setView(v)}><Icon n={v} /></button>)}</div>
       <button className="btn main-action" onClick={async () => void upload((await ui.run(() => call("pick", "files"))) ?? [], side ?? dir)}><Icon n="upload" />Send files</button>
     </div>
     <div className="tools" role="toolbar" aria-label="Files">
@@ -808,7 +808,7 @@ function TextDialog({ at, ui, close, saved }: { at: TextAt; ui: Ui; close(): voi
 /** Offers the restart that a changed helper needs. Without the helper's own connection only kaiHEN's next start does it. */
 async function helperRestart(ui: Ui, live: boolean, restart: () => Promise<unknown>, what: string): Promise<void> {
   if (!live) { ui.say(`${what} Now open nx2uploader Companion on the console.`); return; }
-  if (await ui.ask({ title: "Restart the helper now?", cancel: "Later", body: `${what} The connection drops for a few seconds. Otherwise it changes over at the next kaiHEN start.`, actions: [{ label: "Restart the helper", value: "y", style: "main-action" }] })) await restart();
+  if (await ui.ask({ title: "Restart the helper now?", cancel: "Later", body: <><p>{`${what} The connection drops for a few seconds. Otherwise it changes over at the next kaiHEN start.`}</p><p><b>Is nx2uploader Companion open on the console? Close it with + and open it again. Until then, the old version stays on its screen.</b></p></>, actions: [{ label: "Restart the helper", value: "y", style: "main-action" }] })) await restart();
 }
 /** On Home: the steps that are left until the helper runs in the right version. */
 function HelperPanel({ s, ui }: { s: AppState; ui: Ui }) {
