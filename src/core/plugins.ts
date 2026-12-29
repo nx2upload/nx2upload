@@ -252,8 +252,8 @@ async function put(t: Transport, nso: Buffer, s: Stamp): Promise<void> {
 /** Installs or updates our helper. Returns the access token, which is new on every install
  *  over s2xfer or FTP. Over the helper itself the token cannot change. The .nso goes last, so
  *  that an interrupted install leaves nothing that kaiHEN would start. The helper that was there
- *  is kept, to go back to. */
-export async function installHelper(t: Transport, dir: string, currentToken: string | null, keepToken?: string): Promise<string> {
+ *  is kept, to go back to. again: every file is sent, also those that seem to be there. */
+export async function installHelper(t: Transport, dir: string, currentToken: string | null, keepToken?: string, again = false): Promise<string> {
   const nso = await readFile(`${dir}/${HELPER}.nso`), nro = await readFile(`${dir}/${HELPER}.nro`), loader = await loaderOf(dir), b = await readBundle(dir);
   if (sha(nso) !== b.sha256 || sha(nro) !== b.app || (loader ? sha(loader) : undefined) !== b.loader) throw new Error("the helper changed while it was read");
   let token = currentToken;
@@ -270,7 +270,7 @@ export async function installHelper(t: Transport, dir: string, currentToken: str
   }
   // The user may have changed when it starts, so only a missing file is written.
   if ((await t.stat(`${ROOT}/${HELPER}/toolbox.json`)).type !== EntryType.File) await writeSmall(t, `${ROOT}/${HELPER}/toolbox.json`, await readFile(`${dir}/toolbox.json`));
-  if (loader && !(now?.loader === b.loader && (await t.stat(LOADER)).size === loader.length)) await writeSmall(t, LOADER, loader);
+  if (loader && !(!again && now?.loader === b.loader && (await t.stat(LOADER)).size === loader.length)) await writeSmall(t, LOADER, loader);
   await writeSmall(t, APP, nro); // it works without the helper, so it goes first
   await put(t, nso, b);
   if ((await t.stat(DISABLE)).type === EntryType.File) await t.del(DISABLE);

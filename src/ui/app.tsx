@@ -760,6 +760,10 @@ function HelperSection({ s, ui, live, busy, act, restart, showLog, reload }: { s
     if (!(await ui.ask({ title: up ? `Update the helper to ${h?.bundled}?` : "Install the helper?", body: up ? <><p>{v ? `Version ${v} is installed. A copy of it stays on the SD card, so that you can go back.` : "The installed one has no version record."}</p><p>If kaiHEN has trouble starting afterwards, delete the folder /kaihen/plugins/nx2upload from the SD card on a computer.</p></> : HELPER_NOTE, actions: [{ label: up ? "Update" : "Install", value: "y", style: "main-action" }] }))) return;
     if (await act("nx2upload", async () => { await call("installHelper"); return true; })) await helperRestart(ui, live, restart, up ? "Updated." : "Installed.");
   };
+  const again = async (): Promise<void> => {
+    if (!(await ui.ask({ title: "Send Companion again?", body: <p>nx2uploader Companion {h?.bundled}, the helper and the game loader are copied to the console once more. This repairs a copy that is missing or damaged. Your settings and saves stay.</p>, actions: [{ label: "Send again", value: "y", style: "main-action" }] }))) return;
+    if (await act("nx2upload", async () => { await call("installHelper", true); return true; })) await helperRestart(ui, live, restart, "Companion was sent again.");
+  };
   const back = async (): Promise<void> => {
     if (!(await ui.ask({ title: `Go back to version ${h?.previous}?`, actions: [{ label: "Go back", value: "y", style: "main-action" }] }))) return;
     if (await act("nx2upload", () => call("helperBack"))) await helperRestart(ui, live, restart, `Version ${h?.previous} is back.`);
@@ -780,7 +784,8 @@ function HelperSection({ s, ui, live, busy, act, restart, showLog, reload }: { s
       {there && <button className="btn" onClick={showLog}><Icon n="log" />Log</button>}
       {there && h?.previous && h.previous !== v && <button className="btn" disabled={busy} onClick={() => void back()}>Go back to {h.previous}</button>}
       {there && <button className="btn danger" disabled={busy} onClick={async () => { if (await ui.ask({ title: "Remove the helper?", body: "It keeps running until the console restarts.", actions: [{ label: "Remove", value: "y", style: "danger" }] })) await act("nx2upload", () => call("removeHelper"), "Removed"); }}>Remove</button>}
-      {h && (h.change === "install" || h.change === "update") && <button className="btn main-action" disabled={busy || !h.bundled} onClick={() => void install()}>{there ? "Update" : "Install"}</button>}</div>
+      {h && (h.change === "install" || h.change === "update") && <button className="btn main-action" disabled={busy || !h.bundled} onClick={() => void install()}>{there ? "Update" : "Install"}</button>}
+      {h?.change === "none" && h.bundled && <button className="btn" title="Copies Companion and the helper to the console once more" disabled={busy} onClick={() => void again()}>Send again</button>}</div>
       {needsStart && <div className="row"><div className="grow"><b>Start it on the console</b><p className="dim small">Open nx2uploader Companion in the homebrew menu. That starts it, without a restart. This app then changes over to it by itself.</p></div></div>}
       {there && <div className="row"><div className="grow"><b>SSH and SFTP</b><p className="dim small">{!h?.ssh ? "Off. Lets ssh, scp, sftp and programs like Cyberduck reach the SD card." : run?.sshKey ? <>On: <code>{cmd}</code><br />Key of the console: {run.sshKey}</> : run ? "On. It starts within a few seconds, or half a minute after the helper started." : "On. It runs once the helper runs."}</p></div>
         {h?.ssh && run?.sshKey && <IconBtn n="copy" label="Copy the ssh command" onClick={() => void ui.run(() => navigator.clipboard.writeText(cmd), "Copied")} />}

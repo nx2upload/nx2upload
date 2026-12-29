@@ -2,6 +2,8 @@
 
 - **Faster transfers over Wi-Fi**, with [SW2Transfer](https://github.com/Rodpad/SW2Transfer) by Rodpad inside the helper. Turn it on under kaiHEN in the app, or in nx2uploader Companion. Large files then go over many connections at once, and an interrupted one still continues.
 - **SW2Transfer's web page, command line and FTP** come with it, for phones and other computers on your network. A password protects them.
+- **Send again:** on the kaiHEN page, copies nx2uploader Companion to the console once more, if its files are missing or damaged.
+- **Companion opens on its menu**, so up and down choose a page right away.
 - **Always the newest parts:** each release is built with the newest version of the software in it. The Credits page shows which.
 
 ## Good to know

@@ -9,7 +9,8 @@ There are no dates: this is made in spare time, and plans change. Is something m
 |---|---|
 | **Open a folder**: manage a copy of your SD card on the computer, or a card in a reader, like a console | 0.2.0 |
 | **Sync that folder to the console**: one way, shows the changes first, never deletes by itself, leaves saves, captures and `/Nintendo` alone | 0.2.0 |
-| **Saves of games that run from the card** (nx2-flow, BreRun and others): list, back up and restore them on the Saves page, like those of installed games | 0.2.0 |
+| **One table of saves per game**, on the console and the computer, also before a game starts: user, HOME or nx2-flow, created, last saved. The last played comes first. Delete a save, or copy one to HOME, with a backup | 0.1.4 |
+| **Saves of games that run from the card** (nx2-flow, BreRun and others): list, back up and restore them on the Saves page, like those of installed games | 0.1.4 |
 | **Android app** (APK), to manage the console from a phone or tablet | Later |
 | **Web version** for Docker and home servers: open nx2upload in a browser, with a login, and send files from the server | Later |
 | USB while a game runs | Later |

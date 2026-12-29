@@ -1380,6 +1380,7 @@ void app_start(void) {
     note("---- app %s starts, kaiHEN %s, helper %s", sys_version(), sys_hen() ? "answers" : "does not answer", g_state == PLUG_RUNNING ? "runs" : g_there ? "does not run" : "is not installed");
     make_token();
     arrived();
+    g_focus = g_there; // on the menu, but on the row that installs the helper while there is none
     if (!g_dlg.open && sys_hen() && g_there && g_state == PLUG_STOPPED && !g_off && !g_skipped) act(D_START, HELPER);
     sys_usb(true, usb_says);
 }

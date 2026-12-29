@@ -949,9 +949,9 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     kaihenFinish: async () => { const t = await tx(); await queue.hold(() => kaihen.finish(t)); },
     kaihenCancel: async () => { kaihen.cancel(); },
     kaihenFork: async (op: unknown, v: unknown) => { if (op === "add") await kaihen.addFork(str(v, "project")); else if (op === "remove") kaihen.removeFork(str(v, "project")); else throw new Error("unknown command"); },
-    installHelper: async () => {
+    installHelper: async (again: unknown) => {
       const p = profile(need().profile.host);
-      p.token = await installHelper(await tx(), shell.helperDir, p.token);
+      p.token = await installHelper(await tx(), shell.helperDir, p.token, undefined, again === true);
       delete p.noHelperOffer;
       consoleStore.save(consoles);
       await pair(await tx(), p.host);
