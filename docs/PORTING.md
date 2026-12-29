@@ -51,7 +51,7 @@ a token and only reads.
 
 | ps5upload | Here | Through | Note |
 |---|---|---|---|
-| Fast uploads | Built, with its own protocol. Its author measured 99 MB/s up, against 9.2 MB/s for ftpd. | SW2Transfer | Can run as a plugin. Its source is public, without a licence so far. |
+| Fast uploads | Built, with its own protocol. Its author measured 99 MB/s up, against 9.2 MB/s for ftpd. | SW2Transfer | Can run as a plugin. Its source is public, under GPL-3.0. |
 | Screenshots and clips | Built: browse and copy the album, also what is in the console's storage. | NXGallery (web server, port 1234) | Must be open. Reads through the system's album service. |
 | Save sync between devices | Run its server inside this app. | Hozon | Hozon overwrites saves in the console. Its author warns about lost saves. |
 | Reload after an update | Open KaiHEN Updater and choose Reload: no restart. | kaihen-updater | Needs a kaiHEN with hot reload. `system.json` of 20261219.1 has `hen_reload: 1`. |

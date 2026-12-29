@@ -129,7 +129,7 @@ export class Homebrew {
     if (best && best.n >= 20) return best.url;
     // A project of its own, or a list of links in its README.
     const readme = `https://raw.githubusercontent.com/${repo}/HEAD/README.md`;
-    const listed = await this.fetchText(readme).then((t) => parseCatalog("new", t).links.length, () => 0);
+    const listed = await this.fetchText(readme).then((t) => parseCatalog("new", t).links.length).catch(() => 0); // no README, or one without links
     return listed >= 8 ? readme : `https://api.github.com/repos/${repo}/releases?per_page=1`;
   }
   async removeSource(id: string): Promise<void> { this.conf.custom = this.conf.custom.filter((s) => s.id !== id); this.cfg.save(this.conf); await this.load(false, true); }

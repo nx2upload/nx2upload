@@ -32,6 +32,7 @@ New here? Follow the [three steps in the README](https://github.com/nx2upload/nx
 - **Install with NetLoader.** Open NetLoader in the homebrew menu, and nx2upload sends Companion there.
 - **Drag and drop onto folders** on the Files page: drop files from your computer into any folder, or move things around on the SD card.
 - **Steadier over FTP**, for example with OunceShell. The app uses fewer connections, and connects again when one drops.
+- **Store sources:** a GitHub project can be added when its README has no links. Escape closes every dialog, wherever you clicked last.
 - **From Wi-Fi to the cable:** the helper no longer stops answering when the console loses its Wi-Fi. If it ever does, Companion restarts it by itself.
 - When the helper doesn't start, Companion says at which step, and can install it again.
 - When the SD card can't be read, the app now says why.

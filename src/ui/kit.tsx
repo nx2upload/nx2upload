@@ -33,6 +33,7 @@ export const LINK = { nx2d: "Helper", sw2: "SW2Transfer", s2xfer: "s2xfer app", 
 export interface Ask { title: string; /** Instead of "Cancel". */ cancel?: string; body?: ReactNode; input?: string; secret?: boolean; actions: Array<{ label: string; value: string; style?: "main-action" | "danger" }> }
 export interface Ui { ask(a: Ask): Promise<{ value: string; text: string } | null>; run<T>(f: () => Promise<T>, done?: string): Promise<T | undefined>; say(t: string, bad?: boolean, act?: { label: string; run(): void }): void }
 
+const open: object[] = []; // dialogs, the top one last
 export function Modal({ children, wide, top, onClose, label }: { children: ReactNode; wide?: boolean; top?: boolean; onClose(): void; label: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -40,8 +41,17 @@ export function Modal({ children, wide, top, onClose, label }: { children: React
     (ref.current?.querySelector<HTMLElement>("input,textarea") ?? ref.current?.querySelector<HTMLElement>("footer button"))?.focus();
     return () => before?.focus();
   }, []);
+  // On the window: a click on text, or a button that turns itself off, takes the focus out of the dialog.
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const me = {};
+    open.push(me);
+    const key = (e: KeyboardEvent): void => { if (e.key === "Escape" && !e.isComposing && open[open.length - 1] === me) { e.stopImmediatePropagation(); close.current(); } };
+    window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("keydown", key); open.splice(open.indexOf(me), 1); };
+  }, []);
   return <div className={`shade ${top ? "top" : ""}`} onKeyDown={(e) => {
-    if (e.key === "Escape") { e.stopPropagation(); onClose(); }
     if (e.key !== "Tab") return;
     const f = [...ref.current!.querySelectorAll<HTMLElement>("button:not(:disabled),input,textarea,select")];
     const to = e.shiftKey ? f[0] : f[f.length - 1];

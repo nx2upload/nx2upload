@@ -4,12 +4,19 @@
 import crypto from "node:crypto"; import dgram from "node:dgram"; import fs from "node:fs"; import net from "node:net"; import os from "node:os"; import path from "node:path";
 import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url"; import { inflateSync } from "node:zlib";
 import { findNetLoaders, sendByNetLoader } from "../dist/transport/netloader.js"; import { FtpTransport } from "../dist/transport/ftp.js";
-import { Nx2dClient } from "../dist/transport/frame.js"; import { CardTransport } from "../dist/transport/card.js"; import { helperState } from "../dist/core/plugins.js";
+import { Nx2dClient } from "../dist/transport/frame.js"; import { CardTransport } from "../dist/transport/card.js"; import { helperState } from "../dist/core/plugins.js"; import { Homebrew } from "../dist/core/homebrew.js";
 const D = fileURLToPath(new URL("../", import.meta.url)), V = fs.readFileSync(D + "plugin/VERSION", "utf8").trim();
 process.chdir(fs.mkdtempSync(path.join(os.tmpdir(), "nx2setup-")));
 let bad = 0;
 const ok = (n, c, x = "") => { console.log(c ? "ok  " : "FAIL", n, x); if (!c) bad++; }, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex"), HP = 28731;
+
+// ---- a project as a store source: no catalog in it, and a README without links ----
+{ const web = { "https://api.github.com/repos/some/tool/git/trees/HEAD?recursive=1": JSON.stringify({ tree: [{ path: "README.md", type: "blob", size: 9 }] }), "https://raw.githubusercontent.com/some/tool/HEAD/README.md": "# A tool\n",
+    "https://api.github.com/repos/some/tool/releases?per_page=1": JSON.stringify([{ tag_name: "v1", html_url: "https://github.com/some/tool/releases/tag/v1", assets: [{ name: "tool.zip", browser_download_url: "https://github.com/some/tool/releases/download/v1/tool.zip" }] }]) };
+  const store = new Homebrew({ dataDir: process.cwd(), changed() {}, queue: { jobs: [], on() {} }, fetch: async (u) => new Response(web[u] ?? "", { status: web[u] ? 200 : 404 }) }, async () => { throw new Error("no console"); });
+  for (const s of store.sources()) store.conf.disabled.push(s.id);
+  const r = await store.addSource("https://github.com/some/tool").catch((e) => ({ error: e.message })); ok("a project whose README has no links can be a source", r.count === 1 && r.name === "some/tool", JSON.stringify(r)); }
 
 // ---- NetLoader ----
 const nro = crypto.randomBytes(300_000); nro.write("NRO0", 0x10); nro.writeUInt32LE(200_000, 0x18);

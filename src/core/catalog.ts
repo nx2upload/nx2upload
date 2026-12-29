@@ -142,7 +142,7 @@ function walk(source: string, v: unknown, out: Array<Offer | null>, links: Link[
   const hash = String(pick("sha256", "sha256sum", "checksum", "digest", "hash") ?? "").replace(/^sha256:/i, "");
   for (const url of files) {
     const own = webUrl(url)!.pathname.split("/").pop()!.replace(PACKAGE, "");
-    out.push(offer(source, { id: text(pick("id", "slug", "packageid")) || text(title) || own, title: title ?? own, author: pick("author", "developer", "publisher", "creator", "owner"), description, category: pick("category", "type", "section"), version: pick("version", "tag", "tagname", "releasetag", "latest"), url, project, sha: files.length === 1 ? hash : null, size: files.length === 1 ? pick("size", "sizebytes", "filesize") : null, icon: pick("icon", "iconurl", "image", "cover"), stars: pick("stars", "stargazerscount"), downloads: pick("downloads", "downloadcount") }));
+    out.push(offer(source, { id: text(pick("id", "slug", "packageid")) || text(title).replace(PACKAGE, "") || own, title: text(title).replace(PACKAGE, "") || own, author: pick("author", "developer", "publisher", "creator", "owner"), description, category: pick("category", "type", "section"), version: pick("version", "tag", "tagname", "releasetag", "latest"), url, project, sha: files.length === 1 ? hash : null, size: files.length === 1 ? pick("size", "sizebytes", "filesize") : null, icon: pick("icon", "iconurl", "image", "cover"), stars: pick("stars", "stargazerscount"), downloads: pick("downloads", "downloadcount") }));
   }
   const p = repoOf(project);
   if (p && !files.length) links.push({ source, ...p, title: text(title, 80), description: text(description, 1200) });

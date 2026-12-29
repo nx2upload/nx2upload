@@ -35,6 +35,11 @@ app.whenReady().then(async () => {
     r = await drag("null", row("one.txt"), { from: "computer", paths: [U + "/local.txt"] }); ok("beside the folders: into the open one", r.big && await until(() => there("/local.txt")), JSON.stringify(r));
     await js(`${row("other")}.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}))`); await until(async () => (await rows()).includes("deep")); r = await drag(row("local.txt"), crumb("SD card")); await sleep(500); ok("a name that is taken: nothing moves", there("/other/local.txt") && fs.readFileSync(R + "/local.txt", "utf8") === "from the computer" && await has("already exists"));
     r = await drag(row("deep"), crumb("SD card")); ok("a folder to the path at the top", r.takes && await until(() => there("/deep") && !there("/other/deep")), JSON.stringify(r));
+    // Escape closes the top dialog, also when nothing in it has the focus
+    const dialogs = () => js(`document.querySelectorAll(".dialog").length`), esc = () => js(`document.activeElement?.blur();document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}))`);
+    await click("Store"); await until(() => js(`!!document.querySelector('button[aria-label="Store sources"]')`)); await js(`document.querySelector('button[aria-label="Store sources"]').click()`); ok("the store's sources open", await until(async () => (await dialogs()) === 1));
+    await until(() => js(`![...document.querySelectorAll(".dialog button")].find(b=>b.textContent.includes("Add a source")||b.textContent.includes("Working"))?.disabled`)); await click("Add a source"); ok("a second dialog on top", await until(async () => (await dialogs()) === 2));
+    await esc(); await sleep(200); ok("Escape closes only the top one", (await dialogs()) === 1, String(await dialogs())); await esc(); ok("and then the other", await until(async () => (await dialogs()) === 0));
   } catch (e) { console.log("DRIVER", e.stack); bad++; }
   clearTimeout(limit); h.kill("SIGKILL"); console.log(bad ? "BAD " + bad : "window ALL OK"); app.exit(bad ? 1 : 0);
 });
