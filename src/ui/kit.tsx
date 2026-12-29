@@ -5,7 +5,7 @@ import { LANG, tr, trState } from "./i18n.js";
 import { Icon, IconName } from "./icons.js";
 
 declare global {
-  interface Window { nx2: { call(m: string, ...a: unknown[]): Promise<{ ok?: unknown; error?: string }>; onState(f: (s: AppState) => void): () => void; pathOf(f: File): string; language: string; platform: string } }
+  interface Window { nx2: { call(m: string, ...a: unknown[]): Promise<{ ok?: unknown; error?: string }>; onState(f: (s: AppState) => void): () => void; pathOf(f: File): string; language: string; platform: string }; /** Set while the window changes its language: takes the page in the old one away. */ nx2end?: () => void; /** The page that the new one opens with. */ nx2page?: string; nx2kept?: Map<string, unknown> }
 }
 export async function call<K extends keyof Api>(m: K, ...a: unknown[]): Promise<Awaited<ReturnType<Api[K]>>> {
   const r = await window.nx2.call(m, ...a);
@@ -19,7 +19,7 @@ export const base = (p: string): string => p.slice(Math.max(p.lastIndexOf("/"), 
 export const join = (d: string, n: string): string => (d === "/" ? "/" : d + "/") + n;
 /** A date for people: no seconds, the year only when it is another one. */
 export const when = (ms: number): string => { const d = new Date(ms); return d.toLocaleString(LANG, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", ...(d.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) }); };
-const kept = new Map<string, unknown>();
+const kept = (window.nx2kept ??= new Map<string, unknown>()); // stays when the language changes
 /** Chooses what a page shows the next time it opens. */
 export const keep = (key: string, v: unknown): void => { kept.set(key, v); };
 /** Reads it once. */

@@ -110,7 +110,7 @@ function start(): void {
     win.on("page-title-updated", (e) => e.preventDefault()); // the page's own title has no version
     win.once("ready-to-show", () => win?.show());
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    win.webContents.on("will-navigate", (e) => { if (e.url !== win?.webContents.getURL()) e.preventDefault(); }); // only its own page again, for another language
+    win.webContents.on("will-navigate", (e) => e.preventDefault());
     win.on("closed", () => { log("window closed"); if (process.platform !== "darwin") closeUsbWindow(); }); // the hidden window alone must not keep the app open
     win.webContents.on("console-message", (e) => { if (e.level === "warning" || e.level === "error") log(`page ${e.level}`, { message: e.message, line: e.lineNumber }); });
     void win.loadFile(page);

@@ -450,6 +450,7 @@
  "Restart the helper now?": "¿Reiniciar ahora el asistente?",
  "Later": "Más tarde",
  "{0} The connection drops for a few seconds. Otherwise it changes over at the next kaiHEN start.": "{0} La conexión se corta unos segundos. Si no, cambia en el próximo inicio de kaiHEN.",
+ "Is nx2uploader Companion open on the console? Close it with + and open it again. Until then, the old version stays on its screen.": "¿nx2uploader Companion está abierto en la consola? Ciérralo con + y vuelve a abrirlo. Hasta entonces, la consola sigue mostrando la versión anterior.",
  "Restart the helper": "Reiniciar el asistente",
  "unknown error": "error desconocido",
  "nx2uploader Companion on the console": "nx2uploader Companion en la consola",
@@ -731,6 +732,7 @@
  "FTP has no checksums. Without this, only the size is checked.": "FTP no tiene sumas de verificación. Sin esto, solo se comprueba el tamaño.",
  "Retries after a lost connection": "Reintentos tras perder la conexión",
  "Display": "Pantalla",
+ "Language": "Idioma",
  "Theme": "Tema",
  "Same as the system": "Como el sistema",
  "Light": "Claro",
@@ -912,7 +914,6 @@
  "Title ID": "ID del título",
  "This game cannot be deleted here. {0}.": "Este juego no se puede borrar aquí. {0}.",
  "Delete game": "Borrar juego",
- "Language": "Idioma",
  "{0} h {1} min": "{0} h {1} min",
  "Change this folder?": "¿Cambiar esta carpeta?",
  "Change it anyway": "Cambiar de todos modos",
@@ -1082,8 +1083,6 @@
  "Opens a new issue on GitHub": "Abre una incidencia nueva en GitHub",
  "Report a problem": "Informar de un problema",
  "Find apps": "Buscar apps",
- "Copying {0} new save {1}": "Copiando {0} {1} de partidas",
- "Copy new saves": "Copiar partidas nuevas",
  "{0} {1} attention": "{0} {1} atención",
  "thing needs": "cosa necesita",
  "things need": "cosas necesitan",
@@ -1590,6 +1589,5 @@
  "SW2Transfer gives SHA-256 checksums only": "SW2Transfer solo da sumas SHA-256",
  "unsafe SD path ({0}): {1}": "ruta de SD insegura ({0}): {1}",
  "a frame is not whole": "una trama está incompleta",
- "Refused: {0}. {1}": "Rechazado: {0}. {1}",
- "Is nx2uploader Companion open on the console? Close it with + and open it again. Until then, the old version stays on its screen.": "¿nx2uploader Companion está abierto en la consola? Ciérralo con + y vuelve a abrirlo. Hasta entonces, la consola sigue mostrando la versión anterior."
+ "Refused: {0}. {1}": "Rechazado: {0}. {1}"
 }

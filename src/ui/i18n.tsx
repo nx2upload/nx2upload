@@ -1,6 +1,6 @@
 // The language of the window. The translations are in src/locales, one file for each language; the build puts
 // $t() and $x() around the texts (scripts/strings.mjs), so the code itself is written in English.
-import { createElement, Fragment, ReactNode } from "react";
+import { createElement, Fragment, ReactNode, useState } from "react";
 import type { AppState } from "../desktop/api.js";
 import de from "../locales/de.json";
 import es from "../locales/es.json";
@@ -9,12 +9,14 @@ import ko from "../locales/ko.json";
 import zh from "../locales/zh.json";
 
 export type Lang = "en" | "de" | "es" | "ja" | "ko" | "zh";
-/** Each language: its short sign in the bar, and its name in its own words. */
-export const LANGS: ReadonlyArray<readonly [Lang, string, string]> = [["en", "EN", "English"], ["de", "DE", "Deutsch"], ["es", "ES", "Español"], ["ja", "JP", "日本語"], ["ko", "KR", "한국어"], ["zh", "CN", "简体中文"]];
+/** Each language, with its name in its own words. */
+export const LANGS: ReadonlyArray<readonly [Lang, string]> = [["en", "English"], ["de", "Deutsch"], ["es", "Español"], ["ja", "日本語"], ["ko", "한국어"], ["zh", "简体中文"]];
 const FILES: Record<Lang, Record<string, string>> = { en: {}, de, es, ja, ko, zh };
 const known = (l: string | null | undefined): Lang | undefined => LANGS.find(([k]) => k === l?.slice(0, 2).toLowerCase())?.[0];
+/** What the user chose. undefined: the computer's language. */
+const chosen = (): Lang | undefined => known(localStorage.getItem("language")), wanted = (): Lang => chosen() ?? known(window.nx2.language || navigator.language) ?? "en";
 /** What the user chose, or else the first language of the computer. One that has no translation gives English. */
-export const LANG: Lang = known(localStorage.getItem("language")) ?? known(window.nx2.language || navigator.language) ?? "en";
+export const LANG: Lang = wanted();
 document.documentElement.lang = LANG === "zh" ? "zh-Hans" : LANG;
 const words = FILES[LANG];
 
@@ -55,9 +57,23 @@ export function trState<T>(v: T, depth = 0): T {
 }
 export const onState = (f: (s: AppState) => void): (() => void) => window.nx2.onState((s) => f(trState(s)));
 
-/** The window opens again in this language. */
-function speak(l: Lang): void { if (l === LANG) return; localStorage.setItem("language", l); location.reload(); }
-/** All languages in one row, for the bar of the Home page. */
-export function Languages() {
-  return <div className="langs" role="group" aria-label="Language">{LANGS.map(([l, sign, name]) => <button key={l} lang={l} title={name} aria-label={name} aria-pressed={l === LANG} onClick={() => speak(l)}>{sign}</button>)}</div>;
+let changing = false;
+/** Starts the window's script once more, in this language. Its page is made out of sight and takes the place of this
+ *  one when it is complete (the end of app.tsx), so nothing flashes. */
+function speak(l: string): void {
+  if (l) localStorage.setItem("language", l); else localStorage.removeItem("language");
+  if (wanted() === LANG || changing) return;
+  changing = true;
+  for (const k of window.nx2kept?.keys() ?? []) if (!k.startsWith("home.")) window.nx2kept!.delete(k); // may hold texts of this language
+  window.nx2page = "settings";
+  const script = document.createElement("script");
+  script.src = "app.js";
+  script.onload = () => script.remove();
+  script.onerror = () => { changing = false; script.remove(); };
+  document.body.append(script);
+}
+/** The choice of the language, for Settings. */
+export function LanguageChoice({ id }: { id: string }) {
+  const [v, set] = useState<string>(chosen() ?? "");
+  return <select id={id} value={v} onChange={(e) => { set(e.target.value); speak(e.target.value); }}><option value="">{$t("Same as the system")}</option>{LANGS.map(([l, name]) => <option key={l} value={l} lang={l}>{name}</option>)}</select>;
 }

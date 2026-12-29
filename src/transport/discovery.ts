@@ -33,11 +33,11 @@ export function parseReply(host: string, msg: string): Found | null {
 export function discover(timeoutMs = 1500, targets = broadcastTargets(), ports = { nx2d: NX2D_PORT, s2xfer: S2XFER_PORT }): Promise<Found[]> {
   return new Promise((resolve) => {
     const sock = dgram.createSocket("udp4");
-    const found = new Map<string, Found>();
+    const found = new Map<string, Found>(), mine = own();
     const done = (): void => { clearTimeout(timer); try { sock.close(); } catch { /* closed */ } resolve([...found.values()]); };
     const timer = setTimeout(done, timeoutMs);
     sock.on("error", done);
-    sock.on("message", (b, r) => { const f = parseReply(r.address, b.toString("utf8")); if (f) found.set(`${f.host}:${f.service}`, f); });
+    sock.on("message", (b, r) => { const f = parseReply(r.address, b.toString("utf8")); if (f && !mine.has(f.host)) found.set(`${f.host}:${f.service}`, f); });
     sock.bind(() => {
       sock.setBroadcast(true);
       for (const a of targets) {
@@ -63,6 +63,8 @@ function greets(host: string, port: number, ms: number): Promise<boolean> {
     s.once("close", end);
   });
 }
+/** This computer's own addresses on its networks. A helper that answers from there runs here, for a test: it is no console. */
+export const own = (): Set<string> => new Set(Object.values(os.networkInterfaces()).flatMap((l) => l ?? []).filter((n) => !n.internal).map((n) => n.address));
 /** The other addresses of this computer's private networks. Networks with more than 1022 are left out. */
 export function neighbours(nets = Object.values(os.networkInterfaces()).flatMap((l) => l ?? [])): string[] {
   const num = (a: string): number => a.split(".").reduce((n, o) => n * 256 + Number(o), 0), all = new Set<number>(), mine = new Set<number>();

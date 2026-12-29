@@ -450,6 +450,7 @@
  "Restart the helper now?": "헬퍼를 지금 다시 시작할까요?",
  "Later": "나중에",
  "{0} The connection drops for a few seconds. Otherwise it changes over at the next kaiHEN start.": "{0} 연결이 몇 초 동안 끊깁니다. 지금 하지 않으면 다음에 kaiHEN이 시작할 때 바뀝니다.",
+ "Is nx2uploader Companion open on the console? Close it with + and open it again. Until then, the old version stays on its screen.": "본체에서 nx2uploader Companion이 열려 있나요? + 버튼으로 닫고 다시 여세요. 그 전까지는 이전 버전이 화면에 남아 있습니다.",
  "Restart the helper": "헬퍼 다시 시작",
  "unknown error": "알 수 없는 오류",
  "nx2uploader Companion on the console": "본체의 nx2uploader Companion",
@@ -731,6 +732,7 @@
  "FTP has no checksums. Without this, only the size is checked.": "FTP에는 체크섬이 없습니다. 이 기능이 꺼져 있으면 크기만 확인합니다.",
  "Retries after a lost connection": "연결이 끊겼을 때 재시도 횟수",
  "Display": "화면",
+ "Language": "언어",
  "Theme": "테마",
  "Same as the system": "시스템 설정에 맞춤",
  "Light": "밝게",
@@ -912,7 +914,6 @@
  "Title ID": "타이틀 ID",
  "This game cannot be deleted here. {0}.": "이 게임은 여기서 삭제할 수 없습니다. {0}.",
  "Delete game": "게임 삭제",
- "Language": "언어",
  "{0} h {1} min": "{0}시간 {1}분",
  "Change this folder?": "이 폴더를 바꿀까요?",
  "Change it anyway": "그래도 바꾸기",
@@ -1082,8 +1083,6 @@
  "Opens a new issue on GitHub": "GitHub에서 새 이슈를 엽니다",
  "Report a problem": "문제 신고",
  "Find apps": "앱 찾기",
- "Copying {0} new save {1}": "새 세이브 {0}{1}을 복사하는 중",
- "Copy new saves": "새 세이브 복사",
  "{0} {1} attention": "{0}{1} 합니다",
  "thing needs": "가지를 확인해야",
  "things need": "가지를 확인해야",
@@ -1590,6 +1589,5 @@
  "SW2Transfer gives SHA-256 checksums only": "SW2Transfer는 SHA-256 체크섬만 제공합니다",
  "unsafe SD path ({0}): {1}": "안전하지 않은 SD 경로({0}): {1}",
  "a frame is not whole": "데이터 프레임이 불완전합니다",
- "Refused: {0}. {1}": "거부됨: {0}. {1}",
- "Is nx2uploader Companion open on the console? Close it with + and open it again. Until then, the old version stays on its screen.": "본체에서 nx2uploader Companion이 열려 있나요? + 버튼으로 닫고 다시 여세요. 그 전까지는 이전 버전이 화면에 남아 있습니다."
+ "Refused: {0}. {1}": "거부됨: {0}. {1}"
 }

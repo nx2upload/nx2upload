@@ -26,17 +26,19 @@ import { LogPage } from "./logs.js";
 import { UpdateLine, UpdateSection } from "./update.js";
 import { AskDialog, base, Busy, call, clearance, DIR, Drop, Empty, FROM_CARD, IconBtn, join, LINK, MOD, Modal, Refresh, Search, size, Tabs, time, ToolInstall, useKept, keep, takeKept, when, type Ask, type Ui, useView } from "./kit.js";
 import { Cell, Column, Columns, FileCard } from "./columns.js";
-import { english, LANG, onState } from "./i18n.js";
+import { english, LANG, LanguageChoice, onState } from "./i18n.js";
 import { Checklist, Command, DRAG, dragged, Dragged, Fence, LocalPane, Menu, MenuAt, MenuItem, Palette, Shortcuts, spent, stalled, TrashDialog, useClock, usePlaces } from "./extra.js";
 import { Captures, Credits, enterSw2Password, Home } from "./more.js";
 import { CheatsPage, ModsPage } from "./mods.js";
 
 // ---- connect ----
 /** Set once a console was chosen: from then on, and so after a disconnect, the app does not connect by itself. */
-let started = false;
+let started = !!window.nx2end;
 // Marks the page while it is used with the keyboard: see :focus-visible in style.css.
-window.addEventListener("keydown", (e) => { if (e.key === "Tab" || (e.key.startsWith("Arrow") && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement))) document.documentElement.dataset.keys = ""; }, true);
-window.addEventListener("pointerdown", () => { delete document.documentElement.dataset.keys; }, true);
+if (!window.nx2end) {
+  window.addEventListener("keydown", (e) => { if (e.key === "Tab" || (e.key.startsWith("Arrow") && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement))) document.documentElement.dataset.keys = ""; }, true);
+  window.addEventListener("pointerdown", () => { delete document.documentElement.dataset.keys; }, true);
+}
 const HELPER_NOTE = <><p>This writes the app /switch/nx2upload, the helper /kaihen/plugins/nx2upload and an access token in /config/nx2upload. Open the app on the console to start the helper. Later it starts with kaiHEN.</p><p>It also puts this computer's public SSH key there, so that ssh and SFTP programs on this computer can reach the SD card. You can turn that off on the kaiHEN page.</p><p className="dim">The helper is new. If kaiHEN has trouble starting afterwards, delete the folder /kaihen/plugins/nx2upload from the SD card on a computer.</p></>;
 const HELPER_DONE = "Installed. Now open nx2uploader Companion on the console.";
 function Connect({ s, ui }: { s: AppState; ui: Ui }) {
@@ -813,7 +815,7 @@ async function helperRestart(ui: Ui, live: boolean, restart: () => Promise<unkno
 /** On Home: the steps that are left until the helper runs in the right version. */
 function HelperPanel({ s, ui }: { s: AppState; ui: Ui }) {
   const st = s.status!, run = st.kind === "nx2d" ? st.helper : undefined;
-  const [h, setH] = useState<HelperState | null>(null), [bad, setBad] = useState(""), [busy, setBusy] = useState(false);
+  const [h, setH] = useKept<HelperState | null>(`home.${s.status?.host}.helper`, null), [bad, setBad] = useState(""), [busy, setBusy] = useState(false);
   const look = useCallback(async () => { setBad(""); await call("helper").then(setH, (e: Error) => setBad(e.message || "unknown error")); }, []);
   useEffect(() => { void look(); }, [look, st.kind, run?.version, s.helperTick]);
   const act = async (f: () => Promise<unknown>, done?: string): Promise<void> => { setBusy(true); await ui.run(f, done); setBusy(false); };
@@ -842,7 +844,7 @@ function HelperSection({ s, ui, showLog }: { s: AppState; ui: Ui; showLog(): voi
     if (r === "done") ui.say("The helper was restarted");
     if (r === "closing" && await ui.ask({ title: "The helper is still closing", body: "It did not finish within 5 seconds. Forcing it is safe when no transfer runs.", cancel: "Wait", actions: [{ label: "Force", value: "y", style: "danger" }] })) await restart("force-restart");
   };
-  const [h, setH] = useState<HelperState | null>(null);
+  const [h, setH] = useKept<HelperState | null>(`home.${s.status?.host}.helper`, null);
   useEffect(() => { let on = true; void call("helper").then((x) => { if (on) setH(x); }, () => {}); return () => { on = false; }; }, [turn, s.status?.kind, s.helperTick]);
   const run = s.status?.helper, there = h?.installed, v = there?.version, host = s.status?.host ?? "";
   const waits = run && v && run.version !== v ? ` Version ${run.version} runs until it restarts.` : "";
@@ -1078,6 +1080,7 @@ function SettingsPage({ s, ui, leave }: { s: AppState; ui: Ui; leave(): void }) 
       <div className="row"><div className="form"><label htmlFor="rb">Read files back after sending over FTP<p className="dim small">FTP has no checksums. Without this, only the size is checked.</p></label><input id="rb" className="switch" type="checkbox" checked={v.ftpReadBack} onChange={(e) => save({ ftpReadBack: e.target.checked })} /></div></div>
       <div className="row"><div className="form"><label htmlFor="rt">Retries after a lost connection</label><input id="rt" type="number" min={0} max={10} style={{ width: 70 }} value={v.retries} onChange={(e) => save({ retries: Number(e.target.value) })} /></div></div></div></section>
     <section><h2>Display</h2><div className="rows">
+      <div className="row"><div className="form"><label htmlFor="lang">Language</label><LanguageChoice id="lang" /></div></div>
       <div className="row"><div className="form"><label htmlFor="th">Theme</label><select id="th" value={v.theme} onChange={(e) => save({ theme: e.target.value as Settings["theme"] })}><option value="system">Same as the system</option><option value="light">Light</option><option value="dark">Dark</option></select></div></div>
       <div className="row"><div className="form"><label htmlFor="lf">App folders<p className="dim small">Separate them with commas.</p></label>{text("lf", v.libraryFolders.join(", "), (t) => save({ libraryFolders: t.split(",").map((x) => x.trim()).filter(Boolean) }))}</div></div>
       <div className="row"><div className="form"><label htmlFor="tmp">Show partial files in Files</label><input id="tmp" className="switch" type="checkbox" checked={v.showTemp} onChange={(e) => save({ showTemp: e.target.checked })} /></div></div></div></section>
@@ -1151,7 +1154,8 @@ function App() {
   const host = s?.status?.host;
   useEffect(() => { if (host) started = true; }, [host]); // from now on the user chooses
   
-  useEffect(() => { setDir("/"); setPage(host ? "home" : "files"); setApps([]); }, [host]);
+  const first = useRef(window.nx2page as Page | undefined), there = !!s;
+  useEffect(() => { setDir("/"); setPage(first.current ?? (host ? "home" : "files")); if (there) first.current = undefined; setApps([]); }, [host, there]);
   const idle = !s?.jobs.some((j) => ["active", "verifying", "waiting"].includes(j.state));
   useEffect(() => { if (over === "palette" && host && !apps.length && idle) void call("libraryLast").then((l) => l?.items ?? call("library")).then((l) => setApps(l.filter((x) => x.kind === "homebrew")), () => {}); }, [over, host, apps.length, idle]);
   const pages = ORDERED.filter(([p]) => s?.status || !NEEDS_CONSOLE.includes(p));
@@ -1206,4 +1210,28 @@ function App() {
     {toast && <div className={`note toast ${toast.bad ? "bad" : "ok"}`} role={toast.bad ? "alert" : "status"}><Icon n={toast.bad ? "bad" : "check"} size={18} /><span className="sel">{toast.t}</span>{toast.act && <button className="link act" onClick={() => { const a = toast.act!; setToast(null); a.run(); }}>{toast.act.label}</button>}<button className="link" aria-label="Dismiss" onClick={() => setToast(null)}><Icon n="close" size={14} /></button></div>}
   </div>;
 }
-createRoot(document.getElementById("root")!).render(<App />);
+// A second start is a change of the language: the new page waits out of sight until it has settled.
+{
+  const old = window.nx2end, box = old ? document.createElement("div") : document.getElementById("root")!, root = createRoot(box);
+  window.nx2end = () => { root.unmount(); box.remove(); };
+  root.render(<App />);
+  if (old) {
+    box.hidden = true;
+    document.body.append(box);
+    let last = "", same = 0;
+    const from = Date.now(), look = setInterval(() => { // complete: it has a page, and that has not changed for a moment
+      same = box.innerHTML && box.innerHTML === last ? same + 1 : 0;
+      last = box.innerHTML;
+      if (same < 3 && Date.now() - from < 1500) return;
+      clearInterval(look);
+      const y = document.querySelector("#root .body")?.scrollTop ?? 0;
+      old();
+      box.id = "root";
+      box.hidden = false;
+      const body = box.querySelector(".body");
+      if (body) body.scrollTop = y;
+      window.nx2page = undefined;
+      box.querySelector<HTMLElement>("#lang")?.focus({ preventScroll: true });
+    }, 30);
+  }
+}

@@ -450,6 +450,7 @@
  "Restart the helper now?": "ヘルパーを今すぐ再起動しますか？",
  "Later": "あとで",
  "{0} The connection drops for a few seconds. Otherwise it changes over at the next kaiHEN start.": "{0} 接続が数秒切れます。再起動しない場合は、次にkaiHENが起動したときに切り替わります。",
+ "Is nx2uploader Companion open on the console? Close it with + and open it again. Until then, the old version stays on its screen.": "本体でnx2uploader Companionを開いていますか?+ボタンで閉じて、もう一度開いてください。それまでは古いバージョンが表示されたままです。",
  "Restart the helper": "ヘルパーを再起動",
  "unknown error": "不明なエラー",
  "nx2uploader Companion on the console": "本体のnx2uploader Companion",
@@ -731,6 +732,7 @@
  "FTP has no checksums. Without this, only the size is checked.": "FTPにはチェックサムがありません。オフの場合はサイズだけを確認します。",
  "Retries after a lost connection": "接続が切れたときの再試行回数",
  "Display": "表示",
+ "Language": "言語",
  "Theme": "テーマ",
  "Same as the system": "システムに合わせる",
  "Light": "ライト",
@@ -912,7 +914,6 @@
  "Title ID": "タイトルID",
  "This game cannot be deleted here. {0}.": "このゲームはここでは削除できません。{0}。",
  "Delete game": "ゲームを削除",
- "Language": "言語",
  "{0} h {1} min": "{0}時間{1}分",
  "Change this folder?": "このフォルダーを変更しますか？",
  "Change it anyway": "それでも変更する",
@@ -1082,8 +1083,6 @@
  "Opens a new issue on GitHub": "GitHubで新しいIssueを開きます",
  "Report a problem": "問題を報告",
  "Find apps": "アプリを探す",
- "Copying {0} new save {1}": "新しいセーブデータの{0}{1}をコピーしています",
- "Copy new saves": "新しいセーブデータをコピー",
  "{0} {1} attention": "{0}{1}",
  "thing needs": "件の確認が必要です",
  "things need": "件の確認が必要です",
@@ -1590,6 +1589,5 @@
  "SW2Transfer gives SHA-256 checksums only": "SW2TransferのチェックサムはSHA-256だけです",
  "unsafe SD path ({0}): {1}": "安全でないSDパス（{0}）: {1}",
  "a frame is not whole": "データフレームが不完全です",
- "Refused: {0}. {1}": "拒否されました: {0}。{1}",
- "Is nx2uploader Companion open on the console? Close it with + and open it again. Until then, the old version stays on its screen.": "本体でnx2uploader Companionを開いていますか?+ボタンで閉じて、もう一度開いてください。それまでは古いバージョンが表示されたままです。"
+ "Refused: {0}. {1}": "拒否されました: {0}。{1}"
 }

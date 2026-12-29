@@ -160,4 +160,3 @@ th button { color: inherit; font: inherit; white-space: nowrap; } th button:hove
 .pane .pane-list { display: flex; padding: 0; overflow: hidden; } .pane .pane-list > .empty { flex: 1; } .pane .column { width: 200px; }
 @media (max-width: 960px) { .pins { width: 120px; } }
 /* The language, at the top right of every page. */
-.langs { display: flex; gap: 2px; } .langs button { border: 0; background: none; padding: 5px 6px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--dim); cursor: pointer; } .langs button:hover { background: var(--line); } .langs button[aria-pressed="true"] { color: var(--accent); }

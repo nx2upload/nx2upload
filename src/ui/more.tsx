@@ -9,7 +9,6 @@ import type { PluginList } from "../core/plugins.js";
 import type { Usage } from "../core/usage.js";
 import { Icon, IconName } from "./icons.js";
 import { Busy, call, Empty, IconBtn, Refresh, size, Tabs, ToolInstall, Ui, useKept, when } from "./kit.js";
-import { Languages } from "./i18n.js";
 import { clipStill, Front, TrashDialog, Viewer } from "./extra.js";
 
 /** Asks for SW2Transfer's password and connects with it. False when the user cancels. */
@@ -80,11 +79,10 @@ export function Home({ s, ui, go, steps, companion }: { s: AppState; ui: Ui; go(
   const rank: Record<Tone, number> = { bad: 0, warn: 1, on: 2, "": 3, good: 4 };
   cards.sort((a, b) => rank[a.tone] - rank[b.tone]);
   const problems = cards.filter((c) => c.tone === "bad" || c.tone === "warn").length;
-  return <><div className="head"><h1>Home</h1>{loading && <span className="spin" role="status" aria-label="Checking" />}<Refresh onClick={() => void load()} disabled={loading} /><Languages /><button className="btn" title="Opens a new issue on GitHub" onClick={() => void reportProblem(ui)}><Icon n="log" />Report a problem</button></div><div className="body"><div className="stack">
+  return <><div className="head"><h1>Home</h1>{loading && <span className="spin" role="status" aria-label="Checking" />}<Refresh onClick={() => void load()} disabled={loading} /><button className="btn" title="Opens a new issue on GitHub" onClick={() => void reportProblem(ui)}><Icon n="log" />Report a problem</button></div><div className="body"><div className="stack">
     {steps}
     <Front s={s} open={() => go("transfers")} />
-    <section className="quick"><button className="btn main-action" onClick={() => go("files")}><Icon n="upload" />Send files</button><button className="btn" onClick={() => go("mods")}><Icon n="mods" />Add a mod</button><button className="btn" onClick={() => go("store")}><Icon n="store" />Find apps</button>
-      <button className="btn" onClick={async () => { const n = await ui.run(() => call("savesNow")); if (n !== undefined) ui.say(n ? `Copying ${n} new save ${n === 1 ? "file" : "files"}` : "You have every save export already"); }}><Icon n="backups" />Copy new saves</button></section>
+    <section className="quick"><button className="btn main-action" onClick={() => go("files")}><Icon n="upload" />Send files</button><button className="btn" onClick={() => go("mods")}><Icon n="mods" />Add a mod</button><button className="btn" onClick={() => go("store")}><Icon n="store" />Find apps</button></section>
     <section><h2>{problems ? `${problems} ${problems === 1 ? "thing needs" : "things need"} attention` : loading && !apps ? "Checking the console" : "Everything looks good"}</h2><div className="cards">{cards.map((c) => <button className="card" key={c.title + c.page} onClick={() => go(c.page)}><span className={`mark ${c.tone}`}>{c.wait ? <span className="spin" /> : <Icon n={c.n} />}</span><span className="grow"><b>{c.title}</b><span className="dim small">{c.text}</span></span></button>)}</div></section>
     <section><div className="split"><h2>What fills the card</h2><button className="btn" disabled={busy} onClick={async () => { setSame(null); const u = await ui.run(() => call("usage")); if (u) setUse(u); }}><Icon n="search" />{use ? "Look again" : "Look"}</button></div>
       {!use ? <p className="dim small">Lists the largest folders and files, leftovers of transfers and files that may be there twice. Nothing is deleted by looking.</p> : <>

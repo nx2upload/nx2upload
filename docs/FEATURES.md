@@ -2,7 +2,7 @@
 
 ### Connection
 - Finds the helper, OunceShell, SW2Transfer, s2xfer and ftpd on the network, and keeps looking until the console wakes. Or takes an address, with a port if FTP uses another one
-- In English, German, Spanish, Japanese, Korean and Chinese (Simplified). Follows the language of the computer; the Home page has a switch
+- In English, German, Spanish, Japanese, Korean and Chinese (Simplified). Follows the language of the computer; Settings can change it
 - First start: connects by itself when it finds exactly one console
 - With one paired console, opens it by itself when the app starts, or as soon as it wakes. Settings leads back to the list
 - Home shows what is left to do for the helper: the steps to install, update or start it, or how it is doing

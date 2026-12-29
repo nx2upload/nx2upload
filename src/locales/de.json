@@ -450,6 +450,7 @@
  "Restart the helper now?": "Den Helfer jetzt neu starten?",
  "Later": "Später",
  "{0} The connection drops for a few seconds. Otherwise it changes over at the next kaiHEN start.": "{0} Die Verbindung bricht für einige Sekunden ab. Sonst wechselt er beim nächsten Start von kaiHEN.",
+ "Is nx2uploader Companion open on the console? Close it with + and open it again. Until then, the old version stays on its screen.": "Ist nx2uploader Companion auf der Konsole offen? Schließe es mit + und öffne es wieder. Bis dahin zeigt die Konsole noch die alte Version.",
  "Restart the helper": "Helfer neu starten",
  "unknown error": "unbekannter Fehler",
  "nx2uploader Companion on the console": "nx2uploader Companion auf der Konsole",
@@ -731,6 +732,7 @@
  "FTP has no checksums. Without this, only the size is checked.": "FTP hat keine Prüfsummen. Ohne dies wird nur die Größe geprüft.",
  "Retries after a lost connection": "Versuche nach Verbindungsabbruch",
  "Display": "Anzeige",
+ "Language": "Sprache",
  "Theme": "Design",
  "Same as the system": "Wie das System",
  "Light": "Hell",
@@ -912,7 +914,6 @@
  "Title ID": "Titel-ID",
  "This game cannot be deleted here. {0}.": "Dieses Spiel lässt sich hier nicht löschen. {0}.",
  "Delete game": "Spiel löschen",
- "Language": "Sprache",
  "{0} h {1} min": "{0} h {1} min",
  "Change this folder?": "Diesen Ordner ändern?",
  "Change it anyway": "Trotzdem ändern",
@@ -1082,8 +1083,6 @@
  "Opens a new issue on GitHub": "Öffnet ein neues Issue auf GitHub",
  "Report a problem": "Problem melden",
  "Find apps": "Apps finden",
- "Copying {0} new save {1}": "Kopiere {0} neue Spielstand-{1}",
- "Copy new saves": "Neue Spielstände kopieren",
  "{0} {1} attention": "{0} {1} Aufmerksamkeit",
  "thing needs": "Sache braucht",
  "things need": "Sachen brauchen",
@@ -1590,6 +1589,5 @@
  "SW2Transfer gives SHA-256 checksums only": "SW2Transfer liefert nur SHA-256-Prüfsummen",
  "unsafe SD path ({0}): {1}": "unsicherer SD-Pfad ({0}): {1}",
  "a frame is not whole": "ein Datenrahmen ist unvollständig",
- "Refused: {0}. {1}": "Abgelehnt: {0}. {1}",
- "Is nx2uploader Companion open on the console? Close it with + and open it again. Until then, the old version stays on its screen.": "Ist nx2uploader Companion auf der Konsole offen? Schließe es mit + und öffne es wieder. Bis dahin zeigt die Konsole noch die alte Version."
+ "Refused: {0}. {1}": "Abgelehnt: {0}. {1}"
 }
