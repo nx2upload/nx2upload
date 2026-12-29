@@ -23,6 +23,11 @@ const char *sys_self(void); // the file that this program was started from, or "
 #ifndef NX2D_BUILD
 #define NX2D_BUILD "" // the commit that this was built from
 #endif
+#ifdef NX2D_RELEASE
+#define SHOWN_BUILD "" // the log still has it
+#else
+#define SHOWN_BUILD NX2D_BUILD
+#endif
 enum { PACK_HELPER, PACK_LOADER };
 const uint8_t *sys_pack(int which, size_t *n); // a file that this app carries; NULL: this build has none
 const char *sys_version(void); // of this running app, whatever is on the card by now

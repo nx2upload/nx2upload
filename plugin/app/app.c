@@ -1904,7 +1904,7 @@ void app_draw(uint32_t *px, size_t stride) {
         gfx_icon(r.x + 16, r.y + r.h / 2 - 12, 24, i == g_page ? ACCENT_INK : DIM, ICONS[i].at, ICONS[i].count);
         gfx_text((float)r.x + 52, r.y + r.h / 2, 21, i == g_page ? ACCENT_INK : INK, 0, TITLES[i]);
     }
-    { char t[60]; snprintf(t, sizeof t, "Version %.20s  %.12s", sys_version(), NX2D_BUILD); gfx_text(30, SCREEN_H - 29, 16, DIM, 0, t); }
+    { char t[60]; snprintf(t, sizeof t, "Version %.20s%s%.12s", sys_version(), *SHOWN_BUILD ? "  " : "", SHOWN_BUILD); gfx_text(30, SCREEN_H - 29, 16, DIM, 0, t); }
     gfx_text(X0, g_tab.on ? 40 : 48, 28, INK, g_tab.on ? W0 - 130 : 0, g_tab.on ? g_tab.title : TITLES[g_page]);
     if (g_tab.on) {
         int e = X0 + W0 - 22 - 372;

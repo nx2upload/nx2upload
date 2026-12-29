@@ -10,6 +10,10 @@ HEADERS := $(wildcard source/*.h ssh/*.h) VERSION
 # On GitHub git refuses the folder inside the container, so its own variable comes first.
 BUILD_ID := $(shell echo "$${GITHUB_SHA:-$$(git rev-parse HEAD 2>/dev/null)}" | cut -c1-7)
 VERSION_FLAG := -DNX2D_VERSION='"$(shell cat VERSION)"' -DNX2D_BUILD='"$(BUILD_ID)"'
+# A build from a version tag is a release: Companion shows no commit beside its version then.
+ifeq ($(GITHUB_REF_TYPE),tag)
+VERSION_FLAG += -DNX2D_RELEASE
+endif
 # SSH: wolfSSL and wolfSSH, unchanged (vendor/, brought there by scripts/latest.mjs).
 # misc.c and asn_*.c are included by other files.
 WOLF_SRC := $(filter-out %/misc.c ../vendor/wolfssl/wolfcrypt/src/asn_%.c,$(wildcard ../vendor/wolfssl/wolfcrypt/src/*.c ../vendor/wolfssh/src/*.c))
