@@ -56,7 +56,11 @@ do.
   step. A larger one takes several, so a mark on the card shows a restore that was cut off, and
   "Undo restore" brings the copy back. If a step fails, the helper does that by itself.
 - The save of Civilization VII, which starts kaiHEN, is backed up but never replaced.
-- A game that runs is refused. Saves are not created, enlarged or deleted.
+- Deleting a save empties it. Copying one from the card to HOME replaces it. Both are a restore for the
+  helper, with the same checks and the same copy first. A save that is empty already is left alone, so that
+  its copy stays. The folder must be a save of the same game, of nx2-flow or BreRun.
+- nx2uploader Companion only reads the console's saves. It asks the helper for every change.
+- A game that runs is refused. Saves are not created or enlarged.
 
 ## The app on the console
 

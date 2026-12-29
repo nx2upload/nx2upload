@@ -87,11 +87,29 @@ int sys_saves(uint64_t app, sys_save *out, int max) {
         if (e->d_name[0] == '.') continue;
         memset(&out[n], 0, sizeof out[n]);
         out[n].app = app;
+        out[n].bytes = 1 << 20;
+        out[n].saved = 1790000000 + n * 86400;
+        snprintf(p, sizeof p, "%s/.console/%016llx/.%s", g_root, (unsigned long long)app, e->d_name); // its save ID
+        FILE *f = fopen(p, "r");
+        unsigned long long id = 0;
+        if (f) { if (fscanf(f, "%llx", &id) != 1) id = 0; fclose(f); }
+        out[n].id = id;
         snprintf(out[n++].user, sizeof out[0].user, "%.32s", e->d_name);
     }
     if (d) closedir(d);
     return n;
 }
+int sys_save_games(uint64_t *o, int max) {
+    char p[700];
+    struct dirent *e;
+    int n = 0;
+    snprintf(p, sizeof p, "%s/.console", g_root);
+    DIR *d = opendir(p);
+    while (d && n < max && (e = readdir(d))) if (strlen(e->d_name) == 16) o[n++] = strtoull(e->d_name, NULL, 16);
+    if (d) closedir(d);
+    return n;
+}
+int sys_helper_port(void) { return g_port; }
 uint32_t sys_save_open(const sys_save *s, char *folder, size_t cap) {
     static int calls;
     if (getenv("SAVE_FAILS") && ++calls >= atoi(getenv("SAVE_FAILS"))) return 0x1234; // from that call on

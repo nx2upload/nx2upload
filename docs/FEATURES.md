@@ -66,6 +66,7 @@ The app "nx2uploader Companion" in the homebrew menu.
   [nx2-flow](https://github.com/Olmectron/nx2-flow) (MIT, unchanged)
 - Installs NSP files to the HOME Menu through the helper, lists and removes what it installed
 - Backs up the saves of games as ZIP files and restores them, without another save manager
+- One table of saves for each game, on the computer and the console, also before a game starts: HOME, nx2-flow and BreRun. Delete one, or copy one to HOME, with a copy first
 - Moves files and folders on the card to another folder, with undo
 - Games, Apps, Saves and the Store share one layout: search, a grid or a list, and sorting by a click on a column
 - Mods and Cheats are pages of their own. Both list games by name and cover; opening one shows a table of its mods or cheats

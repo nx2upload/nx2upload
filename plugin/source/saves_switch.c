@@ -54,12 +54,13 @@ uint32_t plat_saves(plat_save_info *out, int *n) {
     if (R_SUCCEEDED(rc)) names(out, *n);
     return rc;
 }
-uint32_t plat_save_size(const plat_save_info *i, uint64_t *data, uint64_t *journal) {
+uint32_t plat_save_size(const plat_save_info *i, uint64_t *data, uint64_t *journal, int64_t *saved) {
     FsSaveDataExtraData x;
     memset(&x, 0, sizeof x);
     Result rc = fsReadSaveDataFileSystemExtraDataBySaveDataSpaceId(&x, sizeof x, FsSaveDataSpaceId_User, i->id);
     *data = (u64)x.data_size;
     *journal = (u64)x.journal_size;
+    *saved = R_SUCCEEDED(rc) && x.timestamp > 1000000000 && x.timestamp < 9000000000 ? (s64)x.timestamp : 0;
     return rc;
 }
 uint32_t plat_save_open(const plat_save_info *i, bool write, plat_save **out) {

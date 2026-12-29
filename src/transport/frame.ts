@@ -22,14 +22,16 @@ export enum Cmd {
   HELLO = 1, STAT, LIST, MKDIR, PUT, GET, DEL, HASH, RENAME, QUIT,
   AUTH_BEGIN = 32, AUTH_PROVE, SYSINFO, LOG, COPY, PLUGINS, PLUGIN, CREATED, AWAKE, LANE, TITLE, SAVE, ALBUM, GAME, ROOM,
 }
-enum Save { LIST = 1, BACKUP, RESTORE, APP }
+enum Save { LIST = 1, BACKUP, RESTORE, APP, CLEAR, FOLDER, CARD }
 enum Album { LIST = 1, READ, DELETE }
 /** A game on the HOME Menu, as the helper lists it (plugin/source/games_switch.c). Sizes in bytes by place; update and dlc are parts of them. Times in seconds, 0: unknown. */
 export interface ConsoleGame { id: string; version: number; card: number; nand: number; sd: number; update: number; dlc: number; dlcs: number; changed: number; first: number; last: number; minutes: number; launches: number }
 /** A capture in the console's album, as the helper lists it (plugin/source/album_switch.c). t: YYYYMMDDHHMMSSII. */
 export interface AlbumEntry { id: string; app: string; t: string; video: boolean; size: number; card: boolean }
 /** type 1: one user's, 3: shared. undo: the save from before a restore is on the card. broken: that restore was cut off. fixed: never replaced. */
-export interface ConsoleSave { id: string; app: string; type: number; uid: string; user: string; bytes: number; undo: boolean; broken: boolean; fixed: boolean }
+export interface ConsoleSave { id: string; app: string; type: number; uid: string; user: string; bytes: number; /** Seconds since 1970, 0: unknown. */ saved?: number; undo: boolean; broken: boolean; fixed: boolean }
+/** A save on the card, of a game that nx2-flow or BreRun plays. path: its folder. user: "" when nobody noted it. Times in seconds, 0: unknown. */
+export interface CardSave { app: string; path: string; origin: "nx2-flow" | "BreRun"; user: string; bytes: number; made: number; saved: number }
 enum Title { BEGIN = 1, CONTENT, TICKET, COMMIT, ABORT, LIST, REMOVE }
 export const STORE = { user: 4, sd: 5 } as const;
 /** A title that the helper installed. installed = false: the install was cut off and can only be removed. */
@@ -423,6 +425,11 @@ export class Nx2dClient extends FrameClient {
   async albumDelete(id: string): Promise<void> { await this.album(Album.DELETE, id); }
   async appInfo(app: string): Promise<Buffer> { return (await this.save(Save.APP, "", app)).payload; }
   async saveBackup(id: string, archive: string): Promise<void> { await this.save(Save.BACKUP, archive, id); }
+  /** Empties a save. The helper keeps a copy, as for a restore. */
+  async saveClear(id: string): Promise<void> { await this.save(Save.CLEAR, "", id); }
+  /** Replaces a save with one from the card. */
+  async saveFrom(id: string, folder: string): Promise<void> { await this.save(Save.FOLDER, folder, id); }
+  async cardSaves(): Promise<CardSave[]> { return JSON.parse((await this.save(Save.CARD)).payload.toString("utf8")) as CardSave[]; }
   async saveRestore(id: string, archive: string): Promise<void> { await this.save(Save.RESTORE, archive, id); }
   private game(what: number, id = "0"): Promise<Response> {
     const h = this.request(Cmd.GAME, "", 0, 0, what);

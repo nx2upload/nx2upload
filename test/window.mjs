@@ -9,6 +9,7 @@ const connect = net.Socket.prototype.connect; net.Socket.prototype.connect = fun
 for (const d of ["/kaihen/plugins/nx2upload", "/config/nx2upload", "/games", "/other/deep"]) fs.mkdirSync(R + d, { recursive: true });
 fs.writeFileSync(R + "/kaihen/plugins/nx2upload/nx2upload.nso", "x"); fs.writeFileSync(R + "/config/nx2upload/token", "c".repeat(64));
 for (const f of ["one.txt", "two.txt", "three.txt"]) fs.writeFileSync(`${R}/${f}`, f);
+fs.mkdirSync(R + "/nx2-flow/0400000000010000/save", { recursive: true }); fs.writeFileSync(R + "/nx2-flow/0400000000010000/save/main.sav", "flow"); fs.mkdirSync(R + "/.saves/00000000000000a1/data", { recursive: true }); fs.writeFileSync(R + "/.saves/00000000000000a1/info", "0400000000010000 1 1048576 1048576 Ann"); fs.writeFileSync(R + "/.saves/00000000000000a1/data/main.sav", "home");
 fs.writeFileSync(U + "/local.txt", "from the computer"); for (const d of ["data", "out"]) fs.mkdirSync(`${U}/${d}`);
 app.setPath("userData", U + "/data"); app.setPath("home", U); fs.writeFileSync(U + "/data/settings.json", JSON.stringify({ backupDir: U + "/backups", downloadDir: U + "/downloads", autoUpdate: false }));
 process.env.NX2_USB_TCP = String(UP);
@@ -67,6 +68,10 @@ app.whenReady().then(async () => {
     await click("Store"); await until(() => js(`!!document.querySelector('button[aria-label="Store sources"]')`)); await js(`document.querySelector('button[aria-label="Store sources"]').click()`); ok("the store's sources open", await until(async () => (await dialogs()) === 1));
     await until(() => js(`![...document.querySelectorAll(".dialog button")].find(b=>b.textContent.includes("Add a source")||b.textContent.includes("Working"))?.disabled`)); await click("Add a source"); ok("a second dialog on top", await until(async () => (await dialogs()) === 2));
     await esc(); await sleep(200); ok("Escape closes only the top one", (await dialogs()) === 1, String(await dialogs())); await esc(); ok("and then the other", await until(async () => (await dialogs()) === 0));
+    // all saves of a game in one table
+    const table = () => js(`[...document.querySelectorAll(".dialog table.saves tbody tr")].map(r=>[...r.cells].slice(0,2).map(c=>c.innerText.split("\\n")[0]).join(" ")).join()`), inTable = (t) => js(`[...document.querySelectorAll(".dialog table.saves tbody tr")].find(r=>r.innerText.includes("nx2-flow"))?.querySelectorAll("button").forEach(b=>b.textContent===${JSON.stringify(t)}&&b.click())`);
+    await click("Saves"); await until(() => has("1 game")); fs.writeFileSync((process.env.SHOTS ?? U) + "/saves.png", (await w.webContents.capturePage()).toPNG()); await click("Open"); ok("HOME's save and nx2-flow's in one table", await until(async () => /nx2-flow/.test(await table()) && /Ann HOME/.test(await table())), await table()); fs.writeFileSync((process.env.SHOTS ?? U) + "/saves-table.png", (await w.webContents.capturePage()).toPNG());
+    await inTable("Delete"); await until(async () => (await dialogs()) === 2); await click("Delete"); ok("deleted: it leaves the table and stays on the card", await until(async () => there("/nx2-flow/0400000000010000/save-backups/0001/main.sav") && !/nx2-flow/.test(await table())), await table());
   } catch (e) { console.log("DRIVER", e.stack); bad++; }
   clearTimeout(limit); h.kill("SIGKILL"); console.log(bad ? "BAD " + bad : "window ALL OK"); app.exit(bad ? 1 : 0);
 });

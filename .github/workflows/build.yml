@@ -95,6 +95,9 @@ jobs:
       - run: mkdir -p shots && xvfb-run -a npm run test:window
         if: ${{ !cancelled() }}
         env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf, SHOTS: "${{ github.workspace }}/shots" }
+      - run: npm run test:saves
+        if: ${{ !cancelled() }}
+        env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf, SHOTS: "${{ github.workspace }}/shots" }
       - run: npm run test:fast
         if: ${{ !cancelled() }}
       - run: npm run test:usb

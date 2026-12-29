@@ -4,6 +4,7 @@
 #include "app.h"
 #include "../source/crypto.h"
 #include "gfx.h"
+#include "saves.h"
 #include "usb.h"
 #include <ctype.h>
 #include <stdarg.h>
@@ -40,10 +41,10 @@
 #define WARN RGB(226, 178, 86)
 #define BAD RGB(255, 143, 171)
 
-enum { P_HOME, P_GAMES, P_APPS, P_PLUGINS, P_LOG, PAGES };
-static const char *const TITLES[PAGES] = {"Home", "Games", "Apps", "kaiHEN", "Log"};
-enum { R_HELPER = 1, R_AUTO, R_SSH, R_FAST, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL };
-typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size; int64_t when; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
+enum { P_HOME, P_GAMES, P_SAVES, P_APPS, P_PLUGINS, P_LOG, PAGES };
+static const char *const TITLES[PAGES] = {"Home", "Games", "Saves", "Apps", "kaiHEN", "Log"};
+enum { R_HELPER = 1, R_AUTO, R_SSH, R_FAST, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL, R_SAVE, R_SAVED };
+typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size, id; int64_t when, made; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
 #define ROWS_MAX 256
 static row g_rows[ROWS_MAX];
 static int g_count, g_page, g_sel[PAGES], g_top[PAGES], g_focus; // g_focus 1: the page list has the cursor
@@ -52,15 +53,17 @@ enum { A_LIST, A_FILES, A_TRASH };
 static int g_ctl = -1; // the chosen button in the selected row, -1: the first one
 static int g_mode, g_sort, g_was; // g_was: the row to come back to
 static char g_dir[512];
+// The saves of one game, on the page Games (before it starts) or Saves.
+static struct { bool on, play; uint64_t id; char title[96], path[512]; int was, top; } g_tab;
 static bool g_dirty = true, g_over, g_dead, g_apps_cut;
 
 // ---- a question, or the result of something ----
 typedef struct { bool open; char title[96], text[512], b[5][24]; int count, sel, act[5]; char arg[512]; } dialog;
 static dialog g_dlg;
-enum { D_CLOSE, D_START, D_RESTART, D_STOP, D_AUTO, D_FAST, D_RELOAD, D_LAUNCH, D_PLAY, D_ASK, D_SAVE, D_SAVE1, D_SAVE2, D_NEW, D_REUSE, D_KEEP, D_FILES, D_DELETE, D_ONE, D_FOLDER, D_TRASH, D_GONE, D_BACK, D_INSTALL, D_END };
+enum { D_CLOSE, D_START, D_RESTART, D_STOP, D_AUTO, D_FAST, D_RELOAD, D_LAUNCH, D_PLAY, D_ASK, D_USE, D_TABLE, D_DROP, D_DROP2, D_HOME, D_HOME0, D_HOME1, D_HOME2, D_HOME3, D_FILES, D_DELETE, D_ONE, D_FOLDER, D_TRASH, D_GONE, D_BACK, D_INSTALL, D_END };
 
 // ---- one job at a time, on a thread of its own ----
-static struct { pthread_mutex_t lock; pthread_t t; bool running, done, reload, ok, dead, still; int act; char name[64], text[512]; uint64_t t0; uint32_t rc; } g_job = {.lock = PTHREAD_MUTEX_INITIALIZER};
+static struct { pthread_mutex_t lock; pthread_t t; bool running, done, reload, ok, dead, still; int act; uint64_t save; char name[128], text[512]; uint64_t t0; uint32_t rc; } g_job = {.lock = PTHREAD_MUTEX_INITIALIZER};
 #define RELOAD_LIMIT 90000
 
 // ---- what the console says ----
@@ -182,13 +185,19 @@ static void usb_log(void) {
     if (usb_state() != was) { was = usb_state(); g_next = 0; g_dirty = true; }
 }
 
+static void load(void);
 // ---- jobs ----
 static void *work(void *a) {
     (void)a;
     char text[512] = "";
     bool ok, dead = false, still = false;
     uint32_t rc = 0;
-    if (g_job.reload) {
+    if (g_job.save) {
+        const char *why = ask_helper(sys_helper_port(), g_job.act, g_job.save, g_job.act == ASK_FOLDER ? g_job.name : "");
+        ok = !why;
+        snprintf(text, sizeof text, "%s", why ? why : "");
+    }
+    else if (g_job.reload) {
         sys_usb(false, NULL); // a reload ends the services that the cable needs
         ok = sys_reload(text, sizeof text, &dead);
         if (!dead) sys_usb(true, usb_says);
@@ -199,10 +208,21 @@ static void *work(void *a) {
     pthread_mutex_unlock(&g_job.lock);
     return NULL;
 }
+static void job_go(void);
 static void job(bool reload, const char *name, int act) {
     if (g_job.running) return;
+    g_job.save = 0;
     g_job.reload = reload; g_job.act = act; g_job.done = false; g_job.running = true; g_job.t0 = sys_ms();
     snprintf(g_job.name, sizeof g_job.name, "%s", name);
+    job_go();
+}
+static void save_job(int what, uint64_t id, const char *folder) {
+    if (g_job.running || !id) return;
+    g_job.reload = false; g_job.act = what; g_job.save = id; g_job.done = false; g_job.running = true; g_job.t0 = sys_ms();
+    snprintf(g_job.name, sizeof g_job.name, "%s", folder);
+    job_go();
+}
+static void job_go(void) {
     pthread_attr_t at;
     pthread_attr_init(&at);
     pthread_attr_setstacksize(&at, 0x20000);
@@ -222,6 +242,12 @@ static void job_check(void) {
     g_dead = g_job.dead;
     g_next = 0;
     char m[400];
+    if (g_job.save) {
+        load();
+        if (!g_job.ok) tell("The save was not changed", g_job.text);
+        else tell(g_job.act == ASK_CLEAR ? "The save was deleted" : "The save is on HOME now", g_job.act == ASK_CLEAR ? "A copy is kept. Undo restore on the Saves page of nx2upload on your computer brings it back." : "The one that was there is kept. Undo restore on the Saves page of nx2upload on your computer brings it back.");
+        return;
+    }
     if (g_job.reload) { tell(g_job.ok ? "kaiHEN was reloaded" : "The reload did not work", g_job.text); return; }
     if (g_job.still) { snprintf(m, sizeof m, "%s was asked to close and still runs. Look again in a moment.", g_job.name); tell("Not finished yet", m); }
     else if (!g_job.ok) {
@@ -526,18 +552,20 @@ static bool copy_tree(const char *from, const char *to, int depth) {
     if (d) closedir(d);
     return ok;
 }
-// The next free folder in save-backups. Nothing in there is ever deleted or overwritten.
-static bool backup_name(uint64_t id, char *o, size_t n) {
+// The next free folder in save-backups or save-slots. Nothing in there is ever overwritten.
+#define BACKUPS "/save-backups"
+#define SLOTS "/save-slots" // saves that are not in use now, each a row in the table
+static bool backup_name(uint64_t id, const char *in, char *o, size_t n) {
     struct stat st;
     snprintf(o, n, "%s/nx2-flow", sys_root());
     mkdir(o, 0777);
     folder_of(id, "", o, n);
     mkdir(o, 0777);
-    folder_of(id, "/save-backups", o, n);
+    folder_of(id, in, o, n);
     mkdir(o, 0777);
     for (int i = 1; i < 10000; i++) {
         char w[32];
-        snprintf(w, sizeof w, "/save-backups/%04d", i);
+        snprintf(w, sizeof w, "%s/%04d", in, i);
         folder_of(id, w, o, n);
         if (stat(o, &st)) return true;
     }
@@ -548,26 +576,53 @@ static const char *backup_save(uint64_t id) {
     char now[600], tmp[600], to[600];
     folder_of(id, "/save", now, sizeof now);
     folder_of(id, "/save.new", tmp, sizeof tmp);
-    if (!backup_name(id, to, sizeof to) || !clear_tree(tmp, 17)) return "The backup folder on the SD card could not be prepared.";
+    if (!backup_name(id, BACKUPS, to, sizeof to) || !clear_tree(tmp, 17)) return "The backup folder on the SD card could not be prepared.";
     if (copy_tree(now, tmp, 17) && !rename(tmp, to)) return NULL;
     clear_tree(tmp, 17);
     return "The save could not be backed up. The SD card may be full.";
 }
-// Moves the loader's present save to the backups, so that the game starts without one.
+// Whose save it is. The loader does not know, so this app notes it beside the folder: save.who.
+static void who_set(const char *dir, const char *user) {
+    char p[620];
+    snprintf(p, sizeof p, "%s.who", dir);
+    if (!user[0]) { remove(p); return; }
+    FILE *f = fopen(p, "wb");
+    if (f) { fputs(user, f); fclose(f); }
+}
+static void who_get(const char *dir, char *o, size_t n) {
+    char p[620];
+    snprintf(p, sizeof p, "%s.who", dir);
+    FILE *f = fopen(p, "rb");
+    size_t k = f ? fread(o, 1, n - 1, f) : 0;
+    if (f) fclose(f);
+    o[k] = '\0';
+    o[strcspn(o, "\r\n")] = '\0';
+}
+static bool move_save(const char *from, const char *to) { // with its note
+    char a[620], b[620];
+    if (rename(from, to)) return false;
+    snprintf(a, sizeof a, "%s.who", from);
+    snprintf(b, sizeof b, "%s.who", to);
+    remove(b);
+    rename(a, b);
+    return true;
+}
+// Moves the loader's present save out of the way. It stays in the table, as one that is not in use.
 static const char *set_aside(uint64_t id, char *old, size_t n) {
     char now[600];
     struct stat st;
     old[0] = '\0';
     folder_of(id, "/save", now, sizeof now);
     if (stat(now, &st)) return NULL;
-    if (backup_name(id, old, n) && !rename(now, old)) return NULL;
+    if (!has_files(now)) return clear_tree(now, 17) ? NULL : "An empty save on the SD card could not be removed.";
+    if (backup_name(id, SLOTS, old, n) && move_save(now, old)) return NULL;
     old[0] = '\0';
-    return "The save on the SD card could not be moved to the backups.";
+    return "The save on the SD card could not be put aside.";
 }
 // Copies a save of the console to where the loader looks.
 static const char *take_save(const sys_save *s) {
     char src[600], tmp[600], now[600], old[600];
-    if (!backup_name(s->app, old, sizeof old)) return "The backup folder on the SD card could not be prepared.";
+    if (!backup_name(s->app, SLOTS, old, sizeof old)) return "The backup folder on the SD card could not be prepared.";
     folder_of(s->app, "/save.new", tmp, sizeof tmp);
     folder_of(s->app, "/save", now, sizeof now);
     if (!clear_tree(tmp, 17)) return "An unfinished copy on the SD card could not be removed.";
@@ -578,9 +633,33 @@ static const char *take_save(const sys_save *s) {
     if (!has_files(tmp)) { clear_tree(tmp, 17); return "The console's save is empty."; }
     const char *why = set_aside(s->app, old, sizeof old);
     if (why) { clear_tree(tmp, 17); return why; }
-    if (!rename(tmp, now)) return NULL;
-    if (old[0]) rename(old, now);
+    if (!rename(tmp, now)) { who_set(now, s->user); return NULL; }
+    if (old[0]) move_save(old, now);
     return "The copy could not be put in place.";
+}
+// The same with BreRun's save, which stays where it is.
+static const char *copy_save(uint64_t id, const char *src) {
+    char tmp[600], now[600], old[600];
+    folder_of(id, "/save.new", tmp, sizeof tmp);
+    folder_of(id, "/save", now, sizeof now);
+    if (!backup_name(id, SLOTS, old, sizeof old)) return "The backup folder on the SD card could not be prepared.";
+    if (!clear_tree(tmp, 17)) return "An unfinished copy on the SD card could not be removed.";
+    if (!copy_tree(src, tmp, 17)) { clear_tree(tmp, 17); return "The save could not be copied. The SD card may be full."; }
+    const char *why = set_aside(id, old, sizeof old);
+    if (why) { clear_tree(tmp, 17); return why; }
+    if (!rename(tmp, now)) { who_set(now, ""); return NULL; }
+    if (old[0]) move_save(old, now);
+    return "The copy could not be put in place.";
+}
+// Puts a save that was set aside back to where the loader looks.
+static const char *use_slot(uint64_t id, const char *dir) {
+    char now[600], old[600];
+    folder_of(id, "/save", now, sizeof now);
+    const char *why = set_aside(id, old, sizeof old);
+    if (why) return why;
+    if (move_save(dir, now)) return NULL;
+    if (old[0]) move_save(old, now);
+    return "The save could not be put in place.";
 }
 // One line of the loader's game.cfg. Every other line stays.
 static bool cfg_set(uint64_t id, const char *key, const char *value) {
@@ -614,8 +693,6 @@ static void scan_all(void) {
     static const char *const DIRS[] = {"", "/games", "/nx2-flow/games", "/switch/seedswap/nsp", "/seedswap/nsp", "/switch/KaiDump/dumps"};
     for (size_t i = 0; i < sizeof DIRS / sizeof *DIRS; i++) scan_games(DIRS[i], i ? 1 : 0);
 }
-static sys_save g_saves[8];
-static int g_nsaves;
 // ---- export ----
 static bool wordy(char c) { return isalnum((unsigned char)c) || (unsigned char)c >= 0x80; }
 static size_t address_at(const char *p) { // the length of an IPv4 address here, or 0
@@ -668,38 +745,163 @@ static void export_logs(void) {
     if (ok) snprintf(text, sizeof text, "Saved on the SD card as\n%s\nUser names and network addresses are taken out. Names of games and files are in it.", path);
     tell(ok ? "Logs exported" : "The logs were not exported", ok ? text : "The file could not be written. The SD card may be full.");
 }
-// The console's saves of a game that have something in them. The console also keeps an entry for a game that was
-// only opened, or whose save was deleted. unread: how many could not be opened to look.
-static int real_saves(uint64_t id, sys_save *s, int max, int *unread) {
-    int n = sys_saves(id, s, max), k = 0;
-    *unread = 0;
-    for (int i = 0; i < n; i++) {
-        char dir[600];
-        uint32_t rc = sys_save_open(&s[i], dir, sizeof dir);
-        bool any = !rc && has_files(dir);
-        if (!rc) sys_save_close(); else ++*unread;
-        if (!any) note("save %d of %016llx is left out: %s (0x%x)", i + 1, (unsigned long long)id, rc ? "it did not open" : "empty", (unsigned)rc);
-        else { sys_save x = s[i]; s[k++] = x; }
+// ---- the saves of a game, in a table ----
+#define CIV7 0x0100C3601518C000ull // its save starts kaiHEN: it is never changed
+typedef struct { uint64_t size; int64_t made, saved; int files; } tree;
+static void measure(const char *dir, int depth, tree *t) {
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        char p[900];
+        struct stat s;
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || snprintf(p, sizeof p, "%s/%s", dir, e->d_name) >= (int)sizeof p || stat(p, &s)) continue;
+        if (S_ISDIR(s.st_mode)) { if (depth) measure(p, depth - 1, t); continue; }
+        int64_t made = s.st_ctime && s.st_ctime < s.st_mtime ? (int64_t)s.st_ctime : (int64_t)s.st_mtime;
+        if (!t->files++ || made < t->made) t->made = made;
+        if ((int64_t)s.st_mtime > t->saved) t->saved = (int64_t)s.st_mtime;
+        t->size += (uint64_t)s.st_size;
     }
-    return k;
+    if (d) closedir(d);
 }
+// "28 Dec 21:40" where the console is, or "28 Dec 2025"
+static void day(int64_t t, bool clock, char *o, size_t n) {
+    int64_t here = 0;
+    struct tm m, now;
+    snprintf(o, n, "-");
+    if (t < 1000000000) return;
+    time_t utc = time(NULL), x = (time_t)t, y = utc;
+    if (sys_local_time(&here)) { x += (time_t)((here - (int64_t)utc + (here > (int64_t)utc ? 450 : -450)) / 900 * 900); y = (time_t)here; }
+    if (!gmtime_r(&x, &m) || !gmtime_r(&y, &now)) return;
+    strftime(o, n, !clock || m.tm_year != now.tm_year ? "%d %b %Y" : "%d %b %H:%M", &m);
+}
+static const char *const BRERUN[] = {"/switch/nx2-brerun/contents", "/iz2s/modules/nx2-brerun/contents"};
+static void key_dir(const char *key, char *o, size_t n) { // key: "/save", "/save-slots/0001", or "brerun:0:1" for BreRun's slot 1
+    if (strncmp(key, "brerun:", 7)) folder_of(g_tab.id, key, o, n);
+    else snprintf(o, n, "%s%s/%016llX/saves/direct/slot-%c", sys_root(), BRERUN[key[7] == '1'], (unsigned long long)g_tab.id, key[9]);
+}
+static void flow_row(const char *key, bool used) {
+    char dir[600], who[64];
+    tree t = {0};
+    key_dir(key, dir, sizeof dir);
+    measure(dir, 17, &t);
+    if (!t.files) return; // games leave empty folders: those are no save
+    who_get(dir, who, sizeof who);
+    row *r = add(R_SAVE, -1, who[0] ? who : key[0] == 'b' ? "BreRun" : "Unknown user", "");
+    if (!r) return;
+    snprintf(r->path, sizeof r->path, "%s", key);
+    if (key[0] == 'b' && !who[0]) snprintf(r->title, sizeof r->title, "Slot %c", key[9]);
+    snprintf(r->ver, sizeof r->ver, key[0] == 'b' ? "BreRun" : "nx2-flow");
+    r->size = t.size; r->made = t.made; r->when = t.saved; r->sw = -1; r->act = used;
+}
+static sys_save g_home[8]; // the console's own saves in the table
+static int by_saved(const void *a, const void *b) { const row *x = a, *y = b; return x->when != y->when ? (x->when < y->when ? 1 : -1) : y->act - x->act; }
+static void table_rows(void) {
+    int unread = 0, n = sys_saves(g_tab.id, g_home, 8);
+    flow_row("/save", true);
+    char dir[600];
+    folder_of(g_tab.id, SLOTS, dir, sizeof dir);
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    while (d && (e = readdir(d))) if (strlen(e->d_name) == 4 && strspn(e->d_name, "0123456789") == 4) { char k[40]; snprintf(k, sizeof k, SLOTS "/%.4s", e->d_name); flow_row(k, false); }
+    if (d) closedir(d);
+    for (int i = 0; i < 2; i++) for (int k = 1; k < 10; k++) { char w[16]; snprintf(w, sizeof w, "brerun:%d:%d", i, k); flow_row(w, false); }
+    for (int i = 0; i < n; i++) { // the console also keeps an entry for a game that was only opened, or whose save was deleted
+        uint32_t rc = sys_save_open(&g_home[i], dir, sizeof dir);
+        bool any = !rc && has_files(dir);
+        if (!rc) sys_save_close(); else unread++;
+        if (!any) { note("save %d of %016llx is left out: %s (0x%x)", i + 1, (unsigned long long)g_tab.id, rc ? "it did not open" : "empty", (unsigned)rc); continue; }
+        row *r = add(R_SAVE, -1, g_home[i].user, "");
+        if (!r) break;
+        snprintf(r->path, sizeof r->path, "home:%d", i);
+        snprintf(r->ver, sizeof r->ver, "HOME");
+        r->size = g_home[i].bytes; r->when = g_home[i].saved;
+    }
+    qsort(g_rows, (size_t)g_count, sizeof *g_rows, by_saved);
+    for (int i = 0; i < g_count; i++) {
+        row *r = &g_rows[i];
+        char s[32];
+        size_text(r->size, s, sizeof s);
+        bool newest = !i && g_count > 1 && r->when;
+        snprintf(r->text, sizeof r->text, "%s%s%s", s, newest ? ",  newest" : "", r->act ? ",  last played here" : "");
+        if (newest) r->tone = GOOD;
+    }
+    if (g_tab.play) {
+        row *r = add(R_SAVE, -1, "Start without a save", g_count ? "The others stay in this list" : unread ? "The console has a save that cannot be read now" : "There is no save of this game yet");
+        if (r) snprintf(r->path, sizeof r->path, "none");
+    }
+}
+static void table_open(uint64_t id, const char *title, const char *path) {
+    g_tab.was = g_sel[g_page]; g_tab.top = g_top[g_page];
+    g_tab.on = true; g_tab.play = path[0] != 0; g_tab.id = id;
+    snprintf(g_tab.title, sizeof g_tab.title, "%.95s", title);
+    snprintf(g_tab.path, sizeof g_tab.path, "%s", path);
+    g_sel[g_page] = g_top[g_page] = 0;
+    g_ctl = -1; g_focus = 0;
+    load();
+}
+static void table_close(void) { g_tab.on = false; g_ctl = -1; load(); g_sel[g_page] = g_tab.was < g_count ? g_tab.was : 0; g_top[g_page] = g_tab.top; }
 static void ask_save(const char *path, const char *name) {
-    char q[96], now[600], t[512], arg[512];
     uint64_t id = id_of(path);
-    snprintf(arg, sizeof arg, "%s", path);
-    snprintf(q, sizeof q, "Play %.80s?", name);
-    folder_of(id, "/save", now, sizeof now);
-    bool mine = id && has_files(now);
-    int unread = 0;
-    g_nsaves = real_saves(id, g_saves, 8, &unread);
-    snprintf(t, sizeof t, "%sIf the screen stays black, hold the power button.",
-             g_nsaves || mine ? "You already have a save for this game. If you reuse it, it is backed up first. If you start new, it is kept.\n" :
-             unread ? "The console has a save for this game that cannot be read now, so it is not offered.\n" : "");
-    ask(q, t);
-    choice(g_nsaves || mine ? "Start new" : "Start game", D_NEW);
-    if (g_nsaves || mine) { choice("Reuse existing", D_REUSE); g_dlg.sel = 1; }
-    choice("Cancel", D_CLOSE);
-    snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", arg);
+    char t[96], p[512];
+    snprintf(t, sizeof t, "%.95s", name);
+    snprintf(p, sizeof p, "%s", path);
+    if (id) { table_open(id, t, p); return; }
+    ask("Play it without a save?", "The name of this file has no title ID, so its saves cannot be told apart. If the screen stays black, hold the power button.");
+    choice("Play", D_PLAY); choice("Cancel", D_CLOSE);
+    snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", p);
+}
+// The page Saves: the games that have one. Their names: names.txt comes from the computer, KaiCheat notes those it saw.
+static void name_of(uint64_t id, char *o, size_t n) {
+    static char *names;
+    char k[20], p[80];
+    if (!names) names = slurp(CONFIG "/names.txt", 1 << 20, NULL);
+    snprintf(k, sizeof k, "%016llx ", (unsigned long long)id);
+    char *l = names ? strstr(names, k) : NULL;
+    if (l) { snprintf(o, n, "%.*s", (int)strcspn(l + 17, "\r\n"), l + 17); return; }
+    snprintf(p, sizeof p, "/kaihen/kaicheat/games/%016llX.name", (unsigned long long)id);
+    char *j = slurp(p, 200, NULL);
+    if (j) j[strcspn(j, "\r\n")] = '\0';
+    if (j && *j) snprintf(o, n, "%s", j); else snprintf(o, n, "Game %016llX", (unsigned long long)id);
+    free(j);
+}
+static void game_row(uint64_t id, int from) { // 1 HOME, 2 nx2-flow, 4 BreRun
+    row *r = NULL;
+    for (int i = 0; i < g_count && !r; i++) if (g_rows[i].id == id) r = &g_rows[i];
+    if (!r) {
+        char t[128];
+        name_of(id, t, sizeof t);
+        if (!(r = add(R_SAVED, -1, t, ""))) return;
+        r->id = id;
+        snprintf(r->button, sizeof r->button, "Open");
+    }
+    r->act |= from;
+    snprintf(r->text, sizeof r->text, "%s%s%s", r->act & 1 ? "HOME" : "", r->act & 2 ? (r->act & 1 ? ",  nx2-flow" : "nx2-flow") : "", r->act & 4 ? (r->act & 3 ? ",  BreRun" : "BreRun") : "");
+}
+static void saved_rows(void) {
+    uint64_t *l = malloc(ROWS_MAX * sizeof *l);
+    int n = l ? sys_save_games(l, ROWS_MAX) : 0;
+    for (int i = 0; i < n; i++) game_row(l[i], 1);
+    free(l);
+    DIR *d = opendir(full("/nx2-flow"));
+    struct dirent *e;
+    while (d && (e = readdir(d))) if (strlen(e->d_name) == 16 && strspn(e->d_name, "0123456789abcdefABCDEF") == 16) {
+        uint64_t id = strtoull(e->d_name, NULL, 16);
+        char p[600], q[600];
+        folder_of(id, "/save", p, sizeof p);
+        folder_of(id, SLOTS, q, sizeof q);
+        if (has_files(p) || has_files(q)) game_row(id, 2);
+    }
+    if (d) closedir(d);
+    for (int i = 0; i < 2; i++) {
+        if (!(d = opendir(full(BRERUN[i])))) continue;
+        while ((e = readdir(d))) if (strlen(e->d_name) == 16 && strspn(e->d_name, "0123456789abcdefABCDEF") == 16) {
+            char p[600];
+            snprintf(p, sizeof p, "%s%s/%.16s/saves/direct", sys_root(), BRERUN[i], e->d_name);
+            if (has_files(p)) game_row(strtoull(e->d_name, NULL, 16), 4);
+        }
+        closedir(d);
+    }
+    qsort(g_rows, (size_t)g_count, sizeof *g_rows, by_title);
 }
 static void plugin_text(row *r) {
     int st = sys_plugin_state(r->path);
@@ -912,7 +1114,9 @@ static void load(void) { // the rows of a page
     g_apps_cut = false;
     g_dirty = true;
     if (g_page == P_HOME) { home_files(); home_rows(); }
-    if (g_page == P_GAMES) {
+    if (g_tab.on) table_rows();
+    else if (g_page == P_SAVES) saved_rows();
+    else if (g_page == P_GAMES) {
         g_keys = is_file("/switch/prod.keys");
         g_compat = is_file("/nx2-flow/compat/compat0.nso.zst");
         scan_all();
@@ -948,7 +1152,7 @@ static void load(void) { // the rows of a page
     }
     if (g_sel[g_page] >= g_count) g_sel[g_page] = g_count ? g_count - 1 : 0;
 }
-static void open_page(int p) { if (p >= 0 && p < PAGES && p != g_page) { g_page = p; if (g_mode) g_sel[P_APPS] = g_was; g_mode = A_LIST; load(); } }
+static void open_page(int p) { if (p >= 0 && p < PAGES && p != g_page) { if (g_tab.on) { g_tab.on = false; g_sel[g_page] = g_tab.was; g_top[g_page] = g_tab.top; } g_page = p; if (g_mode) g_sel[P_APPS] = g_was; g_mode = A_LIST; load(); } }
 static void apps_mode(int m) { g_ctl = -1; if (!g_mode) g_was = g_sel[P_APPS]; g_mode = m; g_sel[P_APPS] = m ? 0 : g_was; g_top[P_APPS] = 0; load(); }
 static void apps_back(void) { // one folder up, or to the list
     char *c = g_mode == A_FILES ? strrchr(g_dir, '/') : NULL;
@@ -1066,7 +1270,7 @@ static void arrived(void) {
 // ---- what a row does ----
 static void act(int a, const char *arg) {
     static const char *const DOES[D_END] = {[D_START] = "start", [D_RESTART] = "restart", [D_STOP] = "stop", [D_AUTO] = "start with kaiHEN, change", [D_FAST] = "faster transfers, change", [D_RELOAD] = "reload kaiHEN", [D_LAUNCH] = "open", [D_PLAY] = "play",
-        [D_SAVE] = "use the console's save", [D_SAVE1] = "use the console's save", [D_SAVE2] = "use the console's save", [D_NEW] = "start new", [D_REUSE] = "reuse a save", [D_KEEP] = "use the save played here",
+        [D_USE] = "play with the save", [D_DROP2] = "delete the save", [D_HOME0] = "copy to HOME", [D_HOME1] = "copy to HOME", [D_HOME2] = "copy to HOME", [D_HOME3] = "copy to HOME",
         [D_TRASH] = "move to the trash", [D_GONE] = "delete for good", [D_BACK] = "put back", [D_INSTALL] = "install the helper"};
     if (a > D_CLOSE && a < D_END && DOES[a]) note("%s: %s", DOES[a], arg);
     g_dlg.open = false;
@@ -1086,33 +1290,61 @@ static void act(int a, const char *arg) {
     }
     if (a == D_FAST) { fast_turn(); return; }
     if (a == D_AUTO) { if (!auto_set(arg, !auto_get(arg))) tell("This could not be saved", "The SD card is full, or the plugin's toolbox.json cannot be changed."); load(); }
-    if (a == D_ASK || a == D_NEW || a == D_REUSE || a == D_KEEP || (a >= D_SAVE && a <= D_SAVE2)) {
-        char path[512], now[600], old[600];
-        snprintf(path, sizeof path, "%s", arg);
-        uint64_t id = id_of(path);
-        if (a == D_ASK) { ask_save(path, "it anyway"); return; }
-        if (a == D_REUSE) {
-            folder_of(id, "/save", now, sizeof now);
-            bool mine = has_files(now);
-            int users = g_nsaves < 3 ? g_nsaves : 3;
-            if (mine + users > 1) {
-                ask("Which save?", mine ? "\"Played here\" is from the last time you played this game in nx2upload. The others are the console's own. nx2upload plays a copy, so those do not change." : "The console has one for each of these users. nx2upload plays a copy, so the console's own does not change.");
-                if (mine) choice("Played here", D_KEEP);
-                for (int i = 0; i < users; i++) choice(g_saves[i].user, D_SAVE + i);
-                choice("Cancel", D_CLOSE);
-                snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", path);
-                return;
-            }
-            a = mine ? D_KEEP : D_SAVE;
-        }
-        const char *why = NULL;
-        if (a == D_NEW) why = id ? set_aside(id, old, sizeof old) : NULL;
+    if (a == D_ASK) { char p[512], t[96]; snprintf(p, sizeof p, "%s", arg); snprintf(t, sizeof t, "%.95s", g_sel[P_GAMES] < g_count ? g_rows[g_sel[P_GAMES]].title : ""); ask_save(p, t); return; }
+    if (a == D_USE) { // start the game with this row of the table
+        char k[40], dir[600], old[600], path[512];
+        const char *why;
+        snprintf(k, sizeof k, "%.39s", arg);
+        snprintf(path, sizeof path, "%s", g_tab.path);
+        key_dir(k, dir, sizeof dir);
+        if (!strcmp(k, "none")) why = set_aside(g_tab.id, old, sizeof old);
         else {
-            if (a != D_KEEP) why = take_save(&g_saves[a - D_SAVE]);
-            if (!why) why = backup_save(id);
+            why = !strncmp(k, "home:", 5) ? take_save(&g_home[atoi(k + 5) & 7]) : !strncmp(k, "brerun:", 7) ? copy_save(g_tab.id, dir) : strcmp(k, "/save") ? use_slot(g_tab.id, dir) : NULL;
+            if (!why) why = backup_save(g_tab.id);
         }
-        if (why) { tell("The game was not started", why); return; }
+        if (why) { load(); tell("The game was not started", why); return; }
         act(D_PLAY, path);
+        return;
+    }
+    if (a == D_DROP) {
+        bool home = !strncmp(arg, "home:", 5);
+        char k[40], t[300];
+        snprintf(k, sizeof k, "%.39s", arg);
+        if (home) snprintf(t, sizeof t, "This is the console's own save of %.60s. The game starts from the beginning afterwards. A copy is kept, and Undo restore in nx2upload on your computer brings it back.", g_home[atoi(k + 5) & 7].user);
+        else snprintf(t, sizeof t, "It moves to the folder save-backups of this game on the SD card, and leaves this list.");
+        ask("Delete this save?", t);
+        choice("Delete", D_DROP2); choice("Cancel", D_CLOSE);
+        g_dlg.sel = 1;
+        snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", k);
+        return;
+    }
+    if (a == D_DROP2) {
+        char k[40], dir[600], to[600];
+        snprintf(k, sizeof k, "%.39s", arg);
+        if (!strncmp(k, "home:", 5)) { save_job(ASK_CLEAR, g_home[atoi(k + 5) & 7].id, ""); return; }
+        folder_of(g_tab.id, k, dir, sizeof dir);
+        bool ok = backup_name(g_tab.id, BACKUPS, to, sizeof to) && move_save(dir, to);
+        load();
+        if (g_sel[g_page] >= g_count) g_sel[g_page] = g_count ? g_count - 1 : 0;
+        if (!ok) tell("The save was not deleted", "It could not be moved on the SD card.");
+        return;
+    }
+    if (a == D_HOME) { // whose save on HOME?
+        char k[40];
+        snprintf(k, sizeof k, "%.39s", arg);
+        int n = sys_saves(g_tab.id, g_home, 8);
+        if (!n) { tell("HOME has no save of this game", "Start the game once from the HOME Menu, so that the console makes one. Then copy yours."); return; }
+        ask("Copy it to HOME?", "It replaces the console's own save of this user. That one is kept, and Undo restore in nx2upload on your computer brings it back.");
+        for (int i = 0; i < n && i < 4; i++) choice(g_home[i].user, D_HOME0 + i);
+        choice("Cancel", D_CLOSE);
+        g_dlg.sel = g_dlg.count - 1;
+        snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", k);
+        return;
+    }
+    if (a >= D_HOME0 && a <= D_HOME3) {
+        char p[600];
+        key_dir(arg, p, sizeof p);
+        save_job(ASK_FOLDER, g_home[a - D_HOME0].id, p + strlen(sys_root()));
         return;
     }
     if (a == D_PLAY && id_of(arg)) {
@@ -1156,6 +1388,13 @@ static int controls(const row *r, control *c) {
     bool self = !strcasecmp(r->path, HELPER);
     if (r->what == R_HELPER && r->act) { c[n++] = (control){"Restart", D_RESTART, 1}; c[n++] = (control){"Stop", D_STOP, 0}; }
     if (r->what == R_APP) { c[n++] = (control){"Launch", D_LAUNCH, 2}; c[n++] = (control){"Files", D_FILES, 1}; c[n++] = (control){"Delete", D_DELETE, 0}; }
+    if (r->what == R_SAVE) {
+        bool none = !strcmp(r->path, "none"), home = !strncmp(r->path, "home:", 5);
+        if (g_tab.play) c[n++] = (control){"Play", D_USE, 2};
+        if (!none && !home && g_tab.id != CIV7) c[n++] = (control){"To HOME", D_HOME, 1};
+        if (!none && r->path[0] != 'b' && !(home && g_tab.id == CIV7)) c[n++] = (control){"Delete", D_DROP, 0};
+        return n;
+    }
     if (r->what == R_TRASHED) { c[n++] = (control){"Put back", D_BACK, 1}; c[n++] = (control){"Delete", D_GONE, 0}; }
     if (r->what != R_PLUGIN) return n;
     c[n++] = (control){"With kaiHEN", D_AUTO, 2};
@@ -1248,6 +1487,7 @@ static void press(row *r) {
         g_dlg.sel = 1;
         snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", r->path);
         break;
+    case R_SAVED: { char w[128]; snprintf(w, sizeof w, "%s", r->title); table_open(r->id, w, ""); break; }
     case R_FILE: if (r->act) { snprintf(g_dir, sizeof g_dir, "%s", r->path); g_sel[P_APPS] = g_top[P_APPS] = 0; load(); } break;
     case R_GAME: {
         unsigned mb = sys_memory_mb();
@@ -1275,7 +1515,7 @@ static void press(row *r) {
 #define X0 (NAV_W + 36)
 #define W0 (SCREEN_W - X0 - 36)
 #define ROW_H 74
-static int list_y(void) { return g_page == P_HOME ? 296 : g_page == P_APPS ? 124 : 96; }
+static int list_y(void) { return g_page == P_HOME ? 296 : g_page == P_APPS || g_tab.on ? 124 : 96; }
 #define SORT_RECT ((rect){X0 + W0 - 296, 24, 172, 44})
 #define TRASH_RECT ((rect){X0 + W0 - 112, 24, 112, 44})
 #define STRIP_H 58
@@ -1430,6 +1670,7 @@ bool app_step(sys_input in) {
         return !g_over;
     }
     if (in.keys & KEY_PLUS) return false;
+    if (g_tab.on && (in.keys & KEY_B || (in.tap && in_rect(TRASH_RECT, in.x, in.y)))) { table_close(); return true; }
     if (g_page == P_APPS) {
         bool x = in.keys & KEY_X || (in.tap && in_rect(SORT_RECT, in.x, in.y)), y = in.keys & KEY_Y || (in.tap && in_rect(TRASH_RECT, in.x, in.y));
         if (g_mode && (in.keys & KEY_B || y)) { apps_back(); return true; }
@@ -1584,10 +1825,20 @@ static void draw_rows(void) {
             gfx_text((float)right - 194, b.y + b.h / 2, 18, DIM, 96, r->ver);
             right -= 206;
         }
+        if (r->what == R_SAVE && r->ver[0]) { // user and size, origin, created, last saved
+            char s[32];
+            int e = b.x + b.w - 22 - 372;
+            day(r->when, true, s, sizeof s);
+            gfx_text((float)e - 118, b.y + b.h / 2, 17, INK, 112, s);
+            day(r->made, false, s, sizeof s);
+            gfx_text((float)e - 238, b.y + b.h / 2, 17, DIM, 112, s);
+            gfx_text((float)e - 330, b.y + b.h / 2, 17, DIM, 84, r->ver);
+            right = e - 340;
+        }
         gfx_text((float)x, b.y + 21, 22, INK, right - x, r->title);
         gfx_text((float)x, b.y + 47, 17, r->tone, right - x, r->text);
     }
-    if (!g_count) gfx_text(X0, list_y() + 30, 20, DIM, W0, g_page == P_APPS ? g_mode == A_TRASH ? "No app is in the trash." : g_mode ? "This folder is empty." : "No homebrew was found in /switch." : g_page == P_GAMES ? "No NUP, NSP or XCI was found. Send one to /games from your computer." : "No plugins were found.");
+    if (!g_count) gfx_text(X0, list_y() + 30, 20, DIM, W0, g_page == P_APPS ? g_mode == A_TRASH ? "No app is in the trash." : g_mode ? "This folder is empty." : "No homebrew was found in /switch." : g_tab.on ? "There is no save of this game." : g_page == P_SAVES ? "There are no saves yet." : g_page == P_GAMES ? "No NUP, NSP or XCI was found. Send one to /games from your computer." : "No plugins were found.");
     if (all < g_count) {
         row *r = &g_rows[all];
         rect b = row_rect(all);
@@ -1636,7 +1887,16 @@ void app_draw(uint32_t *px, size_t stride) {
         gfx_text((float)r.x + 20, r.y + r.h / 2, 21, i == g_page ? ACCENT_INK : INK, 0, TITLES[i]);
     }
     { char t[40]; snprintf(t, sizeof t, "Version %.20s", sys_version()); gfx_text(30, SCREEN_H - 29, 16, DIM, 0, t); }
-    gfx_text(X0, 48, 28, INK, 0, TITLES[g_page]);
+    gfx_text(X0, 48, 28, INK, g_tab.on ? W0 - 130 : 0, g_tab.on ? g_tab.title : TITLES[g_page]);
+    if (g_tab.on) {
+        int e = X0 + W0 - 22 - 372;
+        gfx_text(X0 + 22, 104, 16, DIM, 0, g_tab.play ? "Play with which save?" : "User");
+        gfx_text((float)e - 330, 104, 16, DIM, 0, "Origin");
+        gfx_text((float)e - 238, 104, 16, DIM, 0, "Created");
+        gfx_text((float)e - 118, 104, 16, DIM, 0, "Last saved");
+        gfx_round(TRASH_RECT, 9, LINE);
+        gfx_center(TRASH_RECT.x + TRASH_RECT.w / 2, TRASH_RECT.y + TRASH_RECT.h / 2, 18, INK, 0, "Back");
+    }
     if (g_page == P_APPS) {
         static const char *const SORTS[] = {"Sort: name", "Sort: size", "Sort: newest"};
         if (g_apps_cut) gfx_text(X0 + 90, 50, 17, WARN, 0, "Only the first 256 are listed");
@@ -1653,7 +1913,7 @@ void app_draw(uint32_t *px, size_t stride) {
     float x = X0;
     if (g_page != P_LOG && g_count) x = hint(x, "A", "Choose");
     if (g_page == P_APPS && !g_mode) x = hint(hint(x, "X", "Sort"), "Y", "Trash");
-    if (g_page == P_APPS && g_mode) x = hint(x, "B", "Back");
+    if ((g_page == P_APPS && g_mode) || g_tab.on) x = hint(x, "B", "Back");
     if (g_page == P_LOG) {
         gfx_round(EXPORT_RECT, 9, ACCENT);
         gfx_center(EXPORT_RECT.x + EXPORT_RECT.w / 2, EXPORT_RECT.y + EXPORT_RECT.h / 2, 20, INK, EXPORT_RECT.w - 16, "Export logs");
@@ -1667,7 +1927,7 @@ void app_draw(uint32_t *px, size_t stride) {
         rect d = dlg_rect();
         gfx_round(d, 16, CARD);
         char t[160];
-        snprintf(t, sizeof t, g_job.reload ? "Reloading kaiHEN" : g_job.act == ACT_STOP ? "Stopping %s" : g_job.act == ACT_RESTART ? "Restarting %s" : "Starting %s", g_job.name);
+        snprintf(t, sizeof t, g_job.save ? (g_job.act == ASK_CLEAR ? "Deleting the save" : "Copying the save to HOME") : g_job.reload ? "Reloading kaiHEN" : g_job.act == ACT_STOP ? "Stopping %s" : g_job.act == ACT_RESTART ? "Restarting %s" : "Starting %s", g_job.name);
         gfx_center(d.x + d.w / 2, d.y + 110, 30, INK, d.w - 60, t);
         gfx_center(d.x + d.w / 2, d.y + 160, 20, DIM, d.w - 60, g_job.reload ? "This can take a minute. Do not turn the console off." : "This takes a few seconds.");
         for (int i = 0; i < 3; i++) gfx_round((rect){d.x + d.w / 2 - 34 + i * 28, d.y + 220, 12, 12}, 6, (int)(sys_ms() / 300 % 3) == i ? ACCENT : LINE);

@@ -4,6 +4,7 @@
 #include "app.h"
 #include "gfx.h"
 #include "usb.h"
+#include "../source/server.h"
 #include <kaihen.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -164,6 +165,11 @@ int sys_saves(uint64_t app, sys_save *out, int max) {
         if (b.application_id != app || b.save_data_type != FsSaveDataType_Account || b.save_data_index || b.save_data_rank) continue;
         memset(&out[n], 0, sizeof out[n]);
         out[n].app = app;
+        out[n].id = b.save_data_id;
+        out[n].bytes = b.size;
+        FsSaveDataExtraData x;
+        memset(&x, 0, sizeof x);
+        if (R_SUCCEEDED(fsReadSaveDataFileSystemExtraDataBySaveDataSpaceId(&x, sizeof x, FsSaveDataSpaceId_User, b.save_data_id)) && x.timestamp > 1000000000 && x.timestamp < 9000000000) out[n].saved = (int64_t)x.timestamp;
         memcpy(out[n++].uid, &b.uid, 16);
     }
     fsSaveDataInfoReaderClose(&r);
@@ -181,6 +187,22 @@ int sys_saves(uint64_t app, sys_save *out, int max) {
     if (names) accountExit();
     return n;
 }
+int sys_save_games(uint64_t *o, int max) {
+    FsSaveDataInfoReader r;
+    FsSaveDataInfo b;
+    s64 got = 0;
+    int n = 0;
+    if (R_FAILED(fsOpenSaveDataInfoReader(&r, FsSaveDataSpaceId_User))) return 0;
+    while (n < max && R_SUCCEEDED(fsSaveDataInfoReaderRead(&r, &b, 1, &got)) && got == 1) {
+        int k = 0;
+        if (b.save_data_type != FsSaveDataType_Account || b.save_data_index || b.save_data_rank || b.application_id < 0x0100000000010000ull) continue;
+        while (k < n && o[k] != b.application_id) k++;
+        if (k == n) o[n++] = b.application_id;
+    }
+    fsSaveDataInfoReaderClose(&r);
+    return n;
+}
+int sys_helper_port(void) { return NX2D_PORT; }
 int sys_users(char (*o)[33], int max) {
     AccountUid u[ACC_USER_LIST_SIZE];
     s32 got = 0;

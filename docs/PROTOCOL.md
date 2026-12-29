@@ -39,7 +39,7 @@ for a resume.
 | 40 | AWAKE | resets the console's sleep timer once, stores nothing. v1: the system's result code |
 | 41 | LANE | a1 transfer id, a2 lane from 0. This connection then carries that lane's data, see below |
 | 42 | TITLE | flags: 1 begin (path label, a1 storage 4 or 5, a2 bytes), 2 content (path ID, a1 size; answers v1 = 1, takes the data, answers again), 3 ticket (a1, a2 sizes, then both), 4 commit (path ID of the content list), 5 abort, 6 list (JSON), 7 remove (a1 title). An install ends with its connection |
-| 43 | SAVE | flags: 1 list (JSON), 2 backup (path archive, a1 save ID), 3 restore (same), 4 name and icon of a game (a1 title). Archives lie in /config/nx2upload/saves, format in saves.h |
+| 43 | SAVE | flags: 1 list (JSON), 2 backup (path archive, a1 save ID), 3 restore (same), 4 name and icon of a game (a1 title), 5 delete (a1 save ID), 6 replace with a save from the card (path its folder, a1 save ID), 7 list the saves on the card (JSON). Archives lie in /config/nx2upload/saves, format in saves.h |
 
 Before AUTH_PROVE succeeds, only HELLO, QUIT and the AUTH commands work. The token is 64 hex
 digits in `/config/nx2upload/token`. The app creates it when it installs the helper.

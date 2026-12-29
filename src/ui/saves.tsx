@@ -1,54 +1,90 @@
 // Pages: Saves. And the dialog that moves files to another folder.
 import { useCallback, useEffect, useState } from "react";
-import type { GameSave, SaveBackup } from "../core/saves.js";
+import type { FlowSave, GameSave, SaveBackup } from "../core/saves.js";
 import type { AppState } from "../desktop/api.js";
 import { Icon } from "./icons.js";
 import { Busy, call, Empty, IconBtn, Modal, Refresh, size, Ui, useView, when } from "./kit.js";
 import { Head, Item, Shelf, ShelfBar, sorted, useOrder } from "./shelf.js";
 
-const HEADS: Head[] = [{ label: "User", by: "user" }, { label: "Size", by: "size", down: true, num: true }, { label: "Last backup", by: "backup" }];
+type Lists = { home: GameSave[]; card: FlowSave[] };
+interface Game { app: string; title: string; icon: string | null; home: GameSave[]; card: FlowSave[]; backups: SaveBackup[]; saved: number; bytes: number }
+const HEADS: Head[] = [{ label: "Saves", by: "count", down: true }, { label: "Last saved", by: "saved", down: true }, { label: "Size", by: "size", down: true, num: true }, { label: "Last backup", by: "backup", down: true }];
+const who = (g: GameSave): string => (g.type === 3 ? "All users" : g.user || "Unknown user");
+const slot = (c: FlowSave): string => c.user || (c.origin === "BreRun" ? `Slot ${c.path.slice(-1)}` : "Unknown user");
+const at = (s: number | undefined): string => (s ? when(s * 1000) : "");
+function byGame({ home, card }: Lists): Game[] {
+  const out = new Map<string, Game>();
+  for (const s of [...home, ...card]) {
+    const id = s.app.toLowerCase();
+    let g = out.get(id);
+    if (!g) out.set(id, (g = { app: id, title: s.title, icon: s.icon, home: [], card: [], backups: s.backups, saved: 0, bytes: 0 }));
+    if ("path" in s) g.card.push(s); else g.home.push(s);
+    g.saved = Math.max(g.saved, s.saved ?? 0);
+    g.bytes += s.bytes;
+  }
+  return [...out.values()];
+}
 export function SavesPage({ s, ui }: { s: AppState; ui: Ui }) {
-  const [list, setList] = useState<GameSave[] | null | undefined>(undefined);
+  const [list, setList] = useState<Lists | null | undefined>(undefined);
   const [busy, setBusy] = useState<string | null>(null);
+  const [game, setGame] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const [order, setOrder] = useOrder("saves", "name");
+  const [order, setOrder] = useOrder("games-saves", "saved", false);
   const [view, setView] = useView();
   const load = useCallback(async () => { const x = await ui.run(() => call("gameSaves")); setList((o) => (x === undefined ? o ?? null : x)); }, [ui]);
   useEffect(() => { if (!s.helperRestarting) void load(); }, [load, s.helperRestarting, s.helperTick]);
   const work = async (what: string, f: () => Promise<unknown>, done: string): Promise<void> => { setBusy(what); try { await ui.run(f, done); } finally { setBusy(null); } void load(); };
-  const backup = (g: GameSave): Promise<void> => work(`Backing up ${g.title}`, () => call("saveBackup", g.id), `${g.title} is backed up`);
-  const all = async (): Promise<void> => {
+  const one = (g: GameSave | FlowSave): Promise<unknown> => ("path" in g ? call("cardSaveBackup", g.path) : call("saveBackup", g.id));
+  const backup = (g: GameSave | FlowSave): Promise<void> => work(`Backing up ${g.title}`, () => one(g), `${g.title} is backed up`);
+  const many = async (l: Array<GameSave | FlowSave>): Promise<void> => {
     let good = 0; const bad: string[] = [];
-    for (const [i, g] of (list ?? []).entries()) { setBusy(`Backing up ${i + 1} of ${list!.length}: ${g.title}`); try { await call("saveBackup", g.id); good++; } catch (e) { bad.push(`${g.title}: ${(e as Error).message}`); } }
+    for (const [i, g] of l.entries()) { setBusy(`Backing up ${i + 1} of ${l.length}: ${g.title}`); try { await one(g); good++; } catch (e) { bad.push(`${g.title}: ${(e as Error).message}`); } }
     setBusy(null);
-    if (bad.length) await ui.ask({ title: `${good} of ${good + bad.length} saves are backed up`, body: <ul className="steps">{bad.map((b) => <li key={b}>{b}</li>)}</ul>, actions: [{ label: "OK", value: "y" }] }); else ui.say(`${good} saves are backed up`);
+    if (bad.length) await ui.ask({ title: `${good} of ${good + bad.length} saves are backed up`, body: <ul className="steps">{bad.map((b, i) => <li key={i}>{b}</li>)}</ul>, actions: [{ label: "OK", value: "y" }] }); else ui.say(good === 1 ? "The save is backed up" : `${good} saves are backed up`);
     void load();
   };
   const restore = async (g: GameSave, file: string, name: string): Promise<void> => {
     if (!(await ui.ask({ title: `Replace the save of ${g.title}?`, body: <><p>{g.user ? `${g.user}'s save` : "The shared save"} on the console is replaced with {name}. Close the game first.</p><p className="dim small">The present save is copied first. Undo restore brings it back.</p></>, actions: [{ label: "Replace the save", value: "y", style: "danger" }] }))) return;
     await work(`Restoring ${g.title}`, () => call("saveRestore", g.id, file), "The save was restored");
   };
-  const undo = async (g: GameSave): Promise<void> => { if (await ui.ask({ title: `Undo the restore of ${g.title}?`, body: "The save becomes what it was before the last restore. Progress made since then is lost.", actions: [{ label: "Undo restore", value: "y", style: "danger" }] })) await work(`Restoring ${g.title}`, () => call("saveUndo", g.id), "The earlier save is back"); };
-  const last = (g: GameSave): number => (g.backups.length ? new Date(g.backups[0].created).getTime() : 0);
-  // By name, the saves of one game stay together: a game can have one for each user, and one for all.
-  const who = (g: GameSave): string => (g.type === 3 ? "All users" : g.user || "Unknown user");
-  const shown = sorted((list ?? []).filter((g) => `${g.title} ${g.user}`.toLowerCase().includes(q.toLowerCase())), order, (g, by) => (by === "user" ? who(g) : by === "size" ? g.bytes : by === "backup" ? last(g) : g.title), (a, b) => a.title.localeCompare(b.title) || a.app.localeCompare(b.app) || a.type - b.type || a.user.localeCompare(b.user));
-  const never = shown.filter((g) => !g.backups.length).length, from = (list ?? []).find((g) => g.id === open);
-  return <><div className="head"><h1>Saves</h1><button className="btn" onClick={() => void ui.run(() => call("open", "saves"))}><Icon n="external" />Open folder</button><button className="btn main-action" disabled={!list?.length || !!busy} onClick={() => void all()}><Icon n="backups" />Back up all</button><Refresh onClick={() => void load()} /></div>
+  const undo = async (g: GameSave): Promise<void> => { if (await ui.ask({ title: `Undo the last change to ${g.title}?`, body: "The save becomes what it was before the last restore, copy or delete. Progress made since then is lost.", actions: [{ label: "Undo restore", value: "y", style: "danger" }] })) await work(`Restoring ${g.title}`, () => call("saveUndo", g.id), "The earlier save is back"); };
+  const drop = async (g: GameSave | FlowSave): Promise<void> => {
+    const card = "path" in g;
+    if (!(await ui.ask({ title: `Delete this save of ${g.title}?`, body: card ? <p>It moves to the folder save-backups of this game on the SD card, and leaves this list.</p> : <><p>{who(g)}: the game starts from the beginning afterwards. Close the game first.</p><p className="dim small">It is backed up on this computer first. Undo restore brings it back too.</p></>, actions: [{ label: "Delete", value: "y", style: "danger" }] }))) return;
+    await work(`Deleting a save of ${g.title}`, () => (card ? call("cardSaveDelete", g.path) : call("saveDelete", g.id)), "The save was deleted");
+  };
+  const home = async (c: FlowSave, to: GameSave[]): Promise<void> => {
+    if (!to.length) { await ui.ask({ title: "HOME has no save of this game", body: "Start the game once from the HOME Menu, so that the console makes one. Then copy yours.", actions: [{ label: "OK", value: "y" }] }); return; }
+    const r = await ui.ask({ title: "Copy it to HOME?", body: <><p>It replaces the console's own save of {to.length === 1 ? who(to[0]) : "the user you choose"}. Close the game first.</p><p className="dim small">The present one is copied first. Undo restore brings it back.</p></>, actions: to.map((g) => ({ label: to.length === 1 ? "Replace the save" : who(g), value: g.id, style: "danger" as const })) });
+    if (r) await work(`Copying the save of ${c.title} to HOME`, () => call("cardSaveHome", c.path, r.value), "The save is on HOME now");
+  };
+  const last = (g: Game): number => g.backups[0]?.created ?? 0, games = byGame(list ?? { home: [], card: [] }), count = (g: Game): number => g.home.length + g.card.length;
+  const from1 = (g: Game): string => [g.home.length && "HOME", ...["nx2-flow", "BreRun"].map((o) => g.card.some((c) => c.origin === o) && o)].filter(Boolean).join(", ");
+  const shown = sorted(games.filter((g) => `${g.title} ${[...g.home, ...g.card].map((x) => x.user).join(" ")}`.toLowerCase().includes(q.toLowerCase())), order, (g, by) => (by === "count" ? count(g) : by === "size" ? g.bytes : by === "saved" ? g.saved || null : by === "backup" ? last(g) || null : g.title), (a, b) => a.title.localeCompare(b.title) || a.app.localeCompare(b.app));
+  const all = [...(list?.home ?? []), ...(list?.card ?? [])], never = shown.filter((g) => !g.backups.length).length, from = (list?.home ?? []).find((g) => g.id === open), it = games.find((g) => g.app === game);
+  // the last played first, as in nx2uploader Companion before a game starts
+  const rows = it ? [...it.home, ...it.card].sort((a, b) => (b.saved ?? 0) - (a.saved ?? 0)) : [];
+  return <><div className="head"><h1>Saves</h1><button className="btn" onClick={() => void ui.run(() => call("open", "saves"))}><Icon n="external" />Open folder</button><button className="btn main-action" disabled={!all.length || !!busy} onClick={() => void many(all)}><Icon n="backups" />Back up all</button><Refresh onClick={() => void load()} /></div>
     <div className="body">
       <ShelfBar what="saves" q={q} setQ={setQ} view={view} setView={setView} sorts={[{ label: "Name", by: "name" }, ...HEADS]} order={order} setOrder={setOrder} />
       {busy && <div className="note" role="status">{busy}…</div>}
       {list === undefined ? <Busy>Asking the console for its saves…</Busy> : list === null ? <Empty icon="saves"><p>Saves need the current nx2upload helper. Install or update it on the Home page, then restart it.</p></Empty> : !shown.length ? <Empty icon="saves"><p>{q ? "No save matches." : "The console has no game saves yet."}</p></Empty> : <>
-        <p className="dim small sum">{shown.length} {shown.length === 1 ? "save" : "saves"}, {size(shown.reduce((n, g) => n + g.bytes, 0))}{never > 0 && `, ${never} never backed up`}</p>
-        <Shelf view={view} first="Game" heads={HEADS} order={order} setOrder={setOrder}>{shown.map((g, n) => <Item key={g.id} art={<div className="icon" aria-hidden="true">{g.icon ? <img src={g.icon} alt="" /> : g.title.slice(0, 1)}</div>} title={g.title}
-          again={order.by === "name" && shown[n - 1]?.app === g.app} more={order.by === "name" && shown[n + 1]?.app === g.app}
-          notes={g.broken && <p className="small" style={{ color: "var(--bad)" }}>A restore was cut off. Choose Undo restore before you play.</p>}
-          cells={[who(g), size(g.bytes), g.backups.length ? when(g.backups[0].created) : <span className="dim">Never</span>]} facts={[who(g), size(g.bytes), g.backups.length ? `Backed up ${when(g.backups[0].created)}` : "Never backed up"]}
-          actions={<>{g.undo && <button className="btn" disabled={!!busy} onClick={() => void undo(g)}>Undo restore</button>}
-            <button className="btn" disabled={!!busy || g.fixed} title={g.fixed ? "This save starts kaiHEN, so nx2upload only backs it up" : undefined} onClick={() => setOpen(g.id)}>Restore</button>
-            <button className="btn" disabled={!!busy} onClick={() => void backup(g)}>Back up</button></>} />)}</Shelf></>}
+        <p className="dim small sum">{shown.length} {shown.length === 1 ? "game" : "games"}, {size(shown.reduce((n, g) => n + g.bytes, 0))}{never > 0 && `, ${never} never backed up`}</p>
+        <Shelf view={view} first="Game" heads={HEADS} order={order} setOrder={setOrder}>{shown.map((g) => <Item key={g.app} art={<div className="icon" aria-hidden="true">{g.icon ? <img src={g.icon} alt="" /> : g.title.slice(0, 1)}</div>} title={g.title} open={() => setGame(g.app)} sub={from1(g)}
+          notes={g.home.some((x) => x.broken) && <p className="small" style={{ color: "var(--bad)" }}>A restore was cut off. Open the game and choose Undo restore before you play.</p>}
+          cells={[count(g), at(g.saved), size(g.bytes), g.backups.length ? when(last(g)) : <span className="dim">Never</span>]} facts={[`${count(g)} ${count(g) === 1 ? "save" : "saves"}, ${size(g.bytes)}`, g.saved ? `Last saved ${at(g.saved)}` : null, g.backups.length ? `Backed up ${when(last(g))}` : "Never backed up"]}
+          actions={<><button className="btn" disabled={!!busy} onClick={() => void many([...g.home, ...g.card])}>Back up</button><button className="btn" onClick={() => setGame(g.app)}>Open</button></>} />)}</Shelf></>}
     </div>
+    {it && !from && <Modal wide label={`Saves of ${it.title}`} onClose={() => setGame(null)}><h1>{it.title}</h1>
+      {busy && <div className="note" role="status">{busy}…</div>}
+      <div className="tablewrap"><table className="shelf saves"><thead><tr><th>User</th><th>Origin</th><th>Created</th><th>Last saved</th><th className="num">Size</th><th aria-label="Actions" /></tr></thead><tbody>{rows.map((x, n) => { const card = "path" in x; return <tr key={card ? x.path : x.id}>
+        <td><b className="name">{card ? slot(x) : who(x)}</b>{!n && rows.length > 1 && !!x.saved && <div className="dim small">Newest</div>}{card && x.used && <div className="dim small">Last played with nx2-flow</div>}{!card && x.broken && <div className="small" style={{ color: "var(--bad)" }}>A restore was cut off. Choose Undo restore before you play.</div>}</td>
+        <td>{card ? x.origin : "HOME"}</td><td>{(card && at(x.made)) || <span className="dim">–</span>}</td><td>{at(x.saved) || <span className="dim">–</span>}</td><td className="num">{size(x.bytes)}</td>
+        <td className="end"><div className="inline wrap"><button className="btn" disabled={!!busy} onClick={() => void backup(x)}>Back up</button>
+          {card ? <button className="btn" disabled={!!busy || it.home.some((h) => h.fixed)} onClick={() => void home(x, it.home)}>To HOME</button> : <>{x.undo && <button className="btn" disabled={!!busy} onClick={() => void undo(x)}>Undo restore</button>}<button className="btn" disabled={!!busy || x.fixed} title={x.fixed ? "This save starts kaiHEN, so nx2upload only backs it up" : undefined} onClick={() => setOpen(x.id)}>Restore</button></>}
+          {!(card && x.origin === "BreRun") && <button className="btn" disabled={!!busy || (!card && x.fixed)} onClick={() => void drop(x)}>Delete</button>}</div></td></tr>; })}</tbody></table></div>
+      <footer><button className="btn" onClick={() => setGame(null)}>Close</button></footer></Modal>}
     {from && <Modal wide label="Restore a save" onClose={() => setOpen(null)}><h1>Restore {from.title}</h1><p className="dim">Choose what replaces {from.type === 3 ? "the save that all users share" : `${from.user || "this user"}'s save`}. You are asked once more before anything changes.</p>
       {from.backups.length > 0 && <div className="rows" style={{ maxHeight: "50vh", overflow: "auto" }}>{from.backups.map((b: SaveBackup) => <div className="row" key={b.file}><div className="grow"><b>{when(b.created)}</b><p className="dim small cut" title={b.name}>{b.name}, {size(b.bytes)}</p></div><button className="btn" onClick={() => { setOpen(null); void restore(from, b.file, `the backup from ${when(b.created)}`); }}>Restore</button></div>)}</div>}
       <p className="dim small">{from.backups.length ? "" : "There is no backup of it yet. "}A ZIP from JKSV, Checkpoint or another console works too.</p>

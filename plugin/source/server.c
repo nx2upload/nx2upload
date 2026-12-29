@@ -59,8 +59,9 @@ enum {
     CMD_AUTH_BEGIN = 32, CMD_AUTH_PROVE, CMD_SYSINFO, CMD_LOG, CMD_COPY,
     CMD_PLUGINS, CMD_PLUGIN, CMD_CREATED, CMD_AWAKE, CMD_LANE, CMD_TITLE, CMD_SAVE, CMD_ALBUM, CMD_GAME, CMD_ROOM,
 };
+_Static_assert(CMD_AUTH_PROVE == 33 && CMD_SAVE == 43, "app/saves.c uses these numbers");
 #define FLAG_RECURSIVE 1
-enum { SAVE_LIST = 1, SAVE_BACKUP, SAVE_RESTORE, SAVE_APP }; // flags of CMD_SAVE
+enum { SAVE_LIST = 1, SAVE_BACKUP, SAVE_RESTORE, SAVE_APP, SAVE_CLEAR, SAVE_FOLDER, SAVE_CARD }; // flags of CMD_SAVE
 enum { ALBUM_LIST = 1, ALBUM_READ, ALBUM_DELETE }; // flags of CMD_ALBUM
 enum { GAME_LIST = 1, GAME_DELETE }; // flags of CMD_GAME
 enum { TITLE_BEGIN = 1, TITLE_CONTENT, TITLE_TICKET, TITLE_COMMIT, TITLE_ABORT, TITLE_LIST, TITLE_REMOVE }; // flags of CMD_TITLE
@@ -901,7 +902,7 @@ static bool cmd_title(client *c, size_t plen, int what, uint64_t a1, uint64_t a2
 // a1: the save's ID, or for SAVE_APP the title number. The path is the archive.
 static bool cmd_save(client *c, size_t plen, int what, uint64_t a1) {
     bool ok;
-    if (strlen(c->req) != plen || ((what == SAVE_BACKUP || what == SAVE_RESTORE) && !sd_path(c->req, c->a))) return fail(c, EINVAL, "bad path");
+    if (strlen(c->req) != plen || ((what == SAVE_BACKUP || what == SAVE_RESTORE || what == SAVE_FOLDER) && !sd_path(c->req, c->a))) return fail(c, EINVAL, "bad path");
     plat_mutex_lock(g_xfer_lock);
     if (what == SAVE_LIST) {
         char *s = saves_list();
@@ -915,6 +916,13 @@ static bool cmd_save(client *c, size_t plen, int what, uint64_t a1) {
         free(d);
     } else if (what == SAVE_BACKUP) ok = title_reply(c, saves_backup(a1, c->a), NULL);
     else if (what == SAVE_RESTORE) ok = title_reply(c, saves_restore(a1, c->a), NULL);
+    else if (what == SAVE_CARD) {
+        char *s = saves_card();
+        ok = s ? respond(c, 0, 0, 0, s, strlen(s)) : fail(c, ENOMEM, "out of memory");
+        free(s);
+    }
+    else if (what == SAVE_CLEAR) ok = title_reply(c, saves_clear(a1), NULL);
+    else if (what == SAVE_FOLDER) ok = title_reply(c, saves_from(a1, c->a), NULL);
     else ok = fail(c, ENOSYS, "unknown command");
     plat_mutex_unlock(g_xfer_lock);
     return ok;

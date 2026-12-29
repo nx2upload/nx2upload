@@ -12,14 +12,16 @@ for (const d of ["/config/nx2upload", "/Nintendo", "/up"]) fs.mkdirSync(R + d, {
 fs.writeFileSync(R + "/config/nx2upload/token", TOKEN); fs.writeFileSync(R + "/Nintendo/x.bin", "secret");
 const start = (env = {}) => { const p = spawn(D + "plugin/build/nx2d-host", [R, String(HP)], { env: { ...process.env, FAST_PORT: String(FP), ...env }, stdio: ["ignore", "inherit", "pipe"] }); p.err = ""; p.stderr.on("data", (b) => { p.err += b; }); p.done = new Promise((r) => p.on("exit", (code) => r(code))); return p; };
 const client = async () => { for (let n = 0; ; n++) { const c = new FastClient({ host: H, port: HP, token: TOKEN }); try { await c.connect(); return c; } catch (e) { await c.close(); if (n > 40) throw e; await sleep(100); } } };
-const stop = async (p) => { p.kill("SIGTERM"); const c = await Promise.race([p.done, sleep(15000).then(() => "hangs")]); if (c === "hangs") p.kill("SIGKILL"); return `${c}${p.err ? " " + p.err.slice(0, 1500) : ""}`; };
+const stop = async (p) => { p.kill("SIGTERM"); const c = await Promise.race([p.done, sleep(15000).then(() => "hangs")]); if (c === "hangs") p.kill("SIGKILL"); return `${c}${p.err ? " " + p.err.slice(0, 6000) : ""}`; };
+// On a computer SW2Transfer also writes its log to the error output, so only a report of the checks built in counts.
+const clean = async (n) => { const r = await stop(h), good = /^0( |$)/.test(r) && !/Sanitizer|runtime error/.test(r); ok(n, good, good ? "" : r); };
 const N = 96 * 1024 * 1024 + 4321, big = randomBytes(N), from = (at = 0) => Readable.from((function* () { for (let i = at; i < N; i += 65536) yield big.subarray(i, Math.min(N, i + 65536)); })());
 const log = () => fs.readFileSync(R + "/config/nx2upload/helper.log", "utf8"), card = (p) => fs.readFileSync(R + p);
 const limit = setTimeout(() => { console.log("FAIL took too long\n" + log().slice(-3000)); process.exit(1); }, 150_000);
 
 let h = start(), t = await client();
 ok("off at first", (await t.sysinfo()).fast === "off" && !(await fetch(U).then(() => true, () => false)));
-await setFast(t, true); const pw = (await helperState(t, null)).fast; ok("turned on, with a password", /^[a-z0-9]{12}$/.test(pw ?? "")); await t.close(); ok("ends cleanly", (await stop(h)) === "0");
+await setFast(t, true); const pw = (await helperState(t, null)).fast; ok("turned on, with a password", /^[a-z0-9]{12}$/.test(pw ?? "")); await t.close(); await clean("ends cleanly");
 
 h = start(); t = await client(); ok("runs", await until(async () => (await t.sysinfo()).fast === "on"), JSON.stringify(await t.sysinfo()));
 ok("its web page and command line", /<html/i.test(await (await fetch(U)).text()) && /python/i.test(await (await fetch(U + "/sw2xfer.py")).text()));
@@ -49,12 +51,12 @@ for (const own of [false, true]) {
   await t.put("/up/cut.bin", from(part), N, { size: N, offset: part }); ok(own ? "continued by the helper alone" : "continued", card("/up/cut.bin").equals(big)); await t.del("/up/cut.bin"); t.restUntil = 0;
 }
 { const e = await t.put("/Nintendo/big.bin", from(), N, { size: N }).then(() => "sent", (x) => x.message); ok("a protected folder stays closed", e !== "sent" && !fs.readdirSync(R + "/Nintendo").some((f) => f.startsWith("big")), e); t.restUntil = 0; }
-await setFast(t, false); await t.close(); ok("ends cleanly after all that", (await stop(h)) === "0"); ok("nothing is left behind", !fs.existsSync(R + "/config/nx2upload/fast.starting") && !log().includes(pw));
+await setFast(t, false); await t.close(); await clean("ends cleanly after all that"); ok("nothing is left behind", !fs.existsSync(R + "/config/nx2upload/fast.starting") && !log().includes(pw));
 
 h = start(); t = await client(); ok("off again", (await t.sysinfo()).fast === "off"); await t.put("/up/big.bin", from(), N, { size: N }); ok("the helper alone still works", card("/up/big.bin").equals(big) && !t.many);
 await setFast(t, true); ok("the same password comes back", (await helperState(t, null)).fast === pw); await t.close(); await stop(h);
 // the helper was killed soon after the start: next time it runs without
 h = start(); t = await client(); await until(async () => (await t.sysinfo()).fast === "on"); h.kill("SIGKILL"); await h.done; await t.close();
 h = start(); t = await client(); await sleep(800); ok("after a crash it stays off, and the helper runs", (await t.sysinfo()).fast === "failed" && (await t.list("/")).length > 0);
-await setFast(t, false); await setFast(t, true); await t.close(); await stop(h); h = start(); t = await client(); ok("until it is turned on again", await until(async () => (await t.sysinfo()).fast === "on")); await t.close(); ok("and ends cleanly", (await stop(h)) === "0");
+await setFast(t, false); await setFast(t, true); await t.close(); await stop(h); h = start(); t = await client(); ok("until it is turned on again", await until(async () => (await t.sysinfo()).fast === "on")); await t.close(); await clean("and ends cleanly");
 clearTimeout(limit); if (bad) console.log(log().split("\n").slice(-60).join("\n")); console.log(bad ? `BAD ${bad}` : "fast ALL OK"); process.exit(bad ? 1 : 0);

@@ -18,7 +18,7 @@ import { downloadFile, readSmall, safeLocalName, writeSmall } from "../core/file
 import { checkChange, requireAllowed, Verdict } from "../core/guard.js";
 import { connectKaiDump, DumpShelf, findKaiDump, giveToSeedswap, LiveDump, shelf } from "../core/dumps.js";
 import { InstallResult, installTitle, planInstall } from "../core/titles.js";
-import { backupSave, GameSave, gameSaves, homeGames, HomeGame, keepNames, restoreSave, savesRoot, undoRestore, type Face, faces } from "../core/saves.js";
+import { backupFlow, backupSave, dropFlow, FlowSave, flowSaves, GameSave, gameSaves, noteNames, homeGames, HomeGame, keepNames, restoreSave, savesRoot, undoRestore, type Face, faces } from "../core/saves.js";
 import { OwnTitle, STORE } from "../transport/frame.js";
 import { Dump, dumpFolder, gamesState, GamesState, inspect, verify, verifyTar } from "../core/games.js";
 import { Homebrew, Installed, InstallState, SourceState, Storefront } from "../core/homebrew.js";
@@ -367,6 +367,14 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       return await f(t, s);
     } finally { await t.close(); }
   };
+  const withCard = async <T>(path: unknown, f: (t: Nx2dClient, s: FlowSave) => Promise<T>): Promise<T> => {
+    const t = await need().installer("saves");
+    try {
+      const s = (await flowSaves(t, savesRoot(settings.backupDir))).find((x) => x.path === str(path, "save"));
+      if (!s) throw new Error("This save is not on the SD card any more.");
+      return await f(t, s);
+    } finally { await t.close(); }
+  };
   const dumpDir = (): string => join(settings.downloadDir, "Game dumps");
   /** Refuses a copy that does not fit, and replaces an earlier copy only when the user agreed. */
   const roomFor = async (targets: string[], bytes: number, replace: boolean): Promise<void> => {
@@ -662,12 +670,12 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     gamesCancel: async () => { gameAbort?.abort(); },
 
     // ---- save data ----
-    /** null: this connection cannot do it. */
-    gameSaves: async (): Promise<GameSave[] | null> => {
+    /** Home: the console's own. Card: what nx2-flow and BreRun keep. null: this connection cannot do it. */
+    gameSaves: async (): Promise<{ home: GameSave[]; card: FlowSave[] } | null> => {
       if (need().kind !== "nx2d") return null;
       let t: Nx2dClient;
       try { t = await need().installer("saves"); } catch (e) { if (/too old/.test((e as Error).message)) return null; throw e; }
-      try { const l = await gameSaves(t, savesRoot(settings.backupDir)); hide(l.map((x) => x.user), "<user>"); return l; } finally { await t.close(); }
+      try { const root = savesRoot(settings.backupDir), home = await gameSaves(t, root), card = await flowSaves(t, root); hide([...home, ...card].map((x) => x.user), "<user>"); await noteNames(t, [...home, ...card]); return { home, card }; } finally { await t.close(); }
     },
     saveBackup: async (id: unknown): Promise<string> => withSave(id, async (t, s) => backupSave(t, savesRoot(settings.backupDir), s)),
     saveRestore: async (id: unknown, file: unknown): Promise<void> => {
@@ -675,6 +683,23 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       if (!isAbsolute(f) || !/\.zip$/i.test(f)) throw new Error("Choose a ZIP with a save in it.");
       await withSave(id, async (t, s) => { log("save is replaced", { app: s.app, id: s.id, file: f }); await restoreSave(t, s.id, f); });
     },
+    /** Deletes a save. The console's own is backed up on this computer first, and the helper keeps a copy too. */
+    saveDelete: async (id: unknown): Promise<void> => withSave(id, async (t, s) => {
+      if (s.fixed) throw new Error("This save starts kaiHEN and is never deleted.");
+      await backupSave(t, savesRoot(settings.backupDir), s);
+      log("save is deleted", { app: s.app, id: s.id });
+      await t.saveClear(s.id);
+    }),
+    cardSaveBackup: async (path: unknown): Promise<string> => withCard(path, async (t, s) => backupFlow(t, savesRoot(settings.backupDir), s)),
+    cardSaveDelete: async (path: unknown): Promise<void> => withCard(path, async (t, s) => { log("save on the card is deleted", { app: s.app, path: s.path, to: await dropFlow(t, s) }); }),
+    /** id: the save on HOME that it replaces. */
+    cardSaveHome: async (path: unknown, id: unknown): Promise<void> => withCard(path, async (t, s) => {
+      const to = (await t.saves()).find((x) => x.id === str(id, "save"));
+      if (!to || to.app.toLowerCase() !== s.app) throw new Error("That save is not of this game.");
+      if (to.fixed) throw new Error("This save starts kaiHEN and is never replaced.");
+      log("save goes to HOME", { app: s.app, path: s.path, id: to.id });
+      await t.saveFrom(to.id, s.path);
+    }),
     saveUndo: async (id: unknown): Promise<void> => withSave(id, async (t, s) => { log("save restore is undone", { app: s.app, id: s.id }); await undoRestore(t, s.id); }),
 
     // ---- games on the HOME Menu, however they came there ----
@@ -1014,6 +1039,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       try {
         const there = (await gameSaves(t, savesRoot(settings.backupDir))).filter((s) => s.app.toLowerCase() === item.app);
         const mine = item.user ? there.filter((s) => safeLocalName(s.user || "shared").toLowerCase() === item.user!.toLowerCase()) : there;
+        if (!mine.length && /(nx2-flow|brerun)( \d+)?$/i.test(item.user ?? "")) throw new Error("This save comes from the SD card. On the Saves page, open the game and choose Restore next to a save on HOME to put it there.");
         if (!mine.length) throw new Error(`${item.title} has no save${item.user && item.user !== "shared" ? " of this user" : ""} on the console. Start the game once, then try again.`);
         if (mine.length > 1) throw new Error("It is not clear whose save this is. Restore it on the Saves page.");
         if (mine[0].fixed) throw new Error("This save starts kaiHEN, so nx2upload only backs it up.");

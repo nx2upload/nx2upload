@@ -226,6 +226,12 @@ uint32_t plat_stay_awake(void) {
     return rc;
 }
 uint64_t plat_running_app(void) { return pluginRunningApplication(); }
+void plat_times(const char *p, int64_t *made, int64_t *saved) {
+    FsTimeStampRaw t = {0};
+    bool ok = R_SUCCEEDED(fsFsGetFileTimeStampRaw(&g_sd, P(p).s, &t)) && t.is_valid;
+    *made = ok ? (int64_t)t.created : 0;
+    *saved = ok ? (int64_t)t.modified : 0;
+}
 int64_t plat_created(const char *p) {
     FsTimeStampRaw t = {0};
     return R_SUCCEEDED(fsFsGetFileTimeStampRaw(&g_sd, P(p).s, &t)) && t.is_valid ? (int64_t)t.created : 0;

@@ -23,17 +23,25 @@ into this app for a Switch 2 game.
 
 ## Saves
 
-The loader keeps a save of its own in `/nx2-flow/<title ID>/save/`. When there is a save of the game, there or on the
-console, the app asks:
+The loader uses the save in `/nx2-flow/<title ID>/save/`. Before a game starts, the app shows all saves of the game in
+a table: user, origin, created, last saved and size, the one saved last first.
 
-- **Start new**: the game starts without a save. The one in `save/` is moved to the backups.
-- **Reuse existing** (only when a save with something in it exists; an empty entry of the console does not count): the save is copied to the backups first, then the game starts. With more than one save, the app
-  asks which: the one last played here, or the console's own of one of its users. A console save is opened for reading
-  only, and a copy of it is played. What is played afterwards is not added to it. If the backup fails, the game does not
-  start.
+- **nx2-flow**: `save/`, and those in `save-slots/0001`, `0002` and so on, which are not in use. Starting the game with
+  one of these moves it to `save/`, and the one that was there to `save-slots/`.
+- **HOME**: the console's own save of a user. A copy of it is played. What is played afterwards is not added to it. The
+  console does not say when it was made. An empty entry of the console does not count.
+- **BreRun**: slots of games that it plays directly. A copy is played as well. Its saves for LayeredFS are not listed.
+- **Start without a save**: the one in `save/` moves to `save-slots/`.
 
-Backups are in `/nx2-flow/<title ID>/save-backups/0001`, `0002` and so on. The highest number is the newest. The app
-never deletes them. All this needs the title ID in the file's name, as KaiDump writes it.
+Before the game starts, its save is copied to `/nx2-flow/<title ID>/save-backups/0001`, `0002` and so on. The highest
+number is the newest. If that fails, the game does not start. The app never deletes anything in there.
+
+The page Saves shows the same table for each game. **Delete** moves a save of nx2-flow to `save-backups/`, and empties
+one on HOME (see [SAFETY.md](SAFETY.md)). **To HOME** replaces the console's own save of a user. BreRun's saves are not
+deleted here, and that of Civilization VII is never changed.
+
+nx2-flow does not say whose save it keeps. The app notes the user beside a save that it copied from HOME, in
+`save.who`; others are shown as "Unknown user". All this needs the title ID in the file's name, as KaiDump writes it.
 
 ## Overlay
 

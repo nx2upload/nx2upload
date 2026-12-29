@@ -43,9 +43,11 @@ bool sys_switch2_program(const void *start, size_t n); // the first 4 KiB of an 
 bool sys_launch(const char *path);                     // when this program ends
 #define LOADER "/switch/nx2upload/nx2-game.nro"         // nx2-flow's game loader, unchanged (docs/PLAY.md)
 bool sys_play(const char *game);                       // the same, with the loader and this dump
-// The saves that the console itself keeps of a game, one for each user. They are only ever read here.
-typedef struct { uint64_t app; uint8_t uid[16]; char user[33]; } sys_save;
+// The saves that the console itself keeps of a game, one for each user. They are only read here; the helper changes them (saves.h).
+typedef struct { uint64_t app, id, bytes; int64_t saved; uint8_t uid[16]; char user[33]; } sys_save; // saved: seconds since 1970, 0 = unknown
 int sys_saves(uint64_t app, sys_save *out, int max);
+int sys_save_games(uint64_t *apps, int max); // the games that the console has a save of
+int sys_helper_port(void);
 uint32_t sys_save_open(const sys_save *s, char *folder, size_t cap); // 0: its files are in this folder
 void sys_save_close(void);
 void sys_usb(bool on, void (*say)(const char *line)); // the cable to the computer; off before this program's services end

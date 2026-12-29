@@ -68,15 +68,16 @@ uint32_t plat_saves(plat_save_info *out, int *n) {
     plat_closedir(d);
     return 0;
 }
-uint32_t plat_save_size(const plat_save_info *i, uint64_t *data, uint64_t *journal) { plat_save_info x; char id[17]; CALL("savesize"); snprintf(id, sizeof id, "%016llx", (unsigned long long)i->id); return info(id, &x, data, journal) ? 0 : FAILED; }
+uint32_t plat_save_size(const plat_save_info *i, uint64_t *data, uint64_t *journal, int64_t *saved) { plat_save_info x; *saved = 1790000000; char id[17]; CALL("savesize"); snprintf(id, sizeof id, "%016llx", (unsigned long long)i->id); return info(id, &x, data, journal) ? 0 : FAILED; }
 uint32_t plat_save_open(const plat_save_info *i, bool write, plat_save **out) {
     CALL(write ? "saveopenw" : "saveopen");
     uint64_t size;
+    int64_t when;
     plat_save *s = calloc(1, sizeof *s);
     s->write = write;
     snprintf(s->base, sizeof s->base, "/.saves/%016llx/data", (unsigned long long)i->id);
     snprintf(s->root, sizeof s->root, write ? "/.saves/%016llx/work" : "/.saves/%016llx/data", (unsigned long long)i->id);
-    if (write) { plat_save_size(i, &size, &s->journal); wipe(s->root, true); copy(s->base, s->root); }
+    if (write) { plat_save_size(i, &size, &s->journal, &when); wipe(s->root, true); copy(s->base, s->root); }
     *out = s;
     return 0;
 }

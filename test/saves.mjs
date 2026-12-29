@@ -1,0 +1,46 @@
+// The table of saves: before a game starts and on Companion's Saves page, and the same through the helper as
+// the computer uses it. npm run test:saves, after "make -C plugin host" and "npm run build". FONT: any .ttf file.
+import { randomBytes } from "node:crypto"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
+import { Nx2dClient } from "../dist/transport/frame.js"; import { backupFlow, dropFlow, flowSaves, noteNames, readZip, undoRestore } from "../dist/core/saves.js";
+const D = fileURLToPath(new URL("../", import.meta.url)); process.chdir(fs.mkdtempSync(path.join(os.tmpdir(), "nx2saves-")));
+let bad = 0; const ok = (n, c, x = "") => { console.log(c ? "ok  " : "FAIL", n, c ? "" : x); if (!c) bad++; }, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const limit = setTimeout(() => { console.log("FAIL took too long"); process.exit(1); }, 100_000);
+const ID = "0400000000010000", HOME = "00000000000000a1", TOKEN = randomBytes(32).toString("hex"), GAME = `/games/Test Game [${ID}].nup`, SHOTS = process.env.SHOTS;
+let port = 28771;
+const put = (p, d, t) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, d); if (t) fs.utimesSync(p, t, t); }, read = (p) => { try { return fs.readFileSync(p, "utf8"); } catch { return null; } };
+// One game with a save of nx2-flow, played last, one of BreRun, and Ann's on HOME.
+const card = (name) => { const R = `${process.cwd()}/${name}`;
+  put(R + "/kaihen/plugins/nx2upload/nx2upload.nso", "x"); put(R + "/config/nx2upload/token", TOKEN); put(R + "/config/nx2upload/names.txt", `${ID} The Test Game\n`); put(R + GAME, "nup");
+  put(`${R}/nx2-flow/${ID}/save/sub/main.sav`, "flow", 1791000000); put(`${R}/switch/nx2-brerun/contents/${ID.toUpperCase()}/saves/direct/slot-1/main.sav`, "brerun", 1780000000);
+  put(`${R}/.console/${ID}/Ann/main.sav`, "home"); put(`${R}/.console/${ID}/.Ann`, HOME); put(`${R}/.saves/${HOME}/info`, `${ID} 1 1048576 1048576 Ann`); put(`${R}/.saves/${HOME}/data/main.sav`, "home"); return R; };
+const run = async (R, script, name) => { const out = `${process.cwd()}/out-${path.basename(R)}-${port}`; fs.mkdirSync(out); const p = spawn(D + "plugin/build/nx2app-host", [R, process.env.FONT, out, script], { env: { ...process.env, PORT: String(port++), USB_PORT: String(port++) } });
+  let t = ""; for (const s of [p.stdout, p.stderr]) s.on("data", (b) => { t += b; }); const code = await new Promise((r) => p.on("exit", r));
+  if (SHOTS && name) for (const f of fs.readdirSync(out)) fs.copyFileSync(`${out}/${f}`, `${SHOTS}/${name}-${f}`); return { code, t }; };
+const flow = (R, p) => read(`${R}/nx2-flow/${ID}/${p}`), PLAYED = `launch game ${GAME}`, OPEN = "..dr..a..";
+await Promise.all([
+  async () => { const R = card("newest"), r = await run(R, OPEN + "sa..", "table"); ok("the save played last comes first, and is played", r.code === 0 && r.t.includes(PLAYED) && flow(R, "save/sub/main.sav") === "flow", r.t.slice(-600)); ok("with a copy of it first", flow(R, "save-backups/0001/sub/main.sav") === "flow"); },
+  async () => { const R = card("home"), r = await run(R, OPEN + "da.."); ok("HOME's save is copied and played", r.code === 0 && r.t.includes(PLAYED) && flow(R, "save/main.sav") === "home" && flow(R, "save.who") === "Ann", r.t.slice(-600)); ok("the other one stays in the table", flow(R, "save-slots/0001/sub/main.sav") === "flow");
+    const b = await run(R, OPEN + "dsa..", "slots"); ok("and can be played again", b.t.includes(PLAYED) && flow(R, "save/sub/main.sav") === "flow" && flow(R, "save-slots/0002/main.sav") + flow(R, "save-slots/0001/main.sav") !== "nullnull", b.t.slice(-600)); },
+  async () => { const R = card("none"), r = await run(R, OPEN + "ddda.."); ok("without a save", r.t.includes(PLAYED) && !fs.existsSync(`${R}/nx2-flow/${ID}/save`) && flow(R, "save-slots/0001/sub/main.sav") === "flow", r.t.slice(-600)); },
+  async () => { const R = card("brerun"), r = await run(R, OPEN + "dda.."); ok("BreRun's save is copied and played", r.t.includes(PLAYED) && flow(R, "save/main.sav") === "brerun" && read(`${R}/switch/nx2-brerun/contents/${ID.toUpperCase()}/saves/direct/slot-1/main.sav`) === "brerun", r.t.slice(-600)); },
+  async () => { const R = card("delete"), r = await run(R, "..ddr..s.a..s.ra..sla...", "page"); ok("deleted on the Saves page: it goes to the backups", r.code === 0 && flow(R, "save/sub/main.sav") === null && flow(R, "save-backups/0001/sub/main.sav") === "flow", r.t.slice(-600)); },
+  async () => { const R = card("cancel"); await run(R, "..ddr...a...ra..a..."); ok("Cancel is chosen at first", flow(R, "save/sub/main.sav") === "flow"); },
+  async () => { const R = card("tohome"), r = await run(R, "..ddr...a...a..la" + "w".repeat(3) + "s", "done"); ok("copied to HOME", read(`${R}/.saves/${HOME}/data/sub/main.sav`) === "flow" && read(`${R}/.saves/${HOME}/data/main.sav`) === null, r.t.slice(-600)); ok("with a copy of the one before", fs.existsSync(`${R}/config/nx2upload/saves/before-${HOME}.nxs`)); },
+  async () => { const R = card("clear"), r = await run(R, "..ddr...a...da..la" + "w".repeat(3)); ok("HOME's save is deleted, with a copy", fs.existsSync(`${R}/.saves/${HOME}/data`) && read(`${R}/.saves/${HOME}/data/main.sav`) === null && fs.existsSync(`${R}/config/nx2upload/saves/before-${HOME}.nxs`), r.t.slice(-600)); },
+].map((f) => f()));
+
+const R = card("helper"), civ = "00000000000000c7", P = port++; put(`${R}/.saves/${civ}/info`, "0100c3601518c000 1 1048576 1048576 Ann"); put(`${R}/.saves/${civ}/data/x`, "civ"); put(`${R}/nx2-flow/0100c3601518c000/save/x`, "other");
+const h = spawn(D + "plugin/build/nx2d-host", [R, String(P)], { stdio: ["ignore", "ignore", "pipe"] }); let err = ""; h.stderr.on("data", (b) => { err += b; });
+const t = await (async () => { for (let n = 0; ; n++) { const c = new Nx2dClient({ host: "127.0.0.1", port: P, token: TOKEN }); try { await c.connect(); return c; } catch (e) { await c.close(); if (n > 40) throw e; await sleep(100); } } })();
+const no = (f) => f.then(() => false, () => true), data = (p) => read(`${R}/.saves/${HOME}/data/${p}`);
+const l = await flowSaves(t, "zips"), mine = l.find((s) => s.app === ID && s.origin === "nx2-flow"), br = l.find((s) => s.origin === "BreRun");
+ok("the helper lists the saves on the card", l.length === 3 && mine?.used && mine.bytes === 4 && mine.saved === 1791000000 && br?.path.endsWith("/slot-1"), JSON.stringify(l)); ok("and when HOME's were saved", (await t.saves())[0].saved > 0);
+ok("a save on the card is backed up", (await readZip(await backupFlow(t, "zips", mine))).some((i) => i.path === "sub/main.sav" && String(i.data) === "flow"));
+await t.saveFrom(HOME, br.path); ok("BreRun's save goes to HOME", data("main.sav") === "brerun"); await undoRestore(t, HOME); ok("and back", data("main.sav") === "home");
+ok("no other folder", (await no(t.saveFrom(HOME, "/games"))) && (await no(t.saveFrom(HOME, `/nx2-flow/${ID}/save/../../../games`))) && (await no(t.saveFrom(HOME, "/nx2-flow/0100c3601518c000/save"))) && data("main.sav") === "home");
+await t.saveClear(HOME); ok("deleted", data("main.sav") === null); ok("not twice: the copy stays", await no(t.saveClear(HOME))); await undoRestore(t, HOME); ok("and it comes back", data("main.sav") === "home");
+ok("Civilization VII's save is never changed", (await no(t.saveClear(civ))) && (await no(t.saveFrom(civ, "/nx2-flow/0100c3601518c000/save"))) && read(`${R}/.saves/${civ}/data/x`) === "civ");
+await dropFlow(t, mine); ok("the computer deletes to the same place", flow(R, "save-backups/0001/sub/main.sav") === "flow" && !fs.existsSync(`${R}/nx2-flow/${ID}/save`)); ok("not BreRun's", await no(dropFlow(t, br)));
+await noteNames(t, [{ app: ID.toUpperCase(), title: "A  Name" }]); ok("names for Companion", read(R + "/config/nx2upload/names.txt").split("\n").includes(`${ID} A Name`));
+await t.close(); h.kill("SIGTERM"); const code = await new Promise((r) => h.on("exit", r)); ok("the helper ends well", code === 0, err.slice(0, 4000));
+clearTimeout(limit); console.log(bad ? "BAD " + bad : "saves ALL OK"); process.exit(bad ? 1 : 0);

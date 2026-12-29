@@ -6,7 +6,7 @@ import { basename, join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import yauzl from "yauzl";
-import { ConsoleGame, ConsoleSave, Nx2dClient } from "../transport/frame.js";
+import { CardSave, ConsoleGame, ConsoleSave, Nx2dClient } from "../transport/frame.js";
 import { EntryType } from "../transport/types.js";
 import { readSmall, safeLocalName } from "./files.js";
 import { errorOf, log } from "./log.js";
@@ -17,6 +17,8 @@ const DIR = "/config/nx2upload/saves", MAX = 1024 ** 3;
 interface Item { path: string; data: Buffer | null }
 export interface SaveBackup { file: string; name: string; created: number; bytes: number }
 export interface GameSave extends ConsoleSave { title: string; icon: string | null; backups: SaveBackup[] }
+/** A save that nx2-flow or BreRun keeps on the card. used: the one that nx2-flow loads. */
+export interface FlowSave extends CardSave { title: string; icon: string | null; backups: SaveBackup[]; used: boolean }
 
 // ---- the helper's archive ----
 
@@ -216,6 +218,51 @@ export async function gameSaves(t: Nx2dClient, root: string): Promise<GameSave[]
   }
   return out.sort((a, b) => a.title.localeCompare(b.title));
 }
+/** The saves on the card. Older helpers cannot list them: none. */
+export async function flowSaves(t: Nx2dClient, root: string): Promise<FlowSave[]> {
+  let list: CardSave[];
+  try { list = await t.cardSaves(); } catch (e) { if (!t.alive) throw e; log("saves: none from the card", errorOf(e)); return []; }
+  const ids = [...new Set(list.map((s) => s.app))], look = await faces(t, ids, new Set(), (id) => `Game ${id.toUpperCase()}`), kept = new Map<string, SaveBackup[]>();
+  for (const id of ids) kept.set(id, await backupsOf(root, id));
+  return list.map((s) => ({ ...s, title: look.get(s.app)!.title, icon: look.get(s.app)!.icon, backups: kept.get(s.app)!, used: /\/save$/i.test(s.path) }));
+}
+let noted = "";
+/** The names of games, for nx2uploader Companion: the console does not name them all, and Companion cannot ask as this app does. */
+export async function noteNames(t: Nx2dClient, more: Array<{ app: string; title: string }>): Promise<void> {
+  const names = new Map<string, string>();
+  for (const [id, i] of info) if (i.title) names.set(id, i.title);
+  for (const m of more) if (!m.title.startsWith("Game 0")) names.set(m.app.toLowerCase(), m.title);
+  const b = Buffer.from([...names].sort().map(([id, n]) => `${id} ${n.replace(/\s+/g, " ").slice(0, 100)}\n`).join("")), key = b.toString("base64");
+  if (!b.length || key === noted) return;
+  try { await t.put("/config/nx2upload/names.txt", Readable.from([b]), b.length); noted = key; } catch (e) { if (!t.alive) throw e; log("names of games were not noted on the card", errorOf(e)); }
+}
+async function readFolder(t: Nx2dClient, root: string, dir = "", out: Item[] = [], depth = 0): Promise<Item[]> {
+  if (depth > 32) throw new Error("The save has too many folders inside each other.");
+  for (const e of await t.list(`${root}${dir && `/${dir}`}`)) {
+    const path = dir ? `${dir}/${e.name}` : e.name;
+    if (e.type === EntryType.Dir) { out.push({ path, data: null }); await readFolder(t, root, path, out, depth + 1); continue; }
+    const data = await fetchArchive(t, `${root}/${path}`);
+    if (data.length !== e.size) throw new Error("The save changed while it was copied. Close the game, then try again.");
+    out.push({ path, data });
+  }
+  return out;
+}
+export async function backupFlow(t: Nx2dClient, root: string, s: Pick<FlowSave, "app" | "title" | "user" | "path" | "origin">, now = new Date()): Promise<string> {
+  return keepZip(root, s, `${s.user ? `${s.user} ` : ""}${s.origin}${/\d+$/.exec(s.path) ? ` ${/\d+$/.exec(s.path)![0]}` : ""}`, await readFolder(t, s.path), now);
+}
+/** Takes a save of nx2-flow out of use, as Companion does: into the game's save-backups, under the next free number. */
+export async function dropFlow(t: Nx2dClient, s: Pick<FlowSave, "path" | "app" | "origin">): Promise<string> {
+  const m = /^(\/nx2-flow\/[0-9a-f]{16})\/save(-slots\/\d{4})?$/i.exec(s.path);
+  if (!m) throw new Error("Only saves of nx2-flow can be deleted here. Use BreRun for its own.");
+  const dir = `${m[1]}/save-backups`;
+  await t.mkdir(dir);
+  const last = Math.max(0, ...(await t.list(dir)).map((e) => Number(/^\d{4}/.exec(e.name)?.[0] ?? 0)));
+  if (last > 9998) throw new Error("The folder save-backups of this game is full.");
+  const to = `${dir}/${String(last + 1).padStart(4, "0")}`;
+  await t.rename(s.path, to);
+  if ((await t.stat(`${s.path}.who`)).type === EntryType.File) await t.rename(`${s.path}.who`, `${to}.who`);
+  return to;
+}
 async function fetchArchive(t: Nx2dClient, path: string): Promise<Buffer> {
   const c: Buffer[] = [], sink = new PassThrough();
   sink.on("data", (b: Buffer) => c.push(b));
@@ -227,17 +274,20 @@ export async function backupSave(t: Nx2dClient, root: string, s: Pick<GameSave, 
   try {
     await t.saveBackup(s.id, tmp);
     const items = readArchive(await fetchArchive(t, tmp));
-    if (!items.some((i) => i.data)) throw new Error("This save is empty.");
-    const dir = join(root, safeLocalName(`${s.title} [${s.app}]`)), p = (n: number): string => String(n).padStart(2, "0");
-    await mkdir(dir, { recursive: true });
-    const name = safeLocalName(`${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}.${p(now.getMinutes())}.${p(now.getSeconds())} ${s.user || "shared"}`);
-    let file = join(dir, `${name}.zip`);
-    for (let n = 2; await stat(file).then(() => true, () => false); n++) file = join(dir, `${name} ${n}.zip`);
-    await writeFile(`${file}.part`, writeZip(items, now), { flag: "w" });
-    await readZip(`${file}.part`); // a backup that cannot be read is none
-    await rename(`${file}.part`, file).catch(async (e: Error) => { await rm(`${file}.part`, { force: true }); throw e; });
-    return file;
+    return await keepZip(root, s, s.user || "shared", items, now);
   } finally { if (t.alive) await t.del(tmp).catch(() => {}); }
+}
+async function keepZip(root: string, s: { title: string; app: string }, who: string, items: Item[], now: Date): Promise<string> {
+  if (!items.some((i) => i.data)) throw new Error("This save is empty.");
+  const dir = join(root, safeLocalName(`${s.title} [${s.app}]`)), p = (n: number): string => String(n).padStart(2, "0");
+  await mkdir(dir, { recursive: true });
+  const name = safeLocalName(`${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}.${p(now.getMinutes())}.${p(now.getSeconds())} ${who}`);
+  let file = join(dir, `${name}.zip`);
+  for (let n = 2; await stat(file).then(() => true, () => false); n++) file = join(dir, `${name} ${n}.zip`);
+  await writeFile(`${file}.part`, writeZip(items, now), { flag: "w" });
+  await readZip(`${file}.part`); // a backup that cannot be read is none
+  await rename(`${file}.part`, file).catch(async (e: Error) => { await rm(`${file}.part`, { force: true }); throw e; });
+  return file;
 }
 export async function restoreSave(t: Nx2dClient, id: string, file: string): Promise<void> {
   const b = writeArchive(await readZip(file)), tmp = `${DIR}/${id}-in.nxs`;

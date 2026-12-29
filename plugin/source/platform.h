@@ -73,6 +73,7 @@ int plat_space(uint64_t *free_bytes, uint64_t *total_bytes);
 // further calls the console sleeps as usual. 0, or the system's result code.
 uint32_t plat_stay_awake(void);
 uint64_t plat_running_app(void); // 0 = HOME Menu or unknown
+void plat_times(const char *path, int64_t *made, int64_t *saved); // Unix seconds, 0 = unknown
 int64_t plat_created(const char *path); // when the file was put there, in Unix seconds; 0 = unknown
 
 // ---- kaiHEN plugins, through HEN's own service (PLUGINS.md) ----
@@ -126,7 +127,7 @@ typedef struct { uint64_t id, app, bytes; int type; uint8_t uid[16]; uint16_t in
 typedef struct plat_save plat_save;
 typedef struct plat_save_dir plat_save_dir;
 uint32_t plat_saves(plat_save_info *out, int *n); // room for PLAT_SAVES_MAX
-uint32_t plat_save_size(const plat_save_info *i, uint64_t *data, uint64_t *journal);
+uint32_t plat_save_size(const plat_save_info *i, uint64_t *data, uint64_t *journal, int64_t *saved); // saved: seconds since 1970, 0 = unknown
 uint32_t plat_save_open(const plat_save_info *i, bool write, plat_save **out);
 void plat_save_close(plat_save *s); // drops changes since the last commit
 uint32_t plat_save_opendir(plat_save *s, const char *path, plat_save_dir **out);

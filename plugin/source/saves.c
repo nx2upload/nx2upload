@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define MAGIC "NX2SAVE1"
 #define BLOCK 0x4000ull
@@ -63,7 +64,7 @@ static int next(arc *a, char path[PATH_CAP], uint64_t *size) {
 
 // ---------------------------------------------------------------- backup
 
-typedef struct { plat_save *s; arc *a; uint8_t *buf; uint32_t rc; const char *what; } job;
+typedef struct { plat_save *s; arc *a; uint8_t *buf; uint32_t rc; const char *what; int files; } job;
 static bool pack(job *j, const char *dir, int depth) {
     plat_save_dir *d;
     plat_dirent *e = malloc(sizeof *e);
@@ -87,6 +88,44 @@ static bool pack(job *j, const char *dir, int depth) {
     }
     if (ok && r < 0) { j->what = "a folder in the save could not be read"; ok = false; }
     plat_save_closedir(d);
+end:
+    free(e);
+    free(p);
+    return ok;
+}
+static bool pack_card(job *j, const char *root, const char *dir, int depth) { // the same from a folder on the SD card
+    plat_dir *d;
+    plat_dirent *e = malloc(sizeof *e);
+    char *p = malloc(PATH_CAP * 2);
+    bool ok = false;
+    int r = 0;
+    if (!e || !p || depth > DEPTH) { j->what = "the save has too many folders inside each other"; goto end; }
+    snprintf(p, PATH_CAP * 2, "%s%s", root, strcmp(dir, "/") ? dir : "");
+    if ((r = plat_opendir(p, &d))) { j->a->err = r; j->what = "a folder of the save could not be read"; goto end; }
+    ok = true;
+    while (ok && (r = plat_readdir(d, e)) == 1) {
+        size_t at = strlen(root);
+        int n = snprintf(p, PATH_CAP * 2, "%s%s/%s", root, strcmp(dir, "/") ? dir : "", e->name);
+        if (n >= PATH_CAP) { j->what = "a name in the save is too long"; ok = false; break; }
+        head(j->a, e->type == PLAT_DIR ? 1 : 2, p + at, e->type == PLAT_DIR ? 0 : e->size);
+        if (e->type == PLAT_DIR) { ok = pack_card(j, root, p + at, depth + 1); continue; }
+        plat_file *f;
+        uint64_t size;
+        int x = plat_open_read(p, &f, &size);
+        if (!x && size != e->size) { plat_close(f, false); x = EIO; }
+        if (x) { j->a->err = x; j->what = "a file of the save could not be read"; ok = false; break; }
+        for (uint64_t k = 0; !j->a->err && k < size;) {
+            size_t m = size - k < BUF ? (size_t)(size - k) : BUF;
+            if ((x = plat_read(f, k, j->buf, m))) { j->a->err = x; j->what = "a file of the save could not be read"; break; }
+            put(j->a, j->buf, m);
+            k += m;
+            j->files++;
+        }
+        plat_close(f, false);
+        if (j->a->err) { if (!j->what) j->what = "the SD card did not take the copy"; ok = false; }
+    }
+    if (ok && r < 0) { j->what = "a folder of the save could not be read"; ok = false; }
+    plat_closedir(d);
 end:
     free(e);
     free(p);
@@ -219,7 +258,8 @@ title_error saves_restore(uint64_t id, const char *archive) {
     bool undo = !strcmp(archive, before);
     uint8_t *buf = malloc(BUF);
     if (!buf) return bad(ENOMEM, 0, "out of memory");
-    uint32_t rc = plat_save_size(&i, &size, &journal);
+    int64_t when;
+    uint32_t rc = plat_save_size(&i, &size, &journal, &when);
     if (rc) e = bad(EIO, rc, "the size of the save could not be read");
     if (!e.err) e = check(archive, buf, &need);
     if (!e.err && need > size) e = bad(EFBIG, 0, "the backup is larger than the save on the console. Play the game a little further, then try again");
@@ -253,9 +293,150 @@ title_error saves_restore(uint64_t id, const char *archive) {
     return e;
 }
 
+// An archive of a folder on the card, or of nothing (NULL).
+static title_error archive_of(const char *folder, const char *archive) {
+    arc a = {0};
+    job j = {.a = &a, .buf = malloc(BUF)};
+    int e = make_dirs(SAVES_DIR, false);
+    if (!j.buf || e || (e = plat_open_write(archive, 0, &a.f))) { free(j.buf); return bad(e ? e : ENOMEM, 0, "the copy could not be started on the SD card"); }
+    sha256_init(&a.sha);
+    put(&a, MAGIC, 8);
+    bool ok = !folder || pack_card(&j, folder, "/", 0);
+    if (ok && folder && !j.files) { ok = false; j.what = "that save is empty"; }
+    if (ok) {
+        uint8_t h[32];
+        head(&a, 0, "", 0);
+        sha256_final(&a.sha, h);
+        if (!a.err) a.err = plat_write(a.f, a.at, h, 32);
+    }
+    free(j.buf);
+    e = plat_close(a.f, true);
+    if (!e) e = a.err;
+    if (ok && !e) return done();
+    plat_unlink(archive);
+    return bad(e ? e : EINVAL, 0, j.what ? j.what : "the SD card did not take the copy");
+}
+static title_error replace(uint64_t id, const char *folder) {
+    char p[PATH_CAP];
+    snprintf(p, sizeof p, SAVES_DIR "/new-%016llx.nxs", (unsigned long long)id);
+    title_error e = archive_of(folder, p);
+    if (e.err) return e;
+    e = saves_restore(id, p);
+    plat_unlink(p);
+    return e;
+}
+title_error saves_clear(uint64_t id) {
+    plat_save_info i;
+    plat_save *v;
+    plat_save_dir *d;
+    plat_dirent *x = malloc(sizeof *x);
+    title_error e = find(id, &i);
+    if (e.err || !x) { free(x); return e.err ? e : bad(ENOMEM, 0, "out of memory"); }
+    int got = 1; // an empty save stays as it is: another copy would replace the one that can be brought back
+    if (!plat_save_open(&i, false, &v)) {
+        if (!plat_save_opendir(v, "/", &d)) { got = plat_save_readdir(d, x); plat_save_closedir(d); }
+        plat_save_close(v);
+    }
+    free(x);
+    if (!got) return bad(ENOENT, 0, "this save is already deleted");
+    e = replace(id, NULL);
+    if (!e.err) nx2d_log("save: %016llx was emptied", (unsigned long long)id);
+    return e;
+}
+// BreRun keeps its saves beside itself, or in an older place. Its slots are plain folders too (its README).
+static const char *const BRERUN[] = {"/switch/nx2-brerun/contents", "/iz2s/modules/nx2-brerun/contents"};
+static bool slot(const char *w, const char *in, size_t digits) { size_t n = strlen(in); return !strncasecmp(w, in, n) && strlen(w) == n + digits && strspn(w + n, "0123456789") == digits; }
+static bool card_save(const char *p, uint64_t app) { // is this the folder of a save of this game?
+    char want[80];
+    int n = snprintf(want, sizeof want, "/nx2-flow/%016llx/", (unsigned long long)app);
+    if (!strncasecmp(p, want, (size_t)n)) return !strcasecmp(p + n, "save") || slot(p + n, "save-slots/", 4);
+    for (size_t i = 0; i < sizeof BRERUN / sizeof *BRERUN; i++) {
+        n = snprintf(want, sizeof want, "%s/%016llx/", BRERUN[i], (unsigned long long)app);
+        if (!strncasecmp(p, want, (size_t)n)) return slot(p + n, "saves/direct/slot-", 1);
+    }
+    return false;
+}
+title_error saves_from(uint64_t id, const char *folder) {
+    plat_save_info i;
+    title_error e = find(id, &i);
+    if (e.err) return e;
+    return card_save(folder, i.app) ? replace(id, folder) : bad(EINVAL, 0, "that is not a save of this game");
+}
+
+typedef struct { uint64_t bytes; int64_t made, saved; int files; } sum;
+static void add_up(const char *dir, int depth, sum *t) {
+    plat_dir *d;
+    plat_dirent *e = malloc(sizeof *e);
+    char *p = malloc(PATH_CAP);
+    if (e && p && !plat_opendir(dir, &d)) {
+        while (plat_readdir(d, e) == 1) {
+            if (snprintf(p, PATH_CAP, "%s/%s", dir, e->name) >= PATH_CAP) continue;
+            if (e->type == PLAT_DIR) { if (depth < DEPTH) add_up(p, depth + 1, t); continue; }
+            int64_t made, saved;
+            plat_times(p, &made, &saved);
+            if (made && (!t->made || made < t->made)) t->made = made;
+            if (saved > t->saved) t->saved = saved;
+            t->bytes += e->size;
+            t->files++;
+        }
+        plat_closedir(d);
+    }
+    free(e);
+    free(p);
+}
+typedef struct { char *s; size_t len, cap; } text;
+static void card_row(text *o, const char *app, const char *path, const char *origin) {
+    sum t = {0};
+    char p[PATH_CAP], who[33] = "", user[3 * 33], *w = user, id[17];
+    plat_file *f;
+    uint64_t n;
+    add_up(path, 0, &t);
+    if (!t.files) return;
+    snprintf(p, sizeof p, "%s.who", path); // the user whose save it was: Companion notes it
+    if (!plat_open_read(p, &f, &n)) { if (plat_read(f, 0, who, n < 32 ? (size_t)n : 32)) who[0] = '\0'; plat_close(f, false); }
+    who[strcspn(who, "\r\n")] = '\0';
+    for (const char *c = who; *c; c++) { if ((unsigned char)*c < 0x20) continue; if (*c == '"' || *c == '\\') *w++ = '\\'; *w++ = *c; }
+    *w = '\0';
+    for (int i = 0; i < 17; i++) id[i] = app[i] >= 'A' && app[i] <= 'F' ? (char)(app[i] + 32) : app[i];
+    if (o->cap - o->len < 700) { char *m = realloc(o->s, o->cap * 2); if (!m) return; o->s = m; o->cap *= 2; }
+    o->len += (size_t)snprintf(o->s + o->len, o->cap - o->len, "%s{\"app\":\"%s\",\"path\":\"%s\",\"origin\":\"%s\",\"user\":\"%s\",\"bytes\":%llu,\"made\":%lld,\"saved\":%lld}", o->len > 1 ? "," : "",
+        id, path, origin, user, (unsigned long long)t.bytes, (long long)t.made, (long long)t.saved);
+}
+char *saves_card(void) {
+    text o = {malloc(16384), 1, 16384};
+    plat_dirent *e = malloc(sizeof *e), *x = malloc(sizeof *x);
+    plat_dir *d, *in;
+    char p[200];
+    if (!o.s || !e || !x) { free(o.s); free(e); free(x); return NULL; }
+    o.s[0] = '[';
+    for (int k = -1; k < (int)(sizeof BRERUN / sizeof *BRERUN); k++) {
+        const char *root = k < 0 ? "/nx2-flow" : BRERUN[k];
+        if (plat_opendir(root, &d)) continue;
+        while (plat_readdir(d, e) == 1) {
+            if (e->type != PLAT_DIR || strlen(e->name) != 16 || strspn(e->name, "0123456789abcdefABCDEF") != 16) continue;
+            if (k < 0) { snprintf(p, sizeof p, "%s/%.16s/save", root, e->name); card_row(&o, e->name, p, "nx2-flow"); }
+            snprintf(p, sizeof p, k < 0 ? "%s/%.16s/save-slots" : "%s/%.16s/saves/direct", root, e->name);
+            if (plat_opendir(p, &in)) continue;
+            size_t at = strlen(p);
+            while (plat_readdir(in, x) == 1) {
+                if (x->type != PLAT_DIR || strlen(x->name) > 6) continue;
+                snprintf(p + at, sizeof p - at, "/%.6s", x->name);
+                if (card_save(p, strtoull(e->name, NULL, 16))) card_row(&o, e->name, p, k < 0 ? "nx2-flow" : "BreRun");
+            }
+            plat_closedir(in);
+        }
+        plat_closedir(d);
+    }
+    free(e);
+    free(x);
+    o.s[o.len++] = ']';
+    o.s[o.len] = '\0';
+    return o.s;
+}
+
 char *saves_list(void) {
     plat_save_info *l = calloc(PLAT_SAVES_MAX, sizeof *l);
-    size_t cap = PLAT_SAVES_MAX * 420 + 16, len = 1;
+    size_t cap = PLAT_SAVES_MAX * 450 + 16, len = 1;
     char *s = malloc(cap), broken[17] = "", p[PATH_CAP];
     int n = 0, type;
     uint32_t rc = l && s ? plat_saves(l, &n) : 1;
@@ -272,9 +453,12 @@ char *saves_list(void) {
         snprintf(p, sizeof p, SAVES_DIR "/before-%016llx.nxs", (unsigned long long)l[i].id);
         bool undo = !plat_stat(p, &type, NULL) && type == PLAT_FILE;
         char id[17];
+        uint64_t x, y;
+        int64_t saved = 0;
         snprintf(id, sizeof id, "%016llx", (unsigned long long)l[i].id);
-        len += (size_t)snprintf(s + len, cap - len, "%s{\"id\":\"%s\",\"app\":\"%016llx\",\"type\":%d,\"uid\":\"%s\",\"user\":\"%s\",\"bytes\":%llu,\"undo\":%s,\"broken\":%s,\"fixed\":%s}", i ? "," : "",
-            id, (unsigned long long)l[i].app, l[i].type, uid, user, (unsigned long long)l[i].bytes, undo ? "true" : "false", !strcmp(broken, id) ? "true" : "false", l[i].app == CIV7 ? "true" : "false");
+        plat_save_size(&l[i], &x, &y, &saved);
+        len += (size_t)snprintf(s + len, cap - len, "%s{\"id\":\"%s\",\"app\":\"%016llx\",\"type\":%d,\"uid\":\"%s\",\"user\":\"%s\",\"bytes\":%llu,\"saved\":%lld,\"undo\":%s,\"broken\":%s,\"fixed\":%s}", i ? "," : "",
+            id, (unsigned long long)l[i].app, l[i].type, uid, user, (unsigned long long)l[i].bytes, (long long)saved, undo ? "true" : "false", !strcmp(broken, id) ? "true" : "false", l[i].app == CIV7 ? "true" : "false");
     }
     s[len++] = ']';
     s[len] = '\0';
