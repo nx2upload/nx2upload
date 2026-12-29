@@ -2,6 +2,7 @@
 # The same command builds nx2upload.nro, the app that opens on the console (app/).
 # make host   builds build/nx2d-host, the same server for a computer, with sanitizers
 .PHONY: all host clean kaicheat
+.DEFAULT_GOAL := all
 TARGET := nx2upload
 HOST_SRC := $(wildcard source/*.c)
 HEADERS := $(wildcard source/*.h ssh/*.h) VERSION

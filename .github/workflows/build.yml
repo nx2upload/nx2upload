@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     # The compiler stays at one version. libounce, which goes into the programs, is the newest.
     container: devkitpro/devkita64:20260219@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
-    env: { OUNCE: 707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b, LIBOUNCE: "${{ needs.latest.outputs.libounce }}" }
+    env: { OUNCE: 707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b, LIBOUNCE_IS: "${{ needs.latest.outputs.libounce }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -44,7 +44,7 @@ jobs:
       # A new libounce makes a new one.
       - id: kept
         uses: actions/cache/restore@v4
-        with: { path: /opt/devkitpro, key: "devkit-20260219-${{ env.OUNCE }}-${{ env.LIBOUNCE }}" }
+        with: { path: /opt/devkitpro, key: "devkit-20260219-${{ env.OUNCE }}-${{ env.LIBOUNCE_IS }}" }
       - name: Devkit
         if: steps.kept.outputs.cache-hit != 'true'
         run: |
@@ -56,12 +56,12 @@ jobs:
           done
       - if: steps.kept.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
-        with: { path: /opt/devkitpro, key: "devkit-20260219-${{ env.OUNCE }}-${{ env.LIBOUNCE }}" }
+        with: { path: /opt/devkitpro, key: "devkit-20260219-${{ env.OUNCE }}-${{ env.LIBOUNCE_IS }}" }
       - name: Build
         run: |
           export PATH="$DEVKITPRO/devkitA64/bin:$DEVKITPRO/tools/bin:$PATH"
           dkp-pacman -Q | grep -iE "devkita64|ounce|switch-tools"
-          dkp-pacman -Q libounce | grep -F "libounce $LIBOUNCE-"
+          dkp-pacman -Q libounce | grep -F "libounce $LIBOUNCE_IS-"
           make -j4 -C plugin
           make -C plugin kaicheat
           ls -l plugin/nx2upload.nso plugin/nx2upload.nro

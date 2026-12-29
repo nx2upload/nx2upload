@@ -464,7 +464,7 @@ export class Nx2dClient extends FrameClient {
   }
 
   /** Makes a file this many bytes long, new or not. What is in it up to there stays. */
-  async room(path: string, size: number): Promise<void> { assertSdPath(path); await this.command(Cmd.ROOM, path, size); }
+  async room(path: string, size: number): Promise<void> { assertSdPath(path); await this.exclusive(async () => { await this.write(this.request(Cmd.ROOM, path, size, 0)); return this.response(); }); }
   /** Resets the console's sleep timer. Returns 0 or the system's result code. */
   async stayAwake(): Promise<number> { return (await this.command(Cmd.AWAKE, "")).v1; }
   async sysinfo(): Promise<SysInfo> { return JSON.parse((await this.command(Cmd.SYSINFO, "")).payload.toString("utf8")) as SysInfo; }
