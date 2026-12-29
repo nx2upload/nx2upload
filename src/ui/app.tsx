@@ -134,7 +134,7 @@ const USB_SAYS: Record<AppState["usb"]["phase"], string> = {
 
 // ---- files ----
 const ARCHIVES = /\.(zip|7z|rar|tar|tgz|tar\.(gz|xz|bz2|zst))$/i;
-function Files({ s, ui, dir, setDir, find, found }: { s: AppState; ui: Ui; dir: string; setDir(d: string): void; /** A file to select and show, until found() is called. */ find: string | null; found(): void }) {
+function Files({ s, ui, dir, setDir, find, found, sent }: { s: AppState; ui: Ui; dir: string; setDir(d: string): void; /** Dropped files are in the transfers now. */ sent(): void; /** A file to select and show, until found() is called. */ find: string | null; found(): void }) {
   const [listed, setListed] = useState<string | null>(null);
   const [items, setItems] = useState<DirEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -200,8 +200,9 @@ function Files({ s, ui, dir, setDir, find, found }: { s: AppState; ui: Ui; dir: 
       if (!r) return false;
       open = r.value === "yes";
     }
-    return !!(await ui.run(async () => { const n = await call(open ? "sendUnpacked" : "upload", locals, to, open ? "replace" : mode, ok); ui.say(n ? `${n} ${n === 1 ? "file" : "files"} added to transfers` : "Nothing to send: the folder is empty", !n); return true; }));
+    return !!(await ui.run(async () => { const n = await call(open ? "sendUnpacked" : "upload", locals, to, open ? "replace" : mode, ok); ui.say(n ? `${n} ${n === 1 ? "file" : "files"} added to transfers` : "Nothing to send: the folder is empty", !n); return n > 0; }));
   };
+  const drop = async (locals: string[], to?: string): Promise<void> => { if (await upload(locals, to)) sent(); };
   const named = async (title: string, input: string, label: string): Promise<string | null> => { const r = await ui.ask({ title, input, actions: [{ label, value: "y", style: "main-action" }] }); return r ? ((await ui.run(() => call("joinPath", dir, r.text.trim()))) ?? null) : null; };
   const makeFolder = async (): Promise<void> => { const p = await named("New folder", "", "Create"); if (!p) return; const ok = await clearance(ui, [p], "write"); if (ok !== null) { await ui.run(() => call("mkdir", p, ok)); void load(); } };
   const rename = async (): Promise<void> => { const p = await named("Rename", one!.name, "Rename"); if (!p || p === paths[0]) return; const ok = await clearance(ui, [paths[0]], "remove"); if (ok !== null) { await ui.run(() => call("rename", paths[0], p, ok)); setPicked(new Set()); void load(); } };
@@ -237,7 +238,7 @@ function Files({ s, ui, dir, setDir, find, found }: { s: AppState; ui: Ui; dir: 
       const d = dragged(e);
       held.current = [];
       if (d?.from === "card") void move(d.paths, to);
-      else void upload(d ? d.paths : [...e.dataTransfer.files].map((x) => window.nx2.pathOf(x)).filter(Boolean), to);
+      else void drop(d ? d.paths : [...e.dataTransfer.files].map((x) => window.nx2.pathOf(x)).filter(Boolean), to);
     },
   });
   const copy = async (): Promise<void> => { const p = await named("Copy on the console", one!.name.replace(/(\.[^.]*)?$/, " copy$1"), "Copy"); if (p) { await ui.run(() => call("copy", paths[0], p), "Copied"); void load(); } };
@@ -321,7 +322,7 @@ function Files({ s, ui, dir, setDir, find, found }: { s: AppState; ui: Ui; dir: 
           <button className="btn main-action" onClick={async () => void upload((await ui.run(() => call("pick", "files"))) ?? [])}><Icon n="upload" />Send files</button></>}
     </div>
     <div className={two ? "panes" : "one"}>{two && <LocalPane ui={ui} send={upload} receive={(l, d) => void download(d, l)} tick={fetched} />}
-    <Drop hint={`Send to ${dir === "/" ? "the SD card" : dir}`} onFiles={(l) => void upload(l)}>
+    <Drop hint={`Send to ${dir === "/" ? "the SD card" : dir}`} onFiles={(l) => void drop(l)}>
       {error ? <Empty icon="warn"><p>{error}</p><button className="btn" onClick={() => void load()}>Try again</button></Empty> : !items ? <Busy>Loading…</Busy> : !shown.length ? <Empty icon={filter ? "search" : "files"}><p>{filter ? "No name matches the filter." : "This folder is empty. Drop files here to send them."}</p></Empty> :
         <table><thead><tr><th className="c"><input type="checkbox" aria-label="Select all" checked={picked.size > 0 && picked.size === shown.length} onChange={(e) => setPicked(new Set(e.target.checked ? shown.map((x) => x.name) : []))} /></th><th aria-sort={sort.by !== "name" ? undefined : sort.up ? "ascending" : "descending"}>{head("name", "Name")}</th><th className="r" style={{ width: 120 }} aria-sort={sort.by !== "size" ? undefined : sort.up ? "ascending" : "descending"}>{head("size", "Size")}</th></tr></thead>
           <tbody>{shown.map((e) => <tr key={e.name} data-name={e.name} {...(e.type === DIR ? into(join(dir, e.name)) : {})} className={picked.has(e.name) ? "pick" : ""} onClick={(ev) => toggle(e.name, ev.shiftKey)} onDoubleClick={() => { if (e.type === DIR) setDir(join(dir, e.name)); }}
@@ -1114,7 +1115,7 @@ function App() {
     {s.status && !s.status.cable && s.usb.phase === "ready" && !s.connecting && <div className="note split" style={{ margin: "12px 20px 0" }}><span style={{ flex: 1 }}>A Switch 2 is connected by USB cable.</span><button className="link" onClick={() => void ui.run(() => call("connect", "usb"))}>Use the cable</button></div>}
     {st?.note && <div className="note split" style={{ margin: "12px 20px 0" }}><span>{st.note}</span>{st.cable && !st.host.startsWith("usb-") && s.usb.phase !== "ready" && <button className="link" disabled={!!s.connecting} onClick={() => void ui.run(() => call("connect", st.host))}>{s.connecting ? "Connecting…" : "Use the network"}</button>}{/SW2Transfer.*password/i.test(st.note) && <button className="link" onClick={() => void ui.run(() => enterSw2Password(ui, st.host))}>Enter it</button>}</div>}
     {s.task && <div className="note split" style={{ margin: "12px 20px 0" }} role="status"><span className="cut">{s.task.what}: {s.task.detail}</span><button className="link" onClick={() => void call("taskCancel")}>Cancel</button></div>}
-    <Fence key={page}>{!st && !local ? <Connect s={s} ui={ui} /> : page === "store" ? <Store s={s} ui={ui} /> : page === "transfers" ? <Transfers s={s} ui={ui} /> : page === "log" ? <LogPage s={s} ui={ui} save={() => void exportLogs(ui)} /> : page === "credits" ? <Credits s={s} ui={ui} /> : page === "settings" ? <SettingsPage s={s} ui={ui} leave={() => void leave()} /> : page === "games" ? <Games s={s} ui={ui} /> : page === "home" ? <Home s={s} ui={ui} top={<HelperPanel s={s} ui={ui} open={() => setPage("plugins")} />} go={(p) => setPage(p as Page)} /> : page === "mods" ? <ModsPage s={s} ui={ui} /> : page === "cheats" ? <CheatsPage s={s} ui={ui} /> : page === "captures" ? <Captures s={s} ui={ui} /> : page === "library" ? <Library s={s} ui={ui} reveal={reveal} /> : page === "plugins" ? <KaihenPage s={s} ui={ui} openLog={() => setPage("log")} /> : page === "saves" ? <SavesPage s={s} ui={ui} /> : page === "backups" ? <Backups s={s} ui={ui} /> : <Files s={s} ui={ui} dir={dir} setDir={setDir} find={find} found={found} />}</Fence>
+    <Fence key={page}>{!st && !local ? <Connect s={s} ui={ui} /> : page === "store" ? <Store s={s} ui={ui} /> : page === "transfers" ? <Transfers s={s} ui={ui} /> : page === "log" ? <LogPage s={s} ui={ui} save={() => void exportLogs(ui)} /> : page === "credits" ? <Credits s={s} ui={ui} /> : page === "settings" ? <SettingsPage s={s} ui={ui} leave={() => void leave()} /> : page === "games" ? <Games s={s} ui={ui} /> : page === "home" ? <Home s={s} ui={ui} top={<HelperPanel s={s} ui={ui} open={() => setPage("plugins")} />} go={(p) => setPage(p as Page)} /> : page === "mods" ? <ModsPage s={s} ui={ui} /> : page === "cheats" ? <CheatsPage s={s} ui={ui} /> : page === "captures" ? <Captures s={s} ui={ui} /> : page === "library" ? <Library s={s} ui={ui} reveal={reveal} /> : page === "plugins" ? <KaihenPage s={s} ui={ui} openLog={() => setPage("log")} /> : page === "saves" ? <SavesPage s={s} ui={ui} /> : page === "backups" ? <Backups s={s} ui={ui} /> : <Files s={s} ui={ui} dir={dir} setDir={setDir} find={find} found={found} sent={() => setPage("transfers")} />}</Fence>
   </main>
     {over === "palette" && <Palette commands={commands()} close={() => setOver(null)} />}{over === "keys" && <Shortcuts close={() => setOver(null)} />}
     {ask && <AskDialog key={ask.ask.title} ask={ask.ask} end={ask.end} />}
