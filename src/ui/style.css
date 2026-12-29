@@ -173,3 +173,5 @@ table.shelf.credits { table-layout: fixed; } .shelf.credits td { vertical-align:
 .brand { display: flex; align-items: center; gap: 10px; flex: none; padding: 0 0 9px 8px; font-size: 16px; } .brand img { display: block; } .brand b { font-weight: 600; }
 @media (max-height: 860px) { .side { padding-top: 11px; } .menu .nav { padding-top: 5px; padding-bottom: 5px; } .menu .nav.first { margin-top: 11px; } .menu .nav.first::before { top: -6px; } .who { padding-bottom: 8px; } }
 @media (max-height: 640px) { .side { padding: 7px 10px; } .brand { padding-bottom: 3px; font-size: 14px; } .brand img { width: 20px; height: 20px; } .who { padding: 0 0 3px 10px; } .menu { gap: 0; } .menu .nav { padding-top: 2px; padding-bottom: 2px; } .menu .nav.first { margin-top: 5px; } .menu .nav.first::before { top: -3px; } .side-nav .last { padding-top: 4px; } }
+/* The console is at the very bottom, below the space on its SD card. */
+.side .who { padding: 9px 0 0 10px; margin-top: 7px; border-top: 1px solid var(--line); } @media (max-height: 640px) { .side .who { padding-top: 4px; margin-top: 3px; } }
