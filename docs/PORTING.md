@@ -1,8 +1,7 @@
 # What ps5upload has that this app could have
 
 Compared on 2026-12-28 with ps5upload's README. "Through" names the Switch 2 tool that does the
-part on the console. What the tools do is taken from their own documentation; none of it has been
-tried with this app.
+part on the console.
 
 ## Reuse and upstream
 
@@ -12,11 +11,11 @@ Credits page and NOTICE.md come from it.
 
 - `node scripts/upstream.mjs` shows what changed upstream in the parts that matter here, and whether
   our copies of files are still unchanged.
-- `node scripts/upstream.mjs --take KaiMods` brings in its newest files. Then read the difference, run
-  `node scripts/engine.mjs`, and compare the result with a native build of KaiMods.
+- `node scripts/latest.mjs` brings in the newest version of everything that comes with the app, and writes the versions
+  down. Each build on GitHub runs it first, so a release always has the newest. If one no longer fits, the build fails.
 - KaiCheat is GPL-2.0-only, which cannot be combined with this app's GPL-3.0-or-later. Its module comes along
-  as a separate, unchanged program with its source (`plugin/kaicheat`). SW2Transfer is GPL-3.0; none of its
-  code is used so far. switch-cheats-db states no license. No code of KaiCheat, and nothing of the other two, is in the app itself. The app follows their
+  as a separate, unchanged program with its source (`plugin/kaicheat`). SW2Transfer is GPL-3.0: its server is
+  compiled unchanged into the helper, and `plugin/fast` joins the two. switch-cheats-db states no license. No code of KaiCheat, and nothing of that list, is in the app itself. The app follows their
   documentation and file formats.
 
 ## Files on the SD card only: built

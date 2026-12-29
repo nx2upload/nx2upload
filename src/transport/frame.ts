@@ -12,7 +12,7 @@ import {
 
 export const S2XFER_PORT = 28280;
 export const NX2D_PORT = 28290;
-const PART = ".s2xpart";
+export const PART = ".s2xpart";
 const LANE_CHUNK = 256 * 1024; // as in plugin/source/server.c
 const LANES_FROM = 4 * 1024 * 1024; // smaller files are done before more connections pay off
 class GrewError extends Error {}
@@ -20,7 +20,7 @@ const HIGH_WATER = 4 * 1024 * 1024;
 
 export enum Cmd {
   HELLO = 1, STAT, LIST, MKDIR, PUT, GET, DEL, HASH, RENAME, QUIT,
-  AUTH_BEGIN = 32, AUTH_PROVE, SYSINFO, LOG, COPY, PLUGINS, PLUGIN, CREATED, AWAKE, LANE, TITLE, SAVE, ALBUM, GAME,
+  AUTH_BEGIN = 32, AUTH_PROVE, SYSINFO, LOG, COPY, PLUGINS, PLUGIN, CREATED, AWAKE, LANE, TITLE, SAVE, ALBUM, GAME, ROOM,
 }
 enum Save { LIST = 1, BACKUP, RESTORE, APP }
 enum Album { LIST = 1, READ, DELETE }
@@ -74,7 +74,9 @@ class SocketReader {
 }
 
 export interface FrameOptions { host: string; port?: number; connectTimeoutMs?: number; idleTimeoutMs?: number }
-export interface SysInfo { version: string; uptimeMs: number; freeBytes: number; totalBytes: number; runningApp: string; /** From 0.0.2 on. sshKey "" = SSH is off. */ sshPort?: number; /** It knows AWAKE: from 0.0.3 on. */ awake?: boolean; /** Connections that one file can use: from 0.0.4 on. */ lanes?: number; /** It can install games: from 0.0.9 on. */ titles?: number; /** And back up saves. */ saves?: number; /** It reads the console's album: from 0.0.11 on. */ album?: number; /** It lists and deletes the console's games: from 0.0.17 on. */ games?: number; sshKey?: string }
+/** off, starting, on, waiting (for its port or the network), failed */
+export type FastState = "off" | "starting" | "on" | "waiting" | "failed";
+export interface SysInfo { version: string; /** SW2Transfer's server in the helper: from 0.1.3 on. */ fast?: FastState; fastPort?: number; uptimeMs: number; freeBytes: number; totalBytes: number; runningApp: string; /** From 0.0.2 on. sshKey "" = SSH is off. */ sshPort?: number; /** It knows AWAKE: from 0.0.3 on. */ awake?: boolean; /** Connections that one file can use: from 0.0.4 on. */ lanes?: number; /** It can install games: from 0.0.9 on. */ titles?: number; /** And back up saves. */ saves?: number; /** It reads the console's album: from 0.0.11 on. */ album?: number; /** It lists and deletes the console's games: from 0.0.17 on. */ games?: number; sshKey?: string }
 interface Response { status: number; v1: number; v2: number; payload: Buffer }
 
 abstract class FrameClient implements Transport {
@@ -461,6 +463,8 @@ export class Nx2dClient extends FrameClient {
     await this.exclusive(async () => { await this.write(h); return this.response(); }, undefined, 10 * 60_000);
   }
 
+  /** Makes a file this many bytes long, new or not. What is in it up to there stays. */
+  async room(path: string, size: number): Promise<void> { assertSdPath(path); await this.command(Cmd.ROOM, path, size); }
   /** Resets the console's sleep timer. Returns 0 or the system's result code. */
   async stayAwake(): Promise<number> { return (await this.command(Cmd.AWAKE, "")).v1; }
   async sysinfo(): Promise<SysInfo> { return JSON.parse((await this.command(Cmd.SYSINFO, "")).payload.toString("utf8")) as SysInfo; }

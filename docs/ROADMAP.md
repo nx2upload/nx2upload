@@ -9,7 +9,7 @@ There are no dates: this is made in spare time, and plans change. Is something m
 |---|---|
 | **Open a folder**: manage a copy of your SD card on the computer, or a card in a reader, like a console | 0.2.0 |
 | **Sync that folder to the console**: one way, shows the changes first, never deletes by itself, leaves saves, captures and `/Nintendo` alone | 0.2.0 |
-| **[SW2Transfer](https://github.com/Rodpad/SW2Transfer) inside the console service**, for faster Wi-Fi transfers. Its web page, command line and FTP stay | 0.2.0 |
+| **Saves of games that run from the card** (nx2-flow, BreRun and others): list, back up and restore them on the Saves page, like those of installed games | 0.2.0 |
 | **Android app** (APK), to manage the console from a phone or tablet | Later |
 | **Web version** for Docker and home servers: open nx2upload in a browser, with a login, and send files from the server | Later |
 | USB while a game runs | Later |
@@ -24,6 +24,8 @@ There are no dates: this is made in spare time, and plans change. Is something m
 
 | What | Release |
 |---|---|
+| Faster Wi-Fi transfers, with [SW2Transfer](https://github.com/Rodpad/SW2Transfer) inside the console helper. Its web page, command line and FTP come with it | 0.1.3 |
+| Each release is built with the newest version of the software in it, and says which | 0.1.3 |
 | One file for the console: Companion brings the helper and the game loader, and installs them | 0.1.2 |
 | Install with NetLoader from the homebrew menu | 0.1.2 |
 | Drag and drop onto folders, to send files into them and to move files on the card | 0.1.2 |

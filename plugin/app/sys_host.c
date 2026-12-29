@@ -4,6 +4,7 @@
 // letter per step: u d l r a b L R + are buttons, . waits 100 ms, w waits for the end of a job,
 // t<x>,<y>; taps, s saves the screen as a numbered .ppm, = prints what the program did.
 #ifndef __SWITCH__
+#include "../source/fast.h"
 #include "../source/platform.h"
 #include "../source/platform_host.h"
 #include "../source/server.h"
@@ -39,7 +40,7 @@ bool sys_address(char *o, size_t n) { if (getenv("NO_NET")) return false; snprin
 const char *sys_self(void) { return getenv("SELF") ? getenv("SELF") : ""; }
 const char *sys_plugin_step(void) { return "reading the plugin's file"; }
 bool sys_hen(void) { return !getenv("NO_HEN"); }
-static void serve(void *a) { (void)a; if (nx2d_guard_begin()) { nx2d_guard_ok(); nx2d_serve(g_port, 0, &g_quit); } }
+static void serve(void *a) { (void)a; if (nx2d_guard_begin()) { nx2d_guard_ok(); nx2d_fast_wanted(); nx2d_serve(g_port, 0, &g_quit); } }
 int sys_plugin_state(const char *n) { char k[80]; snprintf(k, sizeof k, "|%s|", n); return strstr(g_running, k) ? PLUG_RUNNING : PLUG_STOPPED; }
 uint32_t sys_plugin_action(const char *n, int act, bool *still) {
     char k[80], *p;

@@ -54,3 +54,9 @@ names that the build scripts give them. The macOS app updates from the `.zip`, s
 
 The parts of the app are described in [ARCHITECTURE.md](ARCHITECTURE.md), and how to follow changes in other projects
 in [PORTING.md](PORTING.md).
+
+## The software inside
+
+Each build on GitHub starts with `node scripts/latest.mjs`, which fetches the newest version of everything that comes with the
+app: into `vendor/`, `plugin/nx2-game.nro`, `plugin/kaicheat` and `src/core/generated`. The copies in the repository are from the
+last time somebody ran it here. The compiler, and the packages in `package-lock.json`, change only by hand.

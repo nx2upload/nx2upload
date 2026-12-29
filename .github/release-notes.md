@@ -1,3 +1,23 @@
+## What's new
+
+- **Faster transfers over Wi-Fi**, with [SW2Transfer](https://github.com/Rodpad/SW2Transfer) by Rodpad inside the helper. Turn it on under kaiHEN in the app, or in nx2uploader Companion. Large files then go over many connections at once, and an interrupted one still continues.
+- **SW2Transfer's web page, command line and FTP** come with it, for phones and other computers on your network. A password protects them.
+- **Always the newest parts:** each release is built with the newest version of the software in it. The Credits page shows which.
+
+## Good to know
+
+Your computer warns you at the first start, because the app has no paid certificate. The [README](https://github.com/nx2upload/nx2upload#getting-started) shows what to click.
+
+**Back up your saves first, don't update your console, and remember that going online with homebrew can get it banned.**
+
+## Included software
+
+This release was built with these versions:
+
+@SOFTWARE@
+
+This app stands on the work of kaiHEN, s2xfer, nx2-flow, KaiCheat, KaiMods, ps5upload and many more: [see the credits](https://github.com/nx2upload/nx2upload#credits).
+
 ## Which file do I need?
 
 **Most people need one file: the app for their computer.** It puts nx2uploader Companion on the console for you.
@@ -25,28 +45,3 @@ New here? Follow the [three steps in the README](https://github.com/nx2upload/nx
 | Source code | For developers |
 
 </details>
-
-## What's new
-
-- **One file for the console.** nx2uploader Companion now brings everything it needs and installs it when you open it. No more folders to copy.
-- **Install with NetLoader.** Open NetLoader in the homebrew menu, and nx2upload sends Companion there.
-- **Drag and drop onto folders** on the Files page: drop files from your computer into any folder, or move things around on the SD card.
-- **Steadier over FTP**, for example with OunceShell. The app uses fewer connections, and connects again when one drops.
-- **Backups item by item:** every save, plugin and settings folder is listed with all its versions. Restore any one of them on its own. What it replaces is copied first.
-- **From Wi-Fi to the cable by itself:** plug it in while nx2uploader Companion is open, and the app changes over. A lost network is noticed in seconds, and the helper keeps answering when the console loses its Wi-Fi.
-- **One console, one entry**, also when it was used with the cable and over Wi-Fi.
-- **Credits** have a page of their own, above Settings at the bottom of the menu.
-- **kaiHEN on one page:** plugins at the top, the version and its updates below.
-- **Report a problem** on the Home page opens a new issue on GitHub, with your versions filled in and the report ready to paste.
-- **Transfers in columns:** status, size, speed, duration, and the date and time of start and end. Click a column to sort.
-- **Store sources:** a GitHub project can be added when its README has no links. Escape closes every dialog, wherever you clicked last.
-- When the helper doesn't start, Companion says at which step, and can install it again.
-- When the SD card can't be read, the app now says why.
-
-## Good to know
-
-Your computer warns you at the first start, because the app has no paid certificate. The [README](https://github.com/nx2upload/nx2upload#getting-started) shows what to click.
-
-**Back up your saves first, don't update your console, and remember that going online with homebrew can get it banned.**
-
-This app stands on the work of kaiHEN, s2xfer, nx2-flow, KaiCheat, KaiMods, ps5upload and many more: [see the credits](https://github.com/nx2upload/nx2upload#credits).

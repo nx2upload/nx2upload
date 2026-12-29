@@ -3,7 +3,8 @@
 import { log } from "./log.js";
 import { watched } from "../transport/watched.js";
 import { FtpTransport, FTP_PORT } from "../transport/ftp.js";
-import { Nx2dClient, NX2D_PORT, S2xferClient, S2XFER_PORT, SysInfo } from "../transport/frame.js";
+import { FastState, Nx2dClient, NX2D_PORT, S2xferClient, S2XFER_PORT, SysInfo } from "../transport/frame.js";
+import { FastClient } from "../transport/fast.js";
 import { ftpPort, portOpen, probe, Services } from "../transport/discovery.js";
 import { Sw2Client, SW2_PORT } from "../transport/sw2.js";
 import type { Transport, TransportKind } from "../transport/types.js";
@@ -16,7 +17,7 @@ export const DEFAULT_PORTS: Ports = { nx2d: NX2D_PORT, s2xfer: S2XFER_PORT, sw2:
 export interface SessionStatus {
   host: string; /** Through the USB cable. */ cable: boolean; kind: TransportKind; services: Services; freeBytes: number | null; totalBytes: number | null;
   server: string; uptimeMs: number | null; runningApp: string | null; note: string | null;
-  /** What the running helper says of itself. */ helper?: { version: string; sshPort: number; sshKey: string; awake: boolean };
+  /** What the running helper says of itself. */ helper?: { version: string; sshPort: number; sshKey: string; awake: boolean; /** SW2Transfer in it. null: this helper has none. */ fast: FastState | null };
 }
 
 /** Reads an address the way the console's apps show it: 10.0.0.5, 10.0.0.5:1337 or ftp://10.0.0.5:5000/.
@@ -64,7 +65,7 @@ export class Session {
   private plain(kind: Exclude<TransportKind, "sw2">): Transport {
     const host = this.profile.host;
     if (this.cable) { if (!this.cable.link) throw new Error("The USB cable is not connected, or nx2uploader Companion is not open on the console."); return new Nx2dClient({ host: "127.0.0.1", port: this.cable.port, token: this.profile.token ?? "" }); }
-    if (kind === "nx2d") return new Nx2dClient({ host, port: this.ports.nx2d, token: this.profile.token ?? "" });
+    if (kind === "nx2d") return new FastClient({ host, port: this.ports.nx2d, token: this.profile.token ?? "" });
     if (kind === "s2xfer") return new S2xferClient({ host, port: this.ports.s2xfer });
     return new FtpTransport({ host, port: this.ports.ftp });
   }
@@ -143,7 +144,7 @@ export class Session {
     const base = { host: this.profile.host, cable: !!this.cable, kind: this.kind, services: this.services, note: this.note };
     if (t instanceof Nx2dClient) {
       const s: SysInfo = await t.sysinfo();
-      return { ...base, server: `nx2upload helper ${s.version}`, freeBytes: s.freeBytes, totalBytes: s.totalBytes, uptimeMs: s.uptimeMs, runningApp: /^0+$/.test(s.runningApp) ? null : s.runningApp, helper: { version: s.version, sshPort: s.sshPort ?? 0, sshKey: s.sshKey ?? "", awake: s.awake === true } };
+      return { ...base, server: `nx2upload helper ${s.version}`, freeBytes: s.freeBytes, totalBytes: s.totalBytes, uptimeMs: s.uptimeMs, runningApp: /^0+$/.test(s.runningApp) ? null : s.runningApp, helper: { version: s.version, sshPort: s.sshPort ?? 0, sshKey: s.sshKey ?? "", awake: s.awake === true, fast: s.fast ?? null } };
     }
     const i = await t.info();
     return { ...base, server: i.text, freeBytes: i.freeBytes, totalBytes: null, uptimeMs: null, runningApp: null };

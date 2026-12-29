@@ -11,6 +11,8 @@ const CHUNK = 2 << 20, CONNECTIONS = 8; // the fastest in its author's tests
 const TIMEOUT = 30_000;
 interface Info { name?: string; version?: string; free?: number; free_bytes?: number; freeBytes?: number; background?: boolean; password?: boolean }
 export class PasswordError extends Error { override name = "PasswordError"; }
+/** whole: the file is right up to here. */
+export class FillError extends Error { override name = "FillError"; constructor(readonly why: Error, readonly whole: number) { super(why.message); } }
 interface Answer { status: number; body: Buffer }
 
 export class Sw2Client implements Transport {
@@ -112,8 +114,8 @@ export class Sw2Client implements Transport {
     return r.body;
   }
   async get(path: string, sink: Writable, opts: TransferOptions = {}): Promise<number> {
-    const s = await this.stat(path);
-    if (s.type !== EntryType.File) throw new RemoteError(404, `not found: ${path}`);
+    const s = opts.size !== undefined ? { size: opts.size } : await this.stat(path);
+    if ("type" in s && s.type !== EntryType.File) throw new RemoteError(404, `not found: ${path}`);
     const id = this.id(), pending: Array<Promise<Buffer>> = [];
     let next = opts.offset ?? 0, got = 0;
     try {
@@ -128,6 +130,44 @@ export class Sw2Client implements Transport {
     return got;
   }
   private id(): string { return `nx2-${process.pid}-${Date.now().toString(36)}-${++this.serial}`; }
+
+  /** Fills a file that has its full size already, from offset on. Resolves to the CRC-32 of what was sent.
+   *  An error says how much of the file is there without a gap: see FillError. */
+  async fill(path: string, source: AsyncIterable<Buffer>, total: number, opts: TransferOptions = {}): Promise<number> {
+    assertSdPath(path);
+    const x = this.id(), open = new Set<number>(), busy = new Set<Promise<void>>(), stop = new AbortController(), first = opts.offset ?? 0;
+    const end = (): void => stop.abort();
+    opts.signal?.addEventListener("abort", end, { once: true });
+    if (opts.signal?.aborted) end();
+    let crc = 0, at = first, done = 0, failure: Error | null = null;
+    const send = async (b: Buffer): Promise<void> => {
+      if (at + b.length > total) throw new Error("the file grew while it was being sent");
+      const offset = at;
+      crc = crc32(b, crc);
+      while (busy.size >= CONNECTIONS) await Promise.race(busy);
+      if (failure) throw failure;
+      at += b.length;
+      open.add(offset);
+      const p: Promise<void> = this.request("PUT", this.url("ul", path, { offset: String(offset), total: String(total), x }), b, undefined, stop.signal)
+        .then(() => { open.delete(offset); done += b.length; opts.onProgress?.(done); }, (e: Error) => { failure ??= e; end(); }).finally(() => { busy.delete(p); });
+      busy.add(p);
+    };
+    try {
+      let parts: Buffer[] = [], n = 0;
+      for await (const c of source) {
+        let b = c;
+        while (b.length) { const k = Math.min(b.length, CHUNK - n); parts.push(b.subarray(0, k)); n += k; b = b.subarray(k); if (n === CHUNK) { await send(Buffer.concat(parts)); parts = []; n = 0; } }
+        if (failure) throw failure as Error;
+      }
+      if (n) await send(Buffer.concat(parts));
+      await Promise.all(busy);
+      if (!failure && at !== total) throw new Error("the file shrank while it was being sent");
+    } catch (e) { failure ??= e as Error; end(); }
+    await Promise.all(busy);
+    opts.signal?.removeEventListener("abort", end);
+    if (failure) throw new FillError(opts.signal?.aborted ? new AbortedError() : failure, open.size ? Math.min(...open) : at);
+    return crc;
+  }
 
   /** The file gets its full size at once, so an interrupted one cannot be continued. */
   async put(path: string, source: Readable, total: number, opts: TransferOptions = {}): Promise<number> {

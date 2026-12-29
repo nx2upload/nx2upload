@@ -1,10 +1,11 @@
 // kaiHEN plugins on the SD card, by the folder rules in kaiHEN's PLUGINS.md. Changes on the card
 // apply when kaiHEN next starts. Through the helper, plugins also start and stop at once.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
 import { Nx2dClient } from "../transport/frame.js";
 import { EntryType, joinSd, Transport } from "../transport/types.js";
+import { FAST_FILE, FAST_MARK } from "../transport/fast.js";
 import { downloadFile, isTemp, readSmall, safeLocalName, uploadFile, writeSmall } from "./files.js";
 import { unzip } from "./unzip.js";
 
@@ -202,7 +203,7 @@ const LOADER = "/switch/nx2upload/nx2-game.nro"; // nx2-flow's game loader, unch
 interface Stamp { version: string; sha256: string; size: number; /** The app: its checksum and size. */ app?: string; appSize?: number; /** The game loader, the same. */ loader?: string; loaderSize?: number }
 export interface HelperBundle { version: string; sha256: string; size: number; app: string; appSize: number; loader?: string; loaderSize?: number }
 /** installed null: not there. version null: there, but from before versions were recorded. */
-export interface HelperState { installed: { version: string | null } | null; bundled: string | null; change: "install" | "update" | "none" | "newer"; previous: string | null; ssh: boolean }
+export interface HelperState { installed: { version: string | null } | null; bundled: string | null; change: "install" | "update" | "none" | "newer"; previous: string | null; ssh: boolean; /** Fast transfers are turned on, with this password. */ fast: string | null }
 
 const sha = (b: Buffer): string => createHash("sha256").update(b).digest("hex");
 /** 1.2.3 against 1.2.10, by number. */
@@ -241,7 +242,7 @@ export async function helperState(t: Transport, bundle: HelperBundle | null): Pr
   const a = bundle && now?.app === bundle.app ? await t.stat(APP) : null, l = bundle?.loader && now?.loader === bundle.loader ? await t.stat(LOADER) : null;
   const app = !!a && a.type === EntryType.File && a.size === bundle!.appSize && (!bundle!.loader || (!!l && l.type === EntryType.File && l.size === bundle!.loaderSize));
   const change = !there ? "install" : !bundle ? "none" : order < 0 ? "newer" : order === 0 && now?.sha256 === bundle.sha256 && app ? "none" : "update";
-  return { installed: there ? { version: now?.version ?? null } : null, bundled: bundle?.version ?? null, change, previous: old?.version ?? null, ssh };
+  return { installed: there ? { version: now?.version ?? null } : null, bundled: bundle?.version ?? null, change, previous: old?.version ?? null, ssh, fast: await fastPassword(t) };
 }
 async function put(t: Transport, nso: Buffer, s: Stamp): Promise<void> {
   // The record goes first: with the old file still in place its size does not fit, which reads as "update".
@@ -312,10 +313,22 @@ export async function pairSsh(t: Transport, publicKey: string): Promise<boolean>
   return true;
 }
 export async function stopSsh(t: Transport): Promise<void> { for (const p of [KEYS, `${KEYS}.off`]) if ((await t.stat(p)).type === EntryType.File) await t.del(p); }
+/** Turns SW2Transfer's server in the helper on, with a new password unless there is one, or off. The helper reads this when it starts. */
+export async function setFast(t: Transport, on: boolean): Promise<void> {
+  const is = (await t.stat(FAST_FILE)).type === EntryType.File, off = `${FAST_FILE}.off`, kept = (await t.stat(off)).type === EntryType.File;
+  if ((await t.stat(FAST_MARK)).type === EntryType.File) await t.del(FAST_MARK); // it may try again
+  if (on === is) return;
+  if (!on) { if (kept) await t.del(off); await t.rename(FAST_FILE, off); return; } // the password stays for the next time
+  if (kept) { await t.rename(off, FAST_FILE); return; }
+  await writeSmall(t, FAST_FILE, Buffer.from(newPassword()));
+}
+/** Easy to type: without letters and digits that look alike. */
+export function newPassword(): string { const c = "abcdefghjkmnpqrstuvwxyz23456789"; return Array.from({ length: 12 }, () => c[randomInt(c.length)]).join(""); }
+async function fastPassword(t: Transport): Promise<string | null> { return (await t.stat(FAST_FILE)).type === EntryType.File ? (await readSmall(t, FAST_FILE, 200)).toString("latin1").trim() : null; }
 export async function removeHelper(t: Transport): Promise<void> {
   if ((await t.stat(`${ROOT}/${HELPER}`)).type === EntryType.Dir) await t.del(`${ROOT}/${HELPER}`, true);
   await stopSsh(t);
-  for (const p of [STAMP, OLD, OLD_STAMP, APP, LOADER]) if ((await t.stat(p)).type === EntryType.File) await t.del(p);
+  for (const p of [FAST_FILE, `${FAST_FILE}.off`, FAST_MARK, STAMP, OLD, OLD_STAMP, APP, LOADER]) if ((await t.stat(p)).type === EntryType.File) await t.del(p);
   if ((await t.stat("/switch/nx2upload")).type === EntryType.Dir && !(await t.list("/switch/nx2upload")).length) await t.del("/switch/nx2upload");
   if (t.kind !== "nx2d" && (await t.stat(TOKEN)).type === EntryType.File) await t.del(TOKEN);
 }

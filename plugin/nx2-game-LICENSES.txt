@@ -1,5 +1,5 @@
 nx2-game.nro is the game loader of nx2-flow 0.9.2 by Olmectron, unchanged. MIT; its USB drive reader is
-GPL-2.0-or-later. Source: https://github.com/Olmectron/nx2-flow at tag v0.9.2 (commit b169b6df53ca7dcc994c9581ed894cc5081a428c),
+GPL-2.0-or-later. Source: https://github.com/Olmectron/nx2-flow, commit b169b6df53ca7dcc994c9581ed894cc5081a428c,
 folders loader/ and menu/source/usb/. SHA-256 a483afbd05d013f83f7aac2be5822df10bc2d85d6266919f6196f2dc2c40e4ed
 
 The licences that come with that release:

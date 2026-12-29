@@ -35,6 +35,12 @@ void plat_random(void *out, size_t n);
 void *plat_xfer_alloc(size_t size);
 void plat_xfer_free(void *p, size_t size);
 
+// ---- for SW2Transfer's server (fast.h) ----
+bool plat_grow(void); // memory for it. Only at the start, before any transfer. False: there is not enough
+// Lets the C library's own files and its clock work. Returns what goes before a path; NULL: it failed.
+const char *plat_stdio_open(void);
+void plat_stdio_close(void);
+
 // ---- SD card. Functions return 0 or an errno value. ----
 typedef struct plat_file plat_file;
 typedef struct plat_dir plat_dir;

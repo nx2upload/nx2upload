@@ -2,7 +2,7 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { AppState } from "../desktop/api.js";
 import type { Capture } from "../core/captures.js";
-import { CREDITS, USES } from "../core/credits.js";
+import { bundled, CREDITS, USES } from "../core/credits.js";
 import type { Installed } from "../core/homebrew.js";
 import type { KaihenState } from "../core/kaihen.js";
 import type { PluginList } from "../core/plugins.js";
@@ -163,5 +163,5 @@ export function Captures({ s, ui }: { s: AppState; ui: Ui }) {
 
 // ---- credits ----
 export function Credits({ s, ui }: { s: AppState; ui: Ui }) {
-  return <><div className="head"><h1>Credits</h1></div><div className="body"><div className="stack"><section><p className="dim">nx2upload {s.version} is free software under the GPL, version 3 or later. It builds on the work of others:</p><div className="rows">{CREDITS.map((c) => <div className="row" key={c.name}><div className="grow"><b>{c.name}</b> <span className="dim small">by {c.by}</span><p className="small">{c.what}</p><p className="dim small">{USES[c.use]}. License: {c.license ?? "none stated"}.{c.tracked && ` Version ${c.tracked.ref.slice(0, 7)}.`}</p></div>{c.repo && <IconBtn n="external" label={`Open ${c.name} on GitHub`} onClick={() => void ui.run(() => call("openLink", `https://github.com/${c.repo}`))} />}</div>)}</div></section></div></div></>;
+  return <><div className="head"><h1>Credits</h1></div><div className="body"><div className="stack"><section><p className="dim">nx2upload {s.version} is free software under the GPL, version 3 or later. It builds on the work of others:</p><div className="rows">{CREDITS.map((c) => <div className="row" key={c.name}><div className="grow"><b>{c.name}</b> <span className="dim small">by {c.by}</span><p className="small">{c.what}</p><p className="dim small">{USES[c.use]}. License: {c.license ?? "none stated"}.{bundled(c.name) && ` Version ${bundled(c.name)!.version}, ${bundled(c.name)!.date}.`}</p></div>{c.repo && <IconBtn n="external" label={`Open ${c.name} on GitHub`} onClick={() => void ui.run(() => call("openLink", `https://github.com/${c.repo}`))} />}</div>)}</div></section></div></div></>;
 }

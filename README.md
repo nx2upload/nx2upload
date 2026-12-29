@@ -110,7 +110,7 @@ Choose **Export logs** on the **Log** page, then [open an issue](https://github.
 | **[KaiCheat](https://github.com/Bryce4643/KaiCheat)** | Bryce4643 | Runs the cheats on the console. Its source and licenses are next to it, in plugin/kaicheat. |
 | **[KaiMods](https://github.com/jasdhfafdsf-web/KaiMods)** | jasdhfafdsf-web | Mods: conversion of downloads, conflicts, turning on and off, undo. Its files are compiled unchanged. |
 | **[ps5upload](https://github.com/phantomptr/ps5upload)** | phantomptr | The list of features to have, and the overall idea. |
-| **[SW2Transfer](https://github.com/Rodpad/SW2Transfer)** | Rodpad | Fast transfers. Written from the HTTP API in its README. |
+| **[SW2Transfer](https://github.com/Rodpad/SW2Transfer)** | Rodpad | Faster transfers over Wi-Fi, with its web page, command line and FTP: its server runs inside the helper, compiled unchanged. |
 | **[s2xfer](https://github.com/imsynapse/s2xfer)** | imsynapse | Transfers, the frame format of the helper, and the USB cable: Companion's USB code is adapted from it. |
 | **[NXGallery](https://github.com/wowilookgood/NXGallery)** | Jonathan Verbeek; Switch 2 port by wowilookgood | Screenshots and clips in the console's storage. |
 | **[switch-cheats-db](https://github.com/HamletDuFromage/switch-cheats-db)** | HamletDuFromage and the authors of the cheats | The cheats themselves. |
@@ -123,6 +123,26 @@ Choose **Export logs** on the **Log** page, then [open an issue](https://github.
 | **[SeedSwap](https://github.com/Hinoaaaaaf212/SeedSwap)** | Hinoaaaaaf212 | Installs the dumps that this app sends. |
 
 Licenses and exact versions are in [NOTICE.md](NOTICE.md). Is something missing or wrong? Please [open an issue](https://github.com/nx2upload/nx2upload/issues).
+
+## What's inside
+
+Each release is built with the newest version of the software that comes with it. The newest release has:
+
+<!-- versions -->
+| Software | Version | Date |
+|---|---|---|
+| [SW2Transfer](https://github.com/Rodpad/SW2Transfer) | [2.2.2 (d3b6587)](https://github.com/Rodpad/SW2Transfer/tree/d3b65870737e9301215b0987e76cb411974c064d) | 2026-12-28 |
+| [nx2-flow](https://github.com/Olmectron/nx2-flow) | [0.9.2](https://github.com/Olmectron/nx2-flow/tree/b169b6df53ca7dcc994c9581ed894cc5081a428c) | 2026-12-23 |
+| [KaiCheat](https://github.com/Bryce4643/KaiCheat) | [0.6.1](https://github.com/Bryce4643/KaiCheat/tree/ebeb755764e92351391c73dc1662d5675a53c8a7) | 2026-12-07 |
+| [KaiMods](https://github.com/jasdhfafdsf-web/KaiMods) | [1.0.3](https://github.com/jasdhfafdsf-web/KaiMods/tree/6904f967939c7287ceae6f07edb929e44c4d8a20) | 2026-12-13 |
+| [libkaihen](https://github.com/SeanHeuc/kaihen) | [20261219.1](https://github.com/SeanHeuc/kaihen/tree/65f666dad383f8198a29bf7c502a990dfc9b72a7) | 2026-12-19 |
+| [libounce](https://github.com/ouncebrew/libounce) | [20261127](https://github.com/ouncebrew/libounce/tree/00c83479fa023404d71736eaa9afe95fbfc303e8) | 2026-11-27 |
+| [wolfSSL](https://github.com/wolfSSL/wolfssl) | [5.9.6](https://github.com/wolfSSL/wolfssl/tree/e45c9bb894c69176b7c1b8c45aa04fbe258a3370) | 2026-12-20 |
+| [wolfSSH](https://github.com/wolfSSL/wolfssh) | [1.6.0](https://github.com/wolfSSL/wolfssh/tree/8221e4ee48c93da6cea3325a91de2ecc00ae5f56) | 2026-10-06 |
+| [stb_truetype](https://github.com/nothings/stb) | [2186693](https://github.com/nothings/stb/tree/21866938dc8288aec83f31bb02e655a0d3847cd7) | 2026-12-11 |
+<!-- /versions -->
+
+kaiHEN itself, the cheats and the apps in the Store are not part of nx2upload. They are downloaded when you ask for them, in the version you choose.
 
 ## For developers
 

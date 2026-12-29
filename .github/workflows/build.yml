@@ -8,18 +8,43 @@ on:
 permissions:
   contents: read
 jobs:
-  console:
+  # The newest version of everything that comes with the app, fetched once so that all parts match.
+  latest:
     runs-on: ubuntu-latest
-    # The same steps as ouncebrew/ounce-devkit's Dockerfile, at the versions named here.
-    container: devkitpro/devkita64:20260219@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
-    env: { OUNCE: 707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b }
+    outputs: { libounce: "${{ steps.fetch.outputs.libounce }}" }
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: command -v wasm-ld || { sudo apt-get update -q && sudo apt-get install -yq lld; }
+      - id: fetch
+        run: |
+          set -o pipefail
+          node scripts/latest.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+          node scripts/latest.mjs --table > software.md
+          echo "libounce=$(sed -n 's/^| \[libounce\][^|]*| \[\([^]]*\)\].*/\1/p' software.md)" >> "$GITHUB_OUTPUT"
+          tar czf software.tar.gz software.md README.md vendor src/core/generated plugin/nx2-game.nro plugin/nx2-game-LICENSES.txt plugin/kaicheat
+        env: { GITHUB_TOKEN: "${{ github.token }}" }
+      - uses: actions/upload-artifact@v4
+        with: { name: software, path: software.tar.gz }
+  console:
+    needs: latest
+    runs-on: ubuntu-latest
+    # The compiler stays at one version. libounce, which goes into the programs, is the newest.
+    container: devkitpro/devkita64:20260219@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
+    env: { OUNCE: 707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b, LIBOUNCE: "${{ needs.latest.outputs.libounce }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: software }
+      - name: The newest software
+        shell: bash
+        run: rm -rf vendor plugin/kaicheat && tar xzf software.tar.gz
       # Kept between runs: devkitPro's server does not always answer GitHub, and need not be asked each time.
-      # Raise the number at the end of the key to get newer packages.
+      # A new libounce makes a new one.
       - id: kept
         uses: actions/cache/restore@v4
-        with: { path: /opt/devkitpro, key: "devkit-20260219-${{ env.OUNCE }}-1" }
+        with: { path: /opt/devkitpro, key: "devkit-20260219-${{ env.OUNCE }}-${{ env.LIBOUNCE }}" }
       - name: Devkit
         if: steps.kept.outputs.cache-hit != 'true'
         run: |
@@ -31,12 +56,14 @@ jobs:
           done
       - if: steps.kept.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
-        with: { path: /opt/devkitpro, key: "devkit-20260219-${{ env.OUNCE }}-1" }
+        with: { path: /opt/devkitpro, key: "devkit-20260219-${{ env.OUNCE }}-${{ env.LIBOUNCE }}" }
       - name: Build
         run: |
           export PATH="$DEVKITPRO/devkitA64/bin:$DEVKITPRO/tools/bin:$PATH"
           dkp-pacman -Q | grep -iE "devkita64|ounce|switch-tools"
+          dkp-pacman -Q libounce | grep -F "libounce $LIBOUNCE-"
           make -j4 -C plugin
+          make -C plugin kaicheat
           ls -l plugin/nx2upload.nso plugin/nx2upload.nro
       - uses: actions/upload-artifact@v4
         with:
@@ -45,10 +72,18 @@ jobs:
           path: |
             plugin/nx2upload.nso
             plugin/nx2upload.nro
+            plugin/kaicheat/subsdk9
+            plugin/kaicheat/module.json
   test:
+    needs: latest
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: software }
+      - name: The newest software
+        shell: bash
+        run: rm -rf vendor plugin/kaicheat && tar xzf software.tar.gz
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
@@ -60,6 +95,8 @@ jobs:
       - run: mkdir -p shots && xvfb-run -a npm run test:window
         if: ${{ !cancelled() }}
         env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf, SHOTS: "${{ github.workspace }}/shots" }
+      - run: npm run test:fast
+        if: ${{ !cancelled() }}
       - run: npm run test:usb
         if: ${{ !cancelled() }}
         env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf }
@@ -79,6 +116,11 @@ jobs:
     env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: software }
+      - name: The newest software
+        shell: bash
+        run: rm -rf vendor plugin/kaicheat && tar xzf software.tar.gz
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - uses: actions/download-artifact@v4
@@ -108,9 +150,12 @@ jobs:
         with: { path: files, pattern: nx2upload-*, merge-multiple: true }
       - uses: actions/checkout@v4
         with: { path: source }
+      - uses: actions/download-artifact@v4
+        with: { name: software }
       - run: |
+          tar xzf software.tar.gz software.md
           V="${GITHUB_REF_NAME#v}"
-          sed -e "s|@D@|https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME|g" -e "s|@V@|$V|g" source/.github/release-notes.md > notes.md
+          sed -e "s|@D@|https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME|g" -e "s|@V@|$V|g" -e "/@SOFTWARE@/{r software.md" -e "d}" source/.github/release-notes.md > notes.md
           cd files
           for f in $(grep -oE "nx2upload-$V-[A-Za-z0-9_.-]+" ../notes.md | sort -u); do test -f "$f" || { echo "The notes name $f, which was not built"; exit 1; }; done
           sha256sum * > SHA256SUMS.txt

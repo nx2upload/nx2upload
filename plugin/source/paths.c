@@ -45,7 +45,7 @@ bool removable(const char *path) {
 }
 
 // Read by the helper only.
-bool is_secret(const char *path) { return strcasecmp(path, TOKEN_FILE) == 0 || strcasecmp(path, SSH_HOST_KEY) == 0; }
+bool is_secret(const char *path) { return strcasecmp(path, TOKEN_FILE) == 0 || strcasecmp(path, SSH_HOST_KEY) == 0 || strncasecmp(path, FAST_KEYS, sizeof FAST_KEYS - 1) == 0; }
 
 int make_dirs(const char *path, bool parents_only) {
     char t[PATH_CAP];

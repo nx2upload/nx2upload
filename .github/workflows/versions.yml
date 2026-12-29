@@ -1,0 +1,24 @@
+# After a release is published, README.md shows the versions of the software in it.
+name: versions
+on:
+  release: { types: [published] }
+permissions: { contents: write }
+jobs:
+  readme:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - run: |
+          gh release view "$TAG" --json body --jq .body | tr -d '\r' | sed -n '/^| Software | Version | Date |/,/^$/p' > table.md
+          test -s table.md
+          node -e '
+            const fs = require("fs"), t = fs.readFileSync("table.md", "utf8").trim(), s = fs.readFileSync("README.md", "utf8");
+            const at = "<!-- versions -->\n", end = "\n<!-- /versions -->", i = s.indexOf(at), j = s.indexOf(end);
+            if (i < 0 || j < i) throw new Error("README.md has no place for the versions");
+            fs.writeFileSync("README.md", s.slice(0, i + at.length) + t + s.slice(j));'
+          rm table.md
+          git diff --quiet && exit 0
+          git -c user.name=nx2upload -c user.email=nx2upload@users.noreply.github.com commit -qam "README: the software in $TAG"
+          git push -q
+        env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ github.event.release.tag_name }}" }

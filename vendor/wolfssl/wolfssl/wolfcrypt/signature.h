@@ -35,12 +35,18 @@
     extern "C" {
 #endif
 
-/* Minimum hash strength accepted by the wc_SignatureVerify/Generate
- * convenience APIs. Default is SHA-256 to keep MD5 and SHA-1 (both with
- * known collision attacks) out of new code. Define WC_SIG_MIN_HASH_TYPE
- * to a weaker wc_HashType (e.g. WC_HASH_TYPE_SHA) to opt back into legacy
- * behavior. The lower-level wc_SignatureVerifyHash/wc_SignatureGenerateHash
- * APIs are unaffected. */
+/* If ECC and RSA are disabled then disable signature wrapper */
+#if (!defined(HAVE_ECC) || (defined(HAVE_ECC) && !defined(HAVE_ECC_SIGN) \
+    && !defined(HAVE_ECC_VERIFY))) && defined(NO_RSA)
+    #undef NO_SIG_WRAPPER
+    #define NO_SIG_WRAPPER
+#endif
+
+/* Minimum hash strength accepted by the wc_Signature* APIs, rated by
+ * nominal digest size (MD5||SHA-1 counts as SHA-1). Default is SHA-256 to
+ * keep MD5 and SHA-1 (both with known collision attacks) out of new code.
+ * Define WC_SIG_MIN_HASH_TYPE to a weaker wc_HashType (e.g.
+ * WC_HASH_TYPE_SHA) to opt back into legacy behavior. */
 #ifndef WC_SIG_MIN_HASH_TYPE
     #define WC_SIG_MIN_HASH_TYPE WC_HASH_TYPE_SHA256
 #endif
@@ -49,8 +55,12 @@ enum wc_SignatureType {
     WC_SIGNATURE_TYPE_NONE = 0,
     WC_SIGNATURE_TYPE_ECC = 1,
     WC_SIGNATURE_TYPE_RSA = 2,
-    WC_SIGNATURE_TYPE_RSA_W_ENC = 3 /* Adds DER header via wc_EncodeSignature */
+    WC_SIGNATURE_TYPE_RSA_W_ENC = 3 /* Data APIs add the DigestInfo, *Hash
+                                     * APIs take wc_EncodeSignature output */
 };
+
+/* Signature wrapper disabled check */
+#ifndef NO_SIG_WRAPPER
 
 WOLFSSL_API int wc_SignatureGetSize(enum wc_SignatureType sig_type,
     const void* key, word32 key_len);
@@ -89,6 +99,8 @@ WOLFSSL_API int wc_SignatureGenerate_ex(
     byte* sig, word32 *sig_len,
     void* key, word32 key_len,
     WC_RNG* rng, int verify);
+
+#endif /* !NO_SIG_WRAPPER */
 
 #ifdef __cplusplus
     } /* extern "C" */

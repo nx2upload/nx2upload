@@ -54,6 +54,9 @@ uint64_t plat_now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &
 bool plat_local_time(int64_t *o) { time_t t = time(NULL); struct tm m; localtime_r(&t, &m); *o = (int64_t)t + m.tm_gmtoff; return !getenv("NO_CLOCK"); }
 void plat_sleep_ms(unsigned ms) { usleep(ms * 1000); }
 void plat_random(void *o, size_t n) { int f = open("/dev/urandom", O_RDONLY); if (f < 0 || read(f, o, n) != (ssize_t)n) abort(); close(f); }
+bool plat_grow(void) { return !getenv("NO_GROW"); }
+const char *plat_stdio_open(void) { return g_root; }
+void plat_stdio_close(void) {}
 void *plat_xfer_alloc(size_t n) { return malloc(n); }
 void plat_xfer_free(void *p, size_t n) { (void)n; free(p); }
 

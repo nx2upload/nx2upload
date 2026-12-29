@@ -30,7 +30,7 @@ for a resume.
 |---|---|---|
 | 32 | AUTH_BEGIN | payload: a random 64-digit challenge, good for one attempt |
 | 33 | AUTH_PROVE | path: hex HMAC-SHA256(token, `"nx2d-auth-1:" + challenge`) |
-| 34 | SYSINFO | JSON: version, uptimeMs, freeBytes, totalBytes, runningApp, sshPort, sshKey (empty while SSH is off), awake (true: AWAKE is known), lanes (the most connections one file can use) |
+| 34 | SYSINFO | JSON: version, uptimeMs, freeBytes, totalBytes, runningApp, sshPort, sshKey (empty while SSH is off), awake (true: AWAKE is known), lanes (the most connections one file can use), fast (SW2Transfer's server: off, starting, on, waiting, failed) and fastPort, both from 0.1.3 on |
 | 35 | LOG | text |
 | 36 | COPY | path is `from NUL to`; the target must not exist |
 | 37 | PLUGINS | text, one line per running plugin: `running name` or `closing name` |
@@ -68,6 +68,16 @@ continued as before. When one lane is lost, the transfer stops and all lanes are
 Empty path. Flags 1: the games on the HOME Menu as a JSON list (sizes in bytes by place, times in seconds since 1970,
 0 when unknown). Flags 2: deletes the game whose title ID is the first number, with its updates and DLC. sysinfo has
 `games: 1` when the helper knows it, from 0.0.17 on.
+
+ROOM (from 0.1.3 on): makes the file exactly as long as the first number says, new or not, and keeps what is in it up to
+there. It waits up to 5 seconds for other connections that still write to the file, else error 16.
+
+## Faster transfers
+
+While `/config/nx2upload/fast` exists, SW2Transfer's server runs inside the helper: HTTP on port 6967 and FTP on 6700, with
+the text of that file as the password (8 to 64 letters and digits). A large upload goes there: ROOM gives the file with the
+`.s2xpart` name its full size, 2 MB pieces arrive over eight connections, and the helper renames and checks it as usual. A
+stopped upload is cut back with ROOM to the part without gaps, so either way continues it.
 
 ## Over the USB cable
 

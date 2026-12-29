@@ -33,7 +33,7 @@ import { sameContent, Usage, usage } from "../core/usage.js";
 import { CardTransport } from "../transport/card.js";
 import { watched } from "../transport/watched.js";
 import { findNetLoaders, sendByNetLoader } from "../transport/netloader.js";
-import { controlPlugin, deletePlugin, allowSsh, pairSsh, HelperBundle, helperMissing, HelperState, helperState, installHelper, installPlugins, listPlugins, NewPlugin, PluginAction, readBundle, readPlugins, packCard, removeHelper, restorePlugin, rollBackHelper, stopSsh, setPlugin } from "../core/plugins.js";
+import { controlPlugin, deletePlugin, setFast, allowSsh, pairSsh, HelperBundle, helperMissing, HelperState, helperState, installHelper, installPlugins, listPlugins, NewPlugin, PluginAction, readBundle, readPlugins, packCard, removeHelper, restorePlugin, rollBackHelper, stopSsh, setPlugin } from "../core/plugins.js";
 import { Conflict, Job, Preview, TransferQueue } from "../core/queue.js";
 import { Session, SessionStatus, DEFAULT_PORTS, parseAddress } from "../core/session.js";
 import { ConsoleProfile, JsonStore, Settings } from "../core/store.js";
@@ -986,6 +986,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     helper: async (): Promise<HelperState> => helperState(await tx(), bundle),
     helperBack: async (): Promise<string> => { const v = await rollBackHelper(await tx()); offered.add(need().profile.host); helperTick++; changed(); return v; },
     /** On: this computer's public key may log in. The private key is not read. */
+    helperFast: async (on: unknown) => { await setFast(await tx(), on === true); },
     helperSsh: async (on: unknown) => {
       const p = profile(need().profile.host);
       if (on === true) await allowSsh(await tx(), await publicKey()); else await stopSsh(await tx());

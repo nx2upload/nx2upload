@@ -40,6 +40,14 @@ decouple library dependencies with standard string, memory and so on.
 library files.
 #endif
 
+#if defined(WOLF_CRYPTO_CB) && (defined(WOLFSSL_SM2) || \
+    defined(WOLFSSL_SM3) || defined(WOLFSSL_SM4))
+    /* Other crypto callbacks use WOLFSSL_CRYPTO_CB, but this one is temporatily
+     * added for SM crypto to enable clean merges of this feature between repos.
+     * It can be removed once the feature is fully integrated. */
+    #define WOLF_CRYPTO_CB_SM
+#endif
+
 #ifdef __APPLE__
     #include <AvailabilityMacros.h>
 #endif
@@ -338,6 +346,9 @@ typedef const char wcchar[];
  * octets per cell, low octet first.  Convert at the boundary with
  * wc_UnpackOctets()/wc_PackOctets(), declared only where a cell is wider than
  * an octet - elsewhere the two layouts coincide and there is nothing to do. */
+#if (CHAR_BIT <= 0) || (CHAR_BIT % 8 != 0)
+    #error CHAR_BIT must be a positive multiple of 8.
+#endif
 #define WC_OCTETS_PER_BYTE       ((word32)(CHAR_BIT / 8))
 /* Cells needed to hold octetSz octets packed.  Divides before adding the
  * round-up so a near-WORD32_MAX octetSz cannot wrap.  octetSz is evaluated
@@ -526,6 +537,17 @@ enum {
 #define WOLFSSL_MAX_16BIT 0xffffU
 #define WOLFSSL_MAX_32BIT 0xffffffffU
 
+#ifndef WC_STATIC_STRUCT_INITIALIZER
+    /* Note, don't use this to dynamically initialize structs on the stack.
+     * On some targets/toolchains/configs, that pattern is an implicit
+     * memset reference that is unmaskable. */
+    #ifdef __cplusplus
+        #define WC_STATIC_STRUCT_INITIALIZER {}
+    #else
+        #define WC_STATIC_STRUCT_INITIALIZER {0}
+    #endif
+#endif
+
 #ifndef WC_DO_NOTHING
     #define WC_DO_NOTHING do {} while (0)
     #ifdef _MSC_VER
@@ -557,15 +579,39 @@ enum {
 #if defined(HAVE_THREAD_LS) && !defined(NO_THREAD_LS)
     #if defined(_MSC_VER) || defined(__WATCOMC__)
         #define THREAD_LS_T __declspec(thread)
-    /* Thread local storage only in FreeRTOS v8.2.1 and higher */
+        #define WC_THREAD_LS_T_IS_REAL
+    /* Zephyr gives each thread its own copy: Zephyr docs,
+     * doc/kernel/services/other/thread_local_storage.rst */
+    #elif defined(WOLFSSL_ZEPHYR) && defined(CONFIG_THREAD_LOCAL_STORAGE)
+        #define THREAD_LS_T __thread
+        #define WC_THREAD_LS_T_IS_REAL
+    /* FreeRTOS switches the compiler TLS pointer per task only with picolibc:
+     * FreeRTOS-Kernel 11.1.0 include/picolibc-freertos.h configSET_TLS_BLOCK */
+    #elif defined(FREERTOS) && defined(configUSE_PICOLIBC_TLS) && \
+          (configUSE_PICOLIBC_TLS == 1)
+        #define THREAD_LS_T __thread
+        #define WC_THREAD_LS_T_IS_REAL
+    /* Other FreeRTOS and Zephyr builds: compiler TLS is not per task. */
     #elif defined(FREERTOS) || defined(FREERTOS_TCP) || \
                                                         defined(WOLFSSL_ZEPHYR)
         #define THREAD_LS_T
     #else
         #define THREAD_LS_T __thread
+        #define WC_THREAD_LS_T_IS_REAL
     #endif
 #else
     #define THREAD_LS_T
+#endif
+
+/* ERROR_QUEUE_PER_THREAD keeps the error queue in an unlocked THREAD_LS_T
+ * global. In a multi-threaded build where THREAD_LS_T expands to nothing (no
+ * HAVE_THREAD_LS, NO_THREAD_LS, or a platform without compiler TLS) that
+ * global would be shared by every thread with no locking, so fall back to the
+ * mutex protected queue instead. WC_THREAD_LS_T_IS_REAL is set above only
+ * where THREAD_LS_T is a real storage class. */
+#if defined(ERROR_QUEUE_PER_THREAD) && !defined(SINGLE_THREADED) && \
+    !defined(WC_THREAD_LS_T_IS_REAL)
+    #undef ERROR_QUEUE_PER_THREAD
 #endif
 
 #ifndef FALL_THROUGH
@@ -874,7 +920,7 @@ enum {
                 wolfSSL_Malloc((s), (h), (t), __func__, __LINE__)
             #ifdef WOLFSSL_XFREE_NO_NULLNESS_CHECK
                 #define XFREE(p, h, t)   \
-                    wolfSSL_Free(xp, h, t, __func__, __LINE__)
+                    wolfSSL_Free((p), h, t, __func__, __LINE__)
             #else
                 #define XFREE(p, h, t)   do { void* xp = (p); if (xp) \
                     wolfSSL_Free(xp, h, t, __func__, __LINE__); } while (0)
@@ -884,7 +930,7 @@ enum {
         #else
             #define XMALLOC(s, h, t)     wolfSSL_Malloc((s), (h), (t))
             #ifdef WOLFSSL_XFREE_NO_NULLNESS_CHECK
-                #define XFREE(p, h, t)   wolfSSL_Free(xp, h, t)
+                #define XFREE(p, h, t)   wolfSSL_Free((p), h, t)
             #else
                 #define XFREE(p, h, t)   do { void* xp = (p); if (xp) \
                     wolfSSL_Free(xp, h, t); } while (0)
@@ -924,6 +970,18 @@ enum {
                 wolfSSL_Realloc((p), (n)))
         #endif /* WOLFSSL_DEBUG_MEMORY */
     #endif /* WOLFSSL_STATIC_MEMORY */
+#endif
+
+/* XREALLOC_SCRUBBED: realloc for key material.  The old block is zeroized
+ * before it is freed.  size 0 is rejected; on NULL return p is untouched.
+ * Library and test use only; a port may define its own in user_settings.h.
+ * Only built when a caller exists: mp_grow() (heap math) and
+ * der_to_enc_pem_alloc() (OPENSSL_EXTRA). */
+#if !defined(XREALLOC_SCRUBBED) && \
+    (defined(BUILDING_WOLFSSL) || defined(WOLFSSL_VIS_FOR_TESTS)) && \
+    (defined(USE_INTEGER_HEAP_MATH) || defined(OPENSSL_EXTRA))
+    #define XREALLOC_SCRUBBED(p, oldSz, size, h, t) \
+        wc_ReallocScrubbed(p, oldSz, size, h, t)
 #endif
 
 #if defined(WOLFSSL_NO_MALLOC) && !defined(WOLFSSL_STATIC_MEMORY) && \
@@ -1132,7 +1190,7 @@ enum {
             #define XSTRCASECMP(s1,s2) _stricmp((s1),(s2))
         #else
             #if defined(HAVE_STRINGS_H) && defined(WOLF_C99) && \
-                !defined(WOLFSSL_SGX)
+                !defined(WOLFSSL_SGX) && !defined(__UBOOT__)
                 #include <strings.h>
             #endif
             #if defined(WOLFSSL_DEOS)
@@ -1166,7 +1224,7 @@ enum {
             #define XSTRNCASECMP(s1,s2,n) _strnicmp((s1),(s2),(n))
         #else
             #if defined(HAVE_STRINGS_H) && defined(WOLF_C99) && \
-                !defined(WOLFSSL_SGX)
+                !defined(WOLFSSL_SGX) && !defined(__UBOOT__)
                 #include <strings.h>
             #endif
             #if defined(WOLFSSL_DEOS)
@@ -1227,12 +1285,124 @@ enum {
                 #include <stdio.h>
                 #endif
                 #define XSPRINTF sprintf
-                /* snprintf not available for C89, so remap using macro */
-                #ifdef WOLF_NO_VARIADIC_MACROS
-                    #error WOLF_NO_VARIADIC_MACROS requires user-supplied \
-binding for XSNPRINTF
-                #else
-                    #define XSNPRINTF(f, len, ...) sprintf(f, __VA_ARGS__)
+
+                /* Detect and use a real snprintf if we can tell it is available
+                 * despite the C89 build.
+                 */
+                #ifdef WOLF_C89_NO_SNPRINTF
+                    /* fall through to the overrun-detecting C89 wrapper. */
+                #elif defined(HAVE_SNPRINTF) || \
+                    (defined(__STDC_VERSION__) && \
+                     (__STDC_VERSION__ >= 199901L)) || \
+                    (defined(__cplusplus) && (__cplusplus >= 201103L)) || \
+                    (defined(_MSC_VER) && (_MSC_VER >= 1900)) || \
+                    (defined(__GLIBC__) && \
+                     (defined(__USE_ISOC99) || defined(__USE_UNIX98)))
+                    #define XSNPRINTF snprintf
+                #elif defined(WC_HAVE_UNDECLARED_SNPRINTF)
+                    /* snprintf() is known to link, but isn't declared in this
+                     * dialect -- reach it through the compiler builtin.
+                     */
+                    #if defined(__has_builtin)
+                        #if __has_builtin(__builtin_snprintf)
+                            #define XSNPRINTF __builtin_snprintf
+                        #endif
+                    #elif defined(__GNUC__) && (__GNUC__ >= 4) && \
+                        !defined(__ARMCC_VERSION)
+                        #define XSNPRINTF __builtin_snprintf
+                    #endif
+                #endif
+
+                #ifndef XSNPRINTF
+                    #include <stdarg.h>
+                    #ifdef XSNPRINTF_XABORT
+                        /* user-supplied binding */
+                    #elif !defined(WC_WANT_C89_XSNPRINTF_OVERFLOW_ABORT)
+                        /* By default, do not abort on overflow, just mitigate
+                         * UB with overflow-poisoning, to avoid regressing
+                         * availability.
+                         */
+                        #define XSNPRINTF_XABORT() WC_DO_NOTHING
+                    #elif defined(XABORT)
+                        #define XSNPRINTF_XABORT() XABORT()
+                    #else
+                        #ifndef NO_STDLIB_H
+                            #include <stdlib.h>
+                            #define XSNPRINTF_XABORT() abort()
+                        #else
+                            #define XSNPRINTF_XABORT() do { } while (1)
+                        #endif
+                    #endif
+                    static WC_INLINE
+                    int wc_c89_snprintf(char *s, size_t n,
+                                        const char *format, ...)
+                    {
+                        va_list ap;
+                        int ret;
+
+                        /* n==0 is inherently incompatible with sprintf(). */
+                        if (n == 0)
+                            return -1;
+                        /* n > INT_MAX is prescribed by POSIX to error with
+                         * EOVERFLOW.  Enforced by newlib, not enforced by
+                         * glibc.
+                         */
+                        if (n > WC_MAX_SINT_OF(int))
+                            return -1;
+
+                        va_start(ap, format);
+                        ret = XVSPRINTF(s, format, ap);
+                        va_end(ap);
+
+                        if (ret < 0) {
+                            XSNPRINTF_XABORT();
+                            return ret;
+                        }
+
+                        if ((size_t)ret >= n) {
+                            /* XSNPRINTF_XABORT() is, by default, a no-op --
+                             * retrofit the terminating null that real
+                             * snprintf() would have written, then poison the
+                             * overflow bytes to reduce the UB exposure.  0xff
+                             * is the least-bad fill byte, because it reliably
+                             * constructs invalid pointers, invalid enum values,
+                             * failure return codes, etc.  The invalid pointers
+                             * are the most important mitigation because they
+                             * eliminate or reduce caller-controlled corruption
+                             * of return addresses. */
+                            volatile char *s_p, *s_p_end;
+                            *(s + n - 1) = 0;
+                            for (s_p = s + n, s_p_end = s + ret;
+                                 s_p < s_p_end;
+                                 ++s_p)
+                            {
+                                *s_p = (char)0xff;
+                            }
+                            /* Make sure the last overflow byte is zero, so that
+                             * the overflow is a validly zero-terminated string
+                             * in itself.  The sprintf should have done this
+                             * itself, but make sure. */
+                            *s_p = 0;
+                            XSNPRINTF_XABORT();
+                        }
+
+                        return ret;
+                    }
+                    static WC_INLINE
+                    word32 wc_c89_int_fmt_len(int i) {
+                        unsigned int u = (unsigned int)i;
+                        word32 len = 1;
+                        if (i < 0) {
+                            u = 0U - u;
+                            ++len;
+                        }
+                        for (; u >= 10; u /= 10) {
+                            ++len;
+                        }
+                        return len;
+                    }
+                    #define XSNPRINTF wc_c89_snprintf
+                    #define WC_XSNPRINTF_IS_C89_FALLBACK
                 #endif
             #else
                 #ifndef NO_STDIO_FILESYSTEM
@@ -1297,7 +1467,6 @@ binding for XSNPRINTF
             #define XSTRTOK(s1,d,ptr) strtok_r((s1),(d),(ptr))
         #endif
     #endif
-
     #if defined(WOLFSSL_CERT_EXT) || defined(HAVE_OCSP) || \
         defined(HAVE_CRL_IO) || defined(HAVE_HTTP_CLIENT) || \
         !defined(NO_CRYPT_BENCHMARK) || defined(OPENSSL_EXTRA)
@@ -1308,6 +1477,19 @@ binding for XSNPRINTF
         #endif
     #endif
 #endif /* STRING_USER */
+
+/* The STRING_USER platform templates override the string and memory macros
+ * but not XATOI, which the certificate policy OID parser and the benchmark
+ * need. Same features as the case above, so a platform that set STRING_USER
+ * to keep the standard library out only reaches <stdlib.h> through one that
+ * cannot work without XATOI, and one that supplies its own still wins. */
+#if defined(STRING_USER) && !defined(XATOI) && \
+    (defined(WOLFSSL_CERT_EXT) || defined(HAVE_OCSP) || \
+     defined(HAVE_CRL_IO) || defined(HAVE_HTTP_CLIENT) || \
+     !defined(NO_CRYPT_BENCHMARK) || defined(OPENSSL_EXTRA))
+    #include <stdlib.h>
+    #define XATOI(s)          atoi((s))
+#endif
 
 #ifdef WOLFSSL_WIDE_BYTE
 /* Packed octet stream -> one octet per byte cell.  All sizes are in byte cells;
@@ -1395,6 +1577,10 @@ WOLFSSL_API int wc_PackOctets(byte* out, word32 outSz, const byte* in,
     #else
         #define WC_OFFSETOF(type, field) ((size_t)&(((type *)0)->field))
     #endif
+#endif
+
+#ifndef WC_SIZEOFMEMBER
+    #define WC_SIZEOFMEMBER(type, field) sizeof(((type *)0)->field)
 #endif
 
 
@@ -1573,8 +1759,9 @@ enum wc_KdfType {
     WC_KDF_TYPE_HKDF = 1,
     WC_KDF_TYPE_TWOSTEP_CMAC = 2, /* NIST SP 800-56C two-step cmac kdf. */
     WC_KDF_TYPE_HKDF_EXTRACT = 3,
-    WC_KDF_TYPE_HKDF_EXPAND = 4
-    /* Future: WC_KDF_TYPE_PBKDF2 = 5, WC_KDF_TYPE_SCRYPT = 6, etc. */
+    WC_KDF_TYPE_HKDF_EXPAND = 4,
+    WC_KDF_TYPE_PBKDF2 = 5
+    /* Future: WC_KDF_TYPE_SCRYPT = 6, etc. */
 };
 
 /* hash types */
@@ -1667,8 +1854,19 @@ enum wc_CipherType {
     WC_CIPHER_DES3 = 7,
     WC_CIPHER_DES = 8,
     WC_CIPHER_CHACHA = 9,
+    #define _WC_CIPHER_MAX WC_CIPHER_AES_KEYWRAP
+#ifdef WOLFSSL_SM4
+    WC_CIPHER_SM4_ECB = 16,
+    WC_CIPHER_SM4_CBC = 17,
+    WC_CIPHER_SM4_CTR = 18,
+    WC_CIPHER_SM4_GCM = 19,
+    WC_CIPHER_SM4_CCM = 20,
+    WC_CIPHER_SM4 = 21,
+    #undef _WC_CIPHER_MAX
+    #define _WC_CIPHER_MAX WC_CIPHER_SM4
+#endif
 
-    WC_CIPHER_MAX = WC_CIPHER_AES_CCM
+    WC_CIPHER_MAX = _WC_CIPHER_MAX
 };
 
 /* PK=public key (asymmetric) based algorithms */
@@ -1757,6 +1955,25 @@ enum wc_PkType {
     WC_PK_TYPE_PQC_SIG_KEYGEN_SEED = 49,
     #undef _WC_PK_TYPE_MAX
     #define _WC_PK_TYPE_MAX WC_PK_TYPE_PQC_SIG_KEYGEN_SEED
+#endif
+#ifdef WOLFSSL_SM2
+    WC_PK_TYPE_SM2_SIGN          = 50,
+    WC_PK_TYPE_SM2_VERIFY        = 51,
+    WC_PK_TYPE_SM2_SHARED_SECRET = 52,
+    WC_PK_TYPE_SM2_CREATE_DIGEST = 53,
+    #undef _WC_PK_TYPE_MAX
+    #define _WC_PK_TYPE_MAX WC_PK_TYPE_SM2_CREATE_DIGEST
+#endif
+    WC_PK_TYPE_ED448_MAKE_PUB  = 54,
+    WC_PK_TYPE_ED448_CHECK_KEY = 55,
+    WC_PK_TYPE_ED448_KEYGEN    = 56,
+    #undef _WC_PK_TYPE_MAX
+    #define _WC_PK_TYPE_MAX WC_PK_TYPE_ED448_KEYGEN
+#if defined(WOLFSSL_HAVE_MLDSA) || defined(HAVE_FALCON) || \
+    defined(WOLFSSL_HAVE_SLHDSA)
+    WC_PK_TYPE_PQC_SIG_MAKE_PUB = 57,
+    #undef _WC_PK_TYPE_MAX
+    #define _WC_PK_TYPE_MAX WC_PK_TYPE_PQC_SIG_MAKE_PUB
 #endif
     WC_PK_TYPE_MAX = _WC_PK_TYPE_MAX
 };
@@ -1880,6 +2097,10 @@ WOLFSSL_API word32 CheckRunTimeSettings(void);
     #define XASM_LINK(f) /* null expansion */
 #elif defined(__APPLE__)
     #define XASM_LINK(f) asm("_" f)
+#elif defined(__GNUC__) && defined(__i386__)
+    /* The 32-bit asm reads its arguments from the stack, but i386 kernels
+     * compile C with -mregparm=3 (linux arch/x86/Makefile). */
+    #define XASM_LINK(f) __asm__(f) __attribute__((regparm(0)))
 #elif defined(__GNUC__)
     /* use alternate keyword for compatibility with -std=c99 */
     #define XASM_LINK(f) __asm__(f)
@@ -1912,6 +2133,17 @@ WOLFSSL_API word32 CheckRunTimeSettings(void);
     #endif
 #endif
 
+/* MIPS before release 6 faults on an unaligned word access. Use the byte-wise
+ * code, but leave out the alignment attributes as they change structure sizes
+ * and the PIC32 crypto API has fixed size contexts (see mcapi/crypto.h). */
+#if (defined(__mips__) || defined(__mips)) && \
+    (!defined(__mips_isa_rev) || (__mips_isa_rev < 6))
+    #ifndef WOLFSSL_USE_ALIGN
+        #define WOLFSSL_USE_ALIGN
+        #define WC_NO_ALIGN_ATTRIBUTE
+    #endif
+#endif
+
 /* Helpers for memory alignment */
 #ifndef XALIGNED
     #if defined(__GNUC__) || defined(__llvm__) || \
@@ -1932,7 +2164,7 @@ WOLFSSL_API word32 CheckRunTimeSettings(void);
 #endif
 
 /* Only use alignment in wolfSSL/wolfCrypt if WOLFSSL_USE_ALIGN is set */
-#ifdef WOLFSSL_USE_ALIGN
+#if defined(WOLFSSL_USE_ALIGN) && !defined(WC_NO_ALIGN_ATTRIBUTE)
     /* For IAR ARM the maximum variable alignment on stack is 8-bytes.
         * Variables declared outside stack (like static globals) can have
         * higher alignment. */
@@ -1967,16 +2199,43 @@ WOLFSSL_API word32 CheckRunTimeSettings(void);
     #define ALIGN256 WOLFSSL_ALIGN(256)
 #endif
 
+#ifndef WC_ALIGNOF
+    #if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)
+        #define WC_ALIGNOF(T) _Alignof(T)
+    #elif defined(__GNUC__) || defined(__clang__)
+        #define WC_ALIGNOF(T) __alignof__(T)
+    #elif defined(_MSC_VER)
+        #define WC_ALIGNOF(T) __alignof(T)
+    #endif
+#endif
+
+#ifndef WC_IS_ALIGNED
+    #define WC_IS_ALIGNED(p, a) \
+        ((((wc_ptr_t)(p)) & ((wc_ptr_t)(a) - 1)) == 0)
+#endif
+
+/* Capped at 16, the alignment malloc() guarantees on x86_64. */
+#if defined(WC_ALIGNOF) && (defined(__x86_64__) || defined(_M_X64)) && \
+    !defined(WOLFSSL_KERNEL_MODE) && !defined(WOLFSSL_STATIC_MEMORY) && \
+    (!defined(__STDC_HOSTED__) || (__STDC_HOSTED__ != 0)) && \
+    !defined(WC_NO_CTX_ALIGN_CHECK)
+    #define WC_CTX_IS_ALIGNED(p, T) \
+        WC_IS_ALIGNED(p, (WC_ALIGNOF(T) < 16) ? WC_ALIGNOF(T) : 16)
+#endif
+
 /* Define the unaligned type modifier across different compilers */
+#ifndef MAYBE_UNALIGNED
 #if defined(__GNUC__) || defined(__clang__)
     /* Works on GCC 2.0+ and all versions of Clang */
     #define MAYBE_UNALIGNED __attribute__((aligned(1)))
-#elif defined(_MSC_VER)
-    /* MSVC handles unaligned reads via hardware or __unaligned keyword */
+#elif defined(_MSC_VER) && (defined(_M_X64) || defined(_M_ARM64))
+    /* MSVC handles unaligned reads via hardware or __unaligned keyword on
+     * 64-bit targets */
     #define MAYBE_UNALIGNED __unaligned
 #else
     #define MAYBE_UNALIGNED
 #endif
+#endif /* !MAYBE_UNALIGNED */
 
 #if !defined(PEDANTIC_EXTENSION)
     #if defined(__GNUC__)
@@ -2093,6 +2352,8 @@ WOLFSSL_API word32 CheckRunTimeSettings(void);
         k_thread_stack_t* threadStack;
     } THREAD_TYPE;
     #define WOLFSSL_THREAD
+    /* Heap hint for thread allocations. Set it before the first
+     * wolfSSL_NewThread call and do not change it afterwards. */
     extern void* wolfsslThreadHeapHint;
     /* Native Zephyr condition variable (k_condvar) built on a k_mutex; no
      * POSIX pthread layer required. Only reached when !SINGLE_THREADED, so
@@ -2186,6 +2447,13 @@ WOLFSSL_API word32 CheckRunTimeSettings(void);
     #undef THREAD_TYPE
     typedef uintptr_t     THREAD_TYPE;
     #define WOLFSSL_THREAD __stdcall
+#elif defined(WOLFSSL_CMSIS_RTOS) || defined(WOLFSSL_CMSIS_RTOSv2)
+    /* Same types as the generic branch below, but without __stdcall, which
+     * only MSVC-style compilers accept (e.g. a GCC build without
+     * WOLFSSL_MDK_ARM). */
+    typedef unsigned int  THREAD_RETURN;
+    typedef size_t        THREAD_TYPE;
+    #define WOLFSSL_THREAD
 #else
     typedef unsigned int  THREAD_RETURN;
     typedef size_t        THREAD_TYPE;
@@ -2305,7 +2573,7 @@ WOLFSSL_API word32 CheckRunTimeSettings(void);
         #define __GNUC_PREREQ(maj, min) \
             ((__GNUC__ << 16) + __GNUC_MINOR__ >= ((maj) << 16) + (min))
     #else
-        #define __GNUC_PREREQ(maj, min) (0) /* not GNUC */
+        #define __GNUC_PREREQ(maj, min) 0 /* not GNUC */
     #endif
 #endif
 
@@ -2313,6 +2581,20 @@ WOLFSSL_API word32 CheckRunTimeSettings(void);
     #define WC_NORETURN __attribute__((noreturn))
 #else
     #define WC_NORETURN
+#endif
+
+/* Skip clang's -fsanitize=function check in a function. Used where a
+ * function is called through a generic pointer type. */
+#ifndef WC_NO_SANITIZE_FUNCTION
+    #if defined(__clang__) && defined(__has_attribute)
+        #if __has_attribute(no_sanitize)
+            #define WC_NO_SANITIZE_FUNCTION \
+                __attribute__((no_sanitize("function")))
+        #endif
+    #endif
+#endif
+#ifndef WC_NO_SANITIZE_FUNCTION
+    #define WC_NO_SANITIZE_FUNCTION /* null expansion */
 #endif
 
 #ifdef __has_attribute
@@ -2363,7 +2645,7 @@ WOLFSSL_API word32 CheckRunTimeSettings(void);
     #define PRAGMA_GCC_DIAG_POP /* null expansion */
 #endif
 
-#ifdef __clang__
+#if defined(__clang__) && !defined(__ti__)
     #define PRAGMA_CLANG_DIAG_PUSH _Pragma("clang diagnostic push")
     #define PRAGMA_CLANG(str) _Pragma(str)
     #define PRAGMA_CLANG_DIAG_POP _Pragma("clang diagnostic pop")
@@ -2380,7 +2662,10 @@ WOLFSSL_API word32 CheckRunTimeSettings(void);
     #define PRAGMA_DIAG_PUSH /* null expansion */
 #endif
 #ifndef PRAGMA
+/* for ti, PRAGMA is defined in the mcu plus sdk... */
+# if !(defined(__ti__) && defined(TI_MCU_PLUS_SDK))
     #define PRAGMA(str) /* null expansion */
+# endif
 #endif
 #ifndef PRAGMA_DIAG_POP
     #define PRAGMA_DIAG_POP /* null expansion */
@@ -2388,6 +2673,13 @@ WOLFSSL_API word32 CheckRunTimeSettings(void);
 
 #define WC_CPP_CAT4_(a, b, c, d) a ## b ## c ## d
 #define WC_CPP_CAT4(a, b, c, d) WC_CPP_CAT4_(a, b, c, d)
+/* Outside library and test builds, default wc_static_assert() to a no-op so
+ * that wolfSSL headers don't pull <assert.h> into applications.  Define
+ * WC_USE_STATIC_ASSERT to get live static asserts in application builds. */
+#if !defined(BUILDING_WOLFSSL) && !defined(WOLFSSL_VIS_FOR_TESTS) && \
+    !defined(WC_USE_STATIC_ASSERT) && !defined(WC_NO_STATIC_ASSERT)
+    #define WC_NO_STATIC_ASSERT
+#endif
 #if defined(WC_NO_STATIC_ASSERT)
     #define wc_static_assert(expr) struct wc_static_assert_dummy_struct
     #define wc_static_assert2(expr, msg) wc_static_assert(expr)
@@ -2473,6 +2765,23 @@ WOLFSSL_API word32 CheckRunTimeSettings(void);
         struct wc_static_assert_dummy_struct
 #endif
 
+/* WC_ASSUME(expr) tells an optimizing compiler that expr is always true, so it
+ * can use it, for example to bound a value. The compiler removes the check, so
+ * no code is added. expr must never be false, or behavior is undefined. It
+ * does nothing at -O0, where the check would stay as a branch. Define
+ * WC_NO_ASSUME to turn it off, or define WC_ASSUME to supply your own. */
+#if defined(WC_NO_ASSUME)
+    #define WC_ASSUME(expr) WC_DO_NOTHING
+#elif !defined(WC_ASSUME)
+    #if defined(__OPTIMIZE__) && (defined(__clang__) || \
+        (defined(__GNUC_PREREQ) && __GNUC_PREREQ(4, 5)))
+        #define WC_ASSUME(expr) \
+            do { if (!(expr)) __builtin_unreachable(); } while (0)
+    #else
+        #define WC_ASSUME(expr) WC_DO_NOTHING
+    #endif
+#endif
+
 #ifndef WC_RELAX_LONG_LOOP
     #define WC_RELAX_LONG_LOOP() WC_DO_NOTHING
 #endif
@@ -2501,6 +2810,13 @@ WOLFSSL_API word32 CheckRunTimeSettings(void);
 #endif
 #ifndef WC_SIG_IGNORE_END
     #define WC_SIG_IGNORE_END() 0
+#endif
+
+#ifndef WC_CAN_BLOCK
+    #define WC_CAN_BLOCK() 1
+#endif
+#ifndef WC_CAN_LONG_LOOP
+    #define WC_CAN_LONG_LOOP() 1
 #endif
 
 #ifndef RESTORE_NO_VECTOR_REGISTERS

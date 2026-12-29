@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // nx2d-host <folder> [port] [ssh port]: the console server on a computer, for tests.
 #ifndef __SWITCH__
+#include "fast.h"
 #include "platform.h"
 #include "platform_host.h"
 #include "server.h"
@@ -19,6 +20,7 @@ int main(int argc, char **argv) {
     plat_host_root(argv[1]);
     if (!nx2d_guard_begin()) return puts("guard: not starting"), 3;
     if (!getenv("NX2D_HOLD_GUARD")) nx2d_guard_ok();
+    if (nx2d_fast_wanted() && !plat_grow()) nx2d_fast_refused("the console has too little free memory");
     nx2d_serve(argc > 2 ? atoi(argv[2]) : NX2D_PORT, argc > 3 ? atoi(argv[3]) : 0, &g_quit);
     return 0;
 }

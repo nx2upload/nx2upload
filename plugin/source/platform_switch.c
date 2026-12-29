@@ -77,14 +77,55 @@ bool plat_local_time(int64_t *o) { // the session is not kept
 void plat_sleep_ms(unsigned ms) { svcSleepThread((s64)ms * 1000000); }
 void plat_random(void *o, size_t n) { randomGet(o, n); }
 
-// newlib's heap is a fixed area (main_switch.c), so the process heap is free for transfers.
-// server.c holds one block at a time; it goes back to the system when the transfer ends.
+// The process heap: first malloc's part, then the block of a transfer. malloc's part has room for
+// sockets (1 MiB pool), sessions, listings and two SSH sessions. plat_grow() makes it larger, in
+// place, which malloc notices by fake_heap_end. server.c holds one transfer block at a time; it goes
+// back to the system when the transfer ends.
+extern char *fake_heap_start, *fake_heap_end;
+static u8 *g_heap;
+static size_t g_heap_size = 2 * HEAP_STEP;
+void __libnx_initheap(void) {
+    void *p = NULL;
+    if (R_FAILED(svcSetHeapSize(&p, g_heap_size))) svcExitProcess(); // leave quietly, kaiHEN goes on
+    g_heap = p;
+    fake_heap_start = p;
+    fake_heap_end = fake_heap_start + g_heap_size;
+}
+bool plat_grow(void) {
+    // SW2Transfer's sizes: 32 MiB for sockets, 24 MiB of buffers, and room to work.
+    static const size_t more[] = {80 << 20, 72 << 20};
+    for (size_t i = 0; i < sizeof more / sizeof *more; i++) {
+        void *p = NULL;
+        size_t n = 2 * HEAP_STEP + more[i];
+        if (R_FAILED(svcSetHeapSize(&p, n))) continue;
+        g_heap_size = n;
+        fake_heap_end = fake_heap_start + n;
+        return true;
+    }
+    return false;
+}
 void *plat_xfer_alloc(size_t size) {
     void *p = NULL;
     size = (size + HEAP_STEP - 1) / HEAP_STEP * HEAP_STEP;
-    return R_SUCCEEDED(svcSetHeapSize(&p, size)) ? p : NULL;
+    return R_SUCCEEDED(svcSetHeapSize(&p, g_heap_size + size)) ? g_heap + g_heap_size : NULL;
 }
-void plat_xfer_free(void *p, size_t size) { (void)p; (void)size; void *q; svcSetHeapSize(&q, 0); }
+void plat_xfer_free(void *p, size_t size) { (void)p; (void)size; void *q; svcSetHeapSize(&q, g_heap_size); }
+
+// SW2Transfer opens its settings with fopen() and asks time() when a sign-in ends.
+void __libnx_init_time(void); // in libounce, not in its headers
+static bool g_time;
+const char *plat_stdio_open(void) {
+    FsFileSystem sd; // a session of its own: closing the device closes it
+    if (R_FAILED(fsOpenSdCardFileSystem(&sd))) return NULL;
+    if (fsdevMountDevice("sdmc", sd) < 0) { fsFsClose(&sd); return NULL; }
+    if ((g_time = R_SUCCEEDED(timeInitialize()))) __libnx_init_time();
+    return "sdmc:";
+}
+void plat_stdio_close(void) {
+    fsdevUnmountDevice("sdmc");
+    if (g_time) timeExit();
+    g_time = false;
+}
 
 struct plat_file { FsFile f; };
 struct plat_dir { FsDir d; FsDirectoryEntry e; };

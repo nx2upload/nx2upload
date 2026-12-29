@@ -132,7 +132,11 @@ WOLFSSL_API int wolfSSL_GetAllocators(wolfSSL_Malloc_cb* mf,
     #endif
 
     #ifndef LARGEST_MEM_BUCKET
-        #ifndef SESSION_CERTS
+        #ifdef WOLFSSL_HAVE_HQC
+            /* HQC's workspaces, up to 43 KB, are larger than the largest
+             * bucket with SESSION_CERTS. */
+            #define LARGEST_MEM_BUCKET 131072
+        #elif !defined(SESSION_CERTS)
             #if defined(WOLFSSL_HAVE_MLDSA) || defined(WOLFSSL_HAVE_FRODOKEM)
                 #define LARGEST_MEM_BUCKET 131072
             #else
@@ -154,7 +158,13 @@ WOLFSSL_API int wolfSSL_GetAllocators(wolfSSL_Malloc_cb* mf,
     #endif
 
     #ifndef WOLFMEM_BUCKETS
-        #ifndef SESSION_CERTS
+        #ifdef WOLFSSL_HAVE_HQC
+            /* HQC's workspaces need the large buckets, with or without
+             * SESSION_CERTS. The 32768 bucket holds the SESSION_CERTS objects.
+             */
+            #define WOLFMEM_BUCKETS 64,128,256,512,1024,8192,32768,65536,\
+                                    LARGEST_MEM_BUCKET
+        #elif !defined(SESSION_CERTS)
             #if defined(WOLFSSL_HAVE_MLDSA) || defined(WOLFSSL_HAVE_FRODOKEM)
                 /* default size of chunks of memory to separate into */
                 #define WOLFMEM_BUCKETS 64,128,256,512,1024,8192,32768,\
@@ -188,7 +198,8 @@ WOLFSSL_API int wolfSSL_GetAllocators(wolfSSL_Malloc_cb* mf,
     #endif
 
     #ifndef WOLFMEM_DIST
-        #if defined(WOLFSSL_HAVE_MLDSA) || defined(WOLFSSL_HAVE_FRODOKEM)
+        #if defined(WOLFSSL_HAVE_MLDSA) || \
+            defined(WOLFSSL_HAVE_FRODOKEM) || defined(WOLFSSL_HAVE_HQC)
             #define WOLFMEM_DIST    30,10,8,15,8,10,8,5,1
         #elif defined(WOLFSSL_HAVE_MLKEM)
             #define WOLFMEM_DIST    49,10,6,14,5,6,14,1,1
@@ -277,6 +288,8 @@ WOLFSSL_API int wolfSSL_GetAllocators(wolfSSL_Malloc_cb* mf,
         wc_Memory*  inBuf;
         byte        haFlag; /* flag used for checking handshake count */
     #endif
+        word32      refCount; /* SSL + each allocated block */
+        byte        sslOwned; /* created by InitSSL_StaticMemory */
     } WOLFSSL_HEAP_HINT;
 
     WOLFSSL_API void* wolfSSL_SetGlobalHeapHint(void* heap);
@@ -298,6 +311,7 @@ WOLFSSL_API int wolfSSL_GetAllocators(wolfSSL_Malloc_cb* mf,
     WOLFSSL_API int wc_LoadStaticMemory(WOLFSSL_HEAP_HINT** pHint,
             unsigned char* buf, unsigned int sz, int flag, int max);
     WOLFSSL_API void wc_UnloadStaticMemory(WOLFSSL_HEAP_HINT* heap);
+    WOLFSSL_LOCAL void wc_HeapHint_Release(void* heap);
 
     WOLFSSL_API int wolfSSL_GetMemStats(WOLFSSL_HEAP* heap,
                                                       WOLFSSL_MEM_STATS* stats);
@@ -321,21 +335,44 @@ WOLFSSL_API int wolfSSL_GetAllocators(wolfSSL_Malloc_cb* mf,
 #ifdef WOLFSSL_MEM_FAIL_COUNT
 WOLFSSL_LOCAL void wc_MemFailCount_Init(void);
 WOLFSSL_LOCAL void wc_MemFailCount_Free(void);
+WOLFSSL_LOCAL int wc_MemFailCount_AllocMem(void);
+WOLFSSL_LOCAL void wc_MemFailCount_AllocFailed(void);
+WOLFSSL_LOCAL void wc_MemFailCount_FreeMem(void);
 #endif
 
 #ifdef WOLFSSL_CHECK_MEM_ZERO
 WOLFSSL_LOCAL void wc_MemZero_Init(void);
 WOLFSSL_LOCAL void wc_MemZero_Free(void);
-WOLFSSL_LOCAL void wc_MemZero_Add(const char* name, const void* addr,
+/* WOLFSSL_TEST_VIS: test.c registers buffers to check scrubbing. */
+WOLFSSL_TEST_VIS void wc_MemZero_Add(const char* name, const void* addr,
     size_t len);
 WOLFSSL_LOCAL void wc_MemZero_Check(void* addr, size_t len);
 #endif
 
-#ifndef WOLFSSL_NO_FORCE_ZERO
-WOLFSSL_API void wc_ForceZero(void *mem, size_t len);
+/* wc_compat.h may have declared this first; -Wredundant-decls rejects both */
+#ifndef WC_FORCE_ZERO_DECLARED
+    #define WC_FORCE_ZERO_DECLARED
+    #ifdef WOLFSSL_NO_FORCE_ZERO
+        /* NOLINTNEXTLINE(readability-redundant-declaration) */
+        void ForceZero(void* mem, size_t len);
+        #undef wc_ForceZero
+        #define wc_ForceZero ForceZero
+    #else
+        /* NOLINTNEXTLINE(readability-redundant-declaration) */
+        WOLFSSL_API void wc_ForceZero(void *mem, size_t len);
+    #endif
 #endif
 
-#ifndef WOLFSSL_NO_CONST_CMP
+#if defined(USE_INTEGER_HEAP_MATH) || defined(OPENSSL_EXTRA)
+/* implementation behind the default XREALLOC_SCRUBBED() (types.h).
+ * Internal: WOLFSSL_TEST_VIS only so test.c and api.c can exercise it. */
+WOLFSSL_TEST_VIS void *wc_ReallocScrubbed(void *ptr, size_t oldSz,
+                                          size_t size, void *heap, int type);
+#endif
+
+#if !defined(WOLFSSL_NO_CONST_CMP) && !defined(WC_NO_CONST_CMP_API)
+/* Compare length bytes of a and b in constant time.
+ * Returns 0 if equal, positive if they differ, and 1 if length is negative. */
 WOLFSSL_API int wc_ConstantCompare(const byte* a, const byte* b, int length);
 #endif
 

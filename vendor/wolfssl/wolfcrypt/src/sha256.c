@@ -64,7 +64,7 @@ on the specific device platform.
 #if !defined(NO_SHA256)
 
 #if defined(HAVE_FIPS) && defined(HAVE_FIPS_VERSION) && (HAVE_FIPS_VERSION >= 2)
-    #ifdef USE_WINDOWS_API
+    #if defined(USE_WINDOWS_API) && defined(_MSC_VER)
         #pragma code_seg(".fipsA$l")
         #pragma const_seg(".fipsB$l")
     #endif
@@ -103,7 +103,6 @@ on the specific device platform.
  * with the #elif chain at the start of the "Hardware Acceleration" section. */
 #if defined(WOLF_CRYPTO_CB_ONLY_SHA256) && ( \
         defined(WOLFSSL_TI_HASH) || \
-        defined(WOLFSSL_CRYPTOCELL) || \
         defined(MAX3266X_SHA) || \
         defined(FREESCALE_LTC_SHA) || \
         defined(FREESCALE_MMCAU_SHA) || \
@@ -146,12 +145,14 @@ on the specific device platform.
     #endif
 #endif
 
+#if defined(WOLFSSL_HAVE_SHA256_HASH_BLOCK) && \
+    (defined(WOLFSSL_TI_HASH) || defined(WOLFSSL_CRYPTOCELL) || \
+     defined(MAX3266X_SHA) || defined(WOLFSSL_KCAPI_HASH))
+    #error "WOLFSSL_HAVE_SHA256_HASH_BLOCK set without a SHA-256 transform"
+#endif
+
 #if defined(WOLFSSL_TI_HASH)
     /* #include <wolfcrypt/src/port/ti/ti-hash.c> included by wc_port.c */
-#elif defined(WOLFSSL_CRYPTOCELL)
-    /* wc_port.c includes wolfcrypt/src/port/arm/cryptoCellHash.c */
-
-
 #elif defined(MAX3266X_SHA)
     /* Already brought in by sha256.h */
     /* #include <wolfssl/wolfcrypt/port/maxim/max3266x.h> */
@@ -169,6 +170,18 @@ on the specific device platform.
 #endif
 #if defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_HASH)
     #include <wolfssl/wolfcrypt/port/nxp/se050_port.h>
+
+    /* The software implementation stays compiled in: wc_Sha256Update() and
+     * wc_Sha256Final() send an object to the SE05x unless its useSWCrypt is
+     * set.  Each software wc_InitSha256_ex() below starts the object on the
+     * SE05x with this.  Call it AFTER the NULL check. */
+    #define SHA256_SE050_INIT(sha256, heap)                                  \
+        do {                                                                 \
+            (sha256)->useSWCrypt = 0;                                        \
+            (void)se050_hash_init(&(sha256)->se050Ctx, (heap));              \
+        } while (0)
+#else
+    #define SHA256_SE050_INIT(sha256, heap) WC_DO_NOTHING
 #endif
 
 #if FIPS_VERSION3_GE(6,0,0)
@@ -291,7 +304,7 @@ on the specific device platform.
      defined(NO_WOLFSSL_RENESAS_TSIP_CRYPT_HASH)) && \
     !defined(PSOC6_HASH_SHA2) && !defined(WOLFSSL_IMXRT_DCP) && !defined(WOLFSSL_SILABS_SE_ACCEL) && \
     !defined(WOLFSSL_NXP_HASHCRYPT_SHA) && \
-    !defined(WOLFSSL_KCAPI_HASH) && !defined(WOLFSSL_SE050_HASH) && \
+    !defined(WOLFSSL_KCAPI_HASH) && \
     ((!defined(WOLFSSL_RENESAS_SCEPROTECT) && \
       !defined(WOLFSSL_RENESAS_RSIP)) \
       || defined(NO_WOLFSSL_RENESAS_FSPSM_HASH)) && \
@@ -374,9 +387,31 @@ int wc_Sha256Reset(wc_Sha256* sha256) {
     {
         void* heap = sha256->heap;
         int devId = sha256->devId;
+        int ret;
+    #if defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_HASH)
+        /* Init_ex starts the object on the SE05x: keep where it hashes. */
+        byte useSWCrypt = sha256->useSWCrypt;
+    #endif
         wc_Sha256Free(sha256);
-        return wc_InitSha256_ex(sha256, heap, devId);
+        ret = wc_InitSha256_ex(sha256, heap, devId);
+    #if defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_HASH)
+        sha256->useSWCrypt = useSWCrypt;
+    #endif
+        return ret;
     }
+#endif
+#if defined(WOLFSSL_ASYNC_CRYPT) && defined(WC_ASYNC_ENABLE_SHA256) && \
+    defined(HAVE_INTEL_QA)
+    /* QAT caches updates in asyncDev, which InitSha256() cannot discard. */
+    {
+        int ret = IntelQaSymHashReset(&sha256->asyncDev);
+        if (ret != 0)
+            return ret;
+    }
+#endif
+#if defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_HASH)
+    /* Drop the message an SE05x object buffered; useSWCrypt stays. */
+    se050_hash_free(&sha256->se050Ctx);
 #endif
     return InitSha256(sha256);
 }
@@ -386,6 +421,72 @@ int wc_Sha256Reset(wc_Sha256* sha256) {
 #endif
 
 /* Hardware Acceleration */
+/* Caller-owned transient scratch for the C transform: the message schedule
+ * and the working variables, so one ForceZero when the public call returns
+ * wipes all of it at once, instead of per-block wipes inside the transform.
+ * Natural alignment suffices; only the C transform uses it. */
+typedef struct Sha256TScratch {
+#ifdef SHA256_MANY_REGISTERS
+    /* The MANY_REGISTERS transform rolls a 16-word window. */
+    word32 W[WC_SHA256_BLOCK_SIZE / sizeof(word32)];
+#else
+    word32 W[WC_SHA256_BLOCK_SIZE];
+#endif
+    word32 S[8];
+} Sha256TScratch;
+
+/* External W providers size by the header constant; keep them in lockstep. */
+wc_static_assert(sizeof(Sha256TScratch) == WC_SHA256_TSCRATCH_SIZE);
+
+/* Scratch provisioning for the callers that drive the C transform.  The
+ * declared pointer is named sha256TScr.  BEGIN validates it (and registers it
+ * with WOLFSSL_CHECK_MEM_ZERO); WIPE is the single ForceZero (and the
+ * mem-zero check).  Under WOLFSSL_SMALL_STACK_CACHE the scratch is the
+ * per-context cache allocated at init and wiped at Free, so BEGIN checks for
+ * it and WIPE is a no-op, preserving that configuration's zero per-call
+ * cost. */
+#if defined(WOLFSSL_SMALL_STACK_CACHE) && !defined(WOLFSSL_NO_MALLOC)
+    #define WC_SHA256_TSCRATCH_DECL(s) \
+        Sha256TScratch* sha256TScr = (Sha256TScratch*)(s)->W
+    #define WC_SHA256_TSCRATCH_BEGIN(s) \
+        do { if (sha256TScr == NULL) return BAD_FUNC_ARG; } while (0)
+    #define WC_SHA256_TSCRATCH_WIPE(s) WC_DO_NOTHING /* wiped at Free */
+#else
+    /* Stack in big-stack builds, heap under WOLFSSL_SMALL_STACK, per the
+     * WC_DECLARE_VAR family (one allocation per public call -- the previous
+     * code allocated and freed per block under WOLFSSL_SMALL_STACK). */
+    #ifdef WOLFSSL_CHECK_MEM_ZERO
+        /* Zero first: the registration call takes const void*, and a
+         * pointer to an uninitialized object trips -Wmaybe-uninitialized
+         * under -Werror; a deterministic start also suits the checker. */
+        #define WC_SHA256_TSCRATCH_MZ_ADD()                       \
+            do {                                                             \
+                XMEMSET(sha256TScr, 0, sizeof(Sha256TScratch));                   \
+                wc_MemZero_Add("Sha256 transform scratch", sha256TScr,      \
+                               sizeof(Sha256TScratch));                       \
+            } while (0)
+        #define WC_SHA256_TSCRATCH_MZ_CHECK() \
+            wc_MemZero_Check(sha256TScr, sizeof(Sha256TScratch))
+    #else
+        #define WC_SHA256_TSCRATCH_MZ_ADD() WC_DO_NOTHING
+        #define WC_SHA256_TSCRATCH_MZ_CHECK() WC_DO_NOTHING
+    #endif
+    #define WC_SHA256_TSCRATCH_DECL(s) \
+        WC_DECLARE_VAR(sha256TScr, Sha256TScratch, 1, (s)->heap)
+    #define WC_SHA256_TSCRATCH_BEGIN(s)                                      \
+        do {                                                                 \
+            WC_ALLOC_VAR_EX(sha256TScr, Sha256TScratch, 1, (s)->heap,        \
+                            DYNAMIC_TYPE_TMP_BUFFER, return MEMORY_E);       \
+            WC_SHA256_TSCRATCH_MZ_ADD();                                     \
+        } while (0)
+    #define WC_SHA256_TSCRATCH_WIPE(s)                                       \
+        do {                                                                 \
+            ForceZero(sha256TScr, sizeof(Sha256TScratch));                   \
+            WC_SHA256_TSCRATCH_MZ_CHECK();                                   \
+            WC_FREE_VAR_EX(sha256TScr, (s)->heap, DYNAMIC_TYPE_TMP_BUFFER);  \
+        } while (0)
+#endif
+
 #if defined(WOLFSSL_X86_64_BUILD) && defined(USE_INTEL_SPEEDUP) && \
     (defined(HAVE_INTEL_AVX1) || defined(HAVE_INTEL_AVX2)) && \
     !defined(WOLF_CRYPTO_CB_ONLY_SHA256)
@@ -451,6 +552,8 @@ int wc_Sha256Reset(wc_Sha256* sha256) {
 
     /* #if defined(HAVE_INTEL_AVX1/2) at the tail of sha256 */
     static int Transform_Sha256(wc_Sha256* sha256, const byte* data);
+    static int Transform_Sha256_scr(wc_Sha256* sha256, const byte* data,
+                                    Sha256TScratch* WC_RESTRICT scr);
 
 #ifdef __cplusplus
     extern "C" {
@@ -562,15 +665,30 @@ int wc_Sha256Reset(wc_Sha256* sha256) {
 
     #ifdef WC_SHA256_RAW_BE_BUFFER
 
-    static WC_INLINE int Transform_Sha256_C_from_raw(wc_Sha256* S,
-                                                     const byte* D)
+    static WC_INLINE int Transform_Sha256_C_from_raw_scr(wc_Sha256* S,
+                                                         const byte* D,
+                                                         Sha256TScratch* scr)
     {
+        /* D may be unaligned caller data: stage it in the aligned context
+         * buffer before word-wise byte reversal, and feed the transform
+         * from there on both endiannesses. */
         if (D != (const byte*)S->buffer)
             XMEMCPY(S->buffer, D, WC_SHA256_BLOCK_SIZE);
     #ifdef LITTLE_ENDIAN_ORDER
         ByteReverseWords(S->buffer, S->buffer, WC_SHA256_BLOCK_SIZE);
     #endif
-        return Transform_Sha256(S, (const byte*)S->buffer);
+        return Transform_Sha256_scr(S, (const byte*)S->buffer, scr);
+    }
+
+    static WC_INLINE int Transform_Sha256_C_from_raw(wc_Sha256* S,
+                                                     const byte* D)
+    {
+        int ret;
+        WC_SHA256_TSCRATCH_DECL(S);
+        WC_SHA256_TSCRATCH_BEGIN(S);
+        ret = Transform_Sha256_C_from_raw_scr(S, D, sha256TScr);
+        WC_SHA256_TSCRATCH_WIPE(S);
+        return ret;
     }
 
     static WC_INLINE int Transform_Sha256_Len_C_from_raw(wc_Sha256* S,
@@ -578,14 +696,17 @@ int wc_Sha256Reset(wc_Sha256* sha256) {
                                                          word32 L)
     {
         int ret = 0;
+        WC_SHA256_TSCRATCH_DECL(S);
 
+        WC_SHA256_TSCRATCH_BEGIN(S);
         while (L >= WC_SHA256_BLOCK_SIZE) {
-            ret = Transform_Sha256_C_from_raw(S, D);
+            ret = Transform_Sha256_C_from_raw_scr(S, D, sha256TScr);
             if (ret != 0)
                 break;
             D += WC_SHA256_BLOCK_SIZE;
             L -= WC_SHA256_BLOCK_SIZE;
         }
+        WC_SHA256_TSCRATCH_WIPE(S);
 
         return ret;
     }
@@ -826,14 +947,20 @@ int wc_Sha256Reset(wc_Sha256* sha256) {
         int ret = 0;
         if (sha256 == NULL)
             return BAD_FUNC_ARG;
+    #ifdef WC_CTX_IS_ALIGNED
+        if (!WC_CTX_IS_ALIGNED(sha256, wc_Sha256))
+            return BAD_ALIGN_E;
+    #endif
 
+        WC_SILABS_CLEAR_HASH_CTX(sha256);
+        SHA256_SE050_INIT(sha256, heap);
         sha256->heap = heap;
     #ifdef WOLF_CRYPTO_CB
         sha256->devId = devId;
         sha256->devCtx = NULL;
     #endif
     #ifdef WOLFSSL_SMALL_STACK_CACHE
-        sha256->W = (word32*)XMALLOC(sizeof(word32) * WC_SHA256_BLOCK_SIZE,
+        sha256->W = (word32*)XMALLOC(sizeof(Sha256TScratch),
                                      sha256->heap, DYNAMIC_TYPE_DIGEST);
         if (sha256->W == NULL)
             return MEMORY_E;
@@ -973,6 +1100,7 @@ int wc_Sha256Reset(wc_Sha256* sha256) {
         if (sha256 == NULL)
             return BAD_FUNC_ARG;
 
+        WC_SILABS_CLEAR_HASH_CTX(sha256);
         (void)devId;
         (void)heap;
 
@@ -1029,42 +1157,6 @@ int wc_Sha256Reset(wc_Sha256* sha256) {
     !defined(WOLFSSL_QNX_CAAM)
     /* functions defined in wolfcrypt/src/port/caam/caam_sha256.c */
 
-#elif defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_HASH)
-
-    int wc_InitSha256_ex(wc_Sha256* sha256, void* heap, int devId)
-    {
-        if (sha256 == NULL) {
-            return BAD_FUNC_ARG;
-        }
-        (void)devId;
-
-        return se050_hash_init(&sha256->se050Ctx, heap);
-    }
-
-    int wc_Sha256Update(wc_Sha256* sha256, const byte* data, word32 len)
-    {
-        if (sha256 == NULL) {
-            return BAD_FUNC_ARG;
-        }
-        if (data == NULL && len == 0) {
-            /* valid, but do nothing */
-            return 0;
-        }
-        if (data == NULL) {
-            return BAD_FUNC_ARG;
-        }
-
-        return se050_hash_update(&sha256->se050Ctx, data, len);
-    }
-
-    int wc_Sha256Final(wc_Sha256* sha256, byte* hash)
-    {
-        int ret = 0;
-        ret = se050_hash_final(&sha256->se050Ctx, hash, WC_SHA256_DIGEST_SIZE,
-                               kAlgorithm_SSS_SHA256);
-        return ret;
-    }
-
 #elif defined(WOLFSSL_AFALG_HASH)
     /* implemented in wolfcrypt/src/port/af_alg/afalg_hash.c */
 
@@ -1117,6 +1209,7 @@ int wc_Sha256Reset(wc_Sha256* sha256) {
         if (sha256 == NULL)
             return BAD_FUNC_ARG;
 
+        WC_SILABS_CLEAR_HASH_CTX(sha256);
         sha256->heap = heap;
 
         ret = InitSha256(sha256);
@@ -1175,6 +1268,7 @@ int wc_Sha256Reset(wc_Sha256* sha256) {
             return BAD_FUNC_ARG;
         }
 
+        WC_SILABS_CLEAR_HASH_CTX(sha256);
     #if defined(WOLFSSL_USE_ESP32_CRYPT_HASH_HW) && \
        !defined(NO_WOLFSSL_ESP32_CRYPT_HASH_SHA256)
         /* We know this is a fresh, uninitialized item, so set to INIT */
@@ -1276,6 +1370,8 @@ int wc_InitSha256_ex(wc_Sha256* sha256, void* heap, int devId)
 
     if (sha256 == NULL)
         return BAD_FUNC_ARG;
+    WC_SILABS_CLEAR_HASH_CTX(sha256);
+    SHA256_SE050_INIT(sha256, heap);
     ret = InitSha256(sha256);
     if (ret != 0)
         return ret;
@@ -1318,6 +1414,8 @@ static int transform_check = 0;
 static cpuid_flags_atomic_t cpuid_flags = WC_CPUID_ATOMIC_INITIALIZER;
 
 static int Transform_Sha256(wc_Sha256* sha256, const byte* data);
+static int Transform_Sha256_scr(wc_Sha256* sha256, const byte* data,
+                                Sha256TScratch* WC_RESTRICT scr);
 static int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
      word32 len);
 
@@ -1338,12 +1436,26 @@ static WC_INLINE int Transform_Sha256_Len_aarch64(wc_Sha256* sha256,
     return (*Transform_Sha256_Len_p)(sha256, data, len);
 }
 
+/* Both transforms below run on v0-v31 and save d8-d15
+ * (port/arm/armv8-sha256-asm.S), so a kernel module must bracket them. */
+#if defined(__aarch64__) && defined(WOLFSSL_USE_SAVE_VECTOR_REGISTERS)
+    #define WC_SHA256_ARM64_SVR_BEGIN()                                     \
+        do { int _svr_ret = SAVE_VECTOR_REGISTERS2();                       \
+             if (_svr_ret != 0) return _svr_ret; } while (0)
+    #define WC_SHA256_ARM64_SVR_END()  RESTORE_VECTOR_REGISTERS()
+#else
+    #define WC_SHA256_ARM64_SVR_BEGIN() WC_DO_NOTHING
+    #define WC_SHA256_ARM64_SVR_END()   WC_DO_NOTHING
+#endif
+
 #if !defined(WOLFSSL_ARMASM_NO_NEON)
 #if !defined(WOLFSSL_ARMASM_NO_HW_CRYPTO)
 static int Transform_Sha256_Len_crypto_aarch64(wc_Sha256* sha256,
     const byte* data, word32 len)
 {
+    WC_SHA256_ARM64_SVR_BEGIN();
     Transform_Sha256_Len_crypto(sha256, data, len);
+    WC_SHA256_ARM64_SVR_END();
     return 0;
 }
 #endif
@@ -1351,7 +1463,9 @@ static int Transform_Sha256_Len_crypto_aarch64(wc_Sha256* sha256,
 static int Transform_Sha256_Len_neon_aarch64(wc_Sha256* sha256,
     const byte* data, word32 len)
 {
+    WC_SHA256_ARM64_SVR_BEGIN();
     Transform_Sha256_Len_neon(sha256, data, len);
+    WC_SHA256_ARM64_SVR_END();
     return 0;
 }
 #endif
@@ -1360,20 +1474,29 @@ static int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
     word32 len)
 {
     int ret = 0;
+    word32 buffer[WC_SHA256_BLOCK_SIZE / sizeof(word32)];
+    WC_SHA256_TSCRATCH_DECL(sha256);
 
+    WC_SHA256_TSCRATCH_BEGIN(sha256);
+#ifdef WOLFSSL_CHECK_MEM_ZERO
+    wc_MemZero_Add("Transform_Sha256_Len buffer", buffer, sizeof(buffer));
+#endif
     while (len >= WC_SHA256_BLOCK_SIZE) {
-        word32 buffer[WC_SHA256_BLOCK_SIZE / sizeof(word32)];
-
         XMEMCPY(buffer, data, WC_SHA256_BLOCK_SIZE);
     #ifdef LITTLE_ENDIAN_ORDER
         ByteReverseWords(buffer, buffer, WC_SHA256_BLOCK_SIZE);
     #endif
-        ret = Transform_Sha256(sha256, (const byte*)buffer);
+        ret = Transform_Sha256_scr(sha256, (const byte*)buffer, sha256TScr);
         if (ret != 0)
             break;
         data += WC_SHA256_BLOCK_SIZE;
         len  -= WC_SHA256_BLOCK_SIZE;
     }
+    WC_SHA256_TSCRATCH_WIPE(sha256);
+    ForceZero(buffer, sizeof(buffer));
+#ifdef WOLFSSL_CHECK_MEM_ZERO
+    wc_MemZero_Check(buffer, sizeof(buffer));
+#endif
 
     return ret;
 }
@@ -1413,6 +1536,8 @@ int wc_InitSha256_ex(wc_Sha256* sha256, void* heap, int devId)
 
     if (sha256 == NULL)
         return BAD_FUNC_ARG;
+    WC_SILABS_CLEAR_HASH_CTX(sha256);
+    SHA256_SE050_INIT(sha256, heap);
     ret = InitSha256(sha256);
     if (ret != 0)
         return ret;
@@ -1426,7 +1551,7 @@ int wc_InitSha256_ex(wc_Sha256* sha256, void* heap, int devId)
 #endif
 
 #ifdef WOLFSSL_SMALL_STACK_CACHE
-    sha256->W = (word32*)XMALLOC(sizeof(word32) * WC_SHA256_BLOCK_SIZE,
+    sha256->W = (word32*)XMALLOC(sizeof(Sha256TScratch),
                                  sha256->heap, DYNAMIC_TYPE_DIGEST);
     if (sha256->W == NULL)
         return MEMORY_E;
@@ -1455,6 +1580,50 @@ int wc_InitSha256_ex(wc_Sha256* sha256, void* heap, int devId)
     #define SHA256_ARM32_DISPATCH
 #endif
 
+/* The crypto and NEON transforms run on the q registers, so a kernel module
+ * must hold the vector registers around them; the base transform needs none. */
+#if !defined(WOLFSSL_ARMASM_THUMB2) && !defined(WOLFSSL_ARMASM_NO_NEON)
+#ifdef WOLFSSL_USE_SAVE_VECTOR_REGISTERS
+    #define WC_SHA256_ARM32_SVR_BEGIN()                                     \
+        do { int _svr_ret = SAVE_VECTOR_REGISTERS2();                       \
+             if (_svr_ret != 0) return _svr_ret; } while (0)
+    #define WC_SHA256_ARM32_SVR_END()  RESTORE_VECTOR_REGISTERS()
+#else
+    #define WC_SHA256_ARM32_SVR_BEGIN() WC_DO_NOTHING
+    #define WC_SHA256_ARM32_SVR_END()   WC_DO_NOTHING
+#endif
+#ifndef WOLFSSL_ARMASM_NO_HW_CRYPTO
+static WC_INLINE int Transform_Sha256_Len_crypto_arm32(wc_Sha256* sha256,
+    const byte* data, word32 len)
+{
+    WC_SHA256_ARM32_SVR_BEGIN();
+    Transform_Sha256_Len_crypto(sha256, data, len);
+    WC_SHA256_ARM32_SVR_END();
+    return 0;
+}
+#endif
+/* Guarded exactly as armv8-32-sha256-asm_c.c guards the assembly it calls, so
+ * a wrapper exists only where its implementation does. */
+#if !defined(WOLFSSL_ARMASM_NO_NEON_IMPL) || defined(WOLFSSL_ARMASM_NO_HW_CRYPTO)
+static WC_INLINE int Transform_Sha256_Len_neon_arm32(wc_Sha256* sha256,
+    const byte* data, word32 len)
+{
+    WC_SHA256_ARM32_SVR_BEGIN();
+    Transform_Sha256_Len_neon(sha256, data, len);
+    WC_SHA256_ARM32_SVR_END();
+    return 0;
+}
+#endif
+#endif
+#if !defined(WOLFSSL_ARMASM_NO_BASE_IMPL) || defined(WOLFSSL_ARMASM_NO_NEON)
+static WC_INLINE int Transform_Sha256_Len_base_arm32(wc_Sha256* sha256,
+    const byte* data, word32 len)
+{
+    Transform_Sha256_Len_base(sha256, data, len);
+    return 0;
+}
+#endif
+
 #ifdef SHA256_ARM32_DISPATCH
 
 static int sha256_transform_check = 0;
@@ -1464,12 +1633,12 @@ static cpuid_flags_atomic_t sha256_cpuid_flags = WC_CPUID_ATOMIC_INITIALIZER;
  * requires no extension at all - so the pointer is safe to use even if read
  * before Sha256_SetTransform() runs. */
 #ifndef WOLFSSL_ARMASM_NO_BASE_IMPL
-    #define SHA256_ARM32_TRANSFORM_INIT     Transform_Sha256_Len_base
+    #define SHA256_ARM32_TRANSFORM_INIT     Transform_Sha256_Len_base_arm32
 #else
-    #define SHA256_ARM32_TRANSFORM_INIT     Transform_Sha256_Len_neon
+    #define SHA256_ARM32_TRANSFORM_INIT     Transform_Sha256_Len_neon_arm32
 #endif
 
-static void (*Transform_Sha256_Len_p)(wc_Sha256* sha256, const byte* data,
+static int (*Transform_Sha256_Len_p)(wc_Sha256* sha256, const byte* data,
     word32 len) = SHA256_ARM32_TRANSFORM_INIT;
 
 /* Select the crypto-extension transform when the CPU implements FEAT_SHA256,
@@ -1485,25 +1654,25 @@ static void Sha256_SetTransform(void)
     cpuid_get_flags_atomic(&sha256_cpuid_flags);
 
     if (IS_ARM32_SHA256(sha256_cpuid_flags)) {
-        Transform_Sha256_Len_p = Transform_Sha256_Len_crypto;
+        Transform_Sha256_Len_p = Transform_Sha256_Len_crypto_arm32;
     }
 #if !defined(WOLFSSL_ARMASM_NO_NEON_IMPL) && \
     !defined(WOLFSSL_ARMASM_NO_BASE_IMPL)
     else if (IS_ARM32_ASIMD(sha256_cpuid_flags)) {
-        Transform_Sha256_Len_p = Transform_Sha256_Len_neon;
+        Transform_Sha256_Len_p = Transform_Sha256_Len_neon_arm32;
     }
     else {
-        Transform_Sha256_Len_p = Transform_Sha256_Len_base;
+        Transform_Sha256_Len_p = Transform_Sha256_Len_base_arm32;
     }
 #elif !defined(WOLFSSL_ARMASM_NO_NEON_IMPL)
     /* Base dropped - a NEON build always implements Advanced SIMD. */
     else {
-        Transform_Sha256_Len_p = Transform_Sha256_Len_neon;
+        Transform_Sha256_Len_p = Transform_Sha256_Len_neon_arm32;
     }
 #else
     /* NEON implementation dropped - the base transform needs no extension. */
     else {
-        Transform_Sha256_Len_p = Transform_Sha256_Len_base;
+        Transform_Sha256_Len_p = Transform_Sha256_Len_base_arm32;
     }
 #endif
 
@@ -1520,6 +1689,8 @@ int wc_InitSha256_ex(wc_Sha256* sha256, void* heap, int devId)
 
     if (sha256 == NULL)
         return BAD_FUNC_ARG;
+    WC_SILABS_CLEAR_HASH_CTX(sha256);
+    SHA256_SE050_INIT(sha256, heap);
     ret = InitSha256(sha256);
     if (ret != 0)
         return ret;
@@ -1548,15 +1719,15 @@ int wc_InitSha256_ex(wc_Sha256* sha256, void* heap, int devId)
 static WC_INLINE int Transform_Sha256(wc_Sha256* sha256, const byte* data)
 {
 #ifdef SHA256_ARM32_DISPATCH
-    (*Transform_Sha256_Len_p)(sha256, data, WC_SHA256_BLOCK_SIZE);
+    return (*Transform_Sha256_Len_p)(sha256, data, WC_SHA256_BLOCK_SIZE);
 #elif defined(WOLFSSL_ARMASM_THUMB2) || defined(WOLFSSL_ARMASM_NO_NEON)
-    Transform_Sha256_Len_base(sha256, data, WC_SHA256_BLOCK_SIZE);
+    return Transform_Sha256_Len_base_arm32(sha256, data, WC_SHA256_BLOCK_SIZE);
 #elif defined(WOLFSSL_ARMASM_NO_HW_CRYPTO)
-    Transform_Sha256_Len_neon(sha256, data, WC_SHA256_BLOCK_SIZE);
+    return Transform_Sha256_Len_neon_arm32(sha256, data, WC_SHA256_BLOCK_SIZE);
 #else
-    Transform_Sha256_Len_crypto(sha256, data, WC_SHA256_BLOCK_SIZE);
+    return Transform_Sha256_Len_crypto_arm32(sha256, data,
+        WC_SHA256_BLOCK_SIZE);
 #endif
-    return 0;
 }
 
 /* Multi-block form of Transform_Sha256() - see there for the selection. */
@@ -1564,15 +1735,14 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
     word32 len)
 {
 #ifdef SHA256_ARM32_DISPATCH
-    (*Transform_Sha256_Len_p)(sha256, data, len);
+    return (*Transform_Sha256_Len_p)(sha256, data, len);
 #elif defined(WOLFSSL_ARMASM_THUMB2) || defined(WOLFSSL_ARMASM_NO_NEON)
-    Transform_Sha256_Len_base(sha256, data, len);
+    return Transform_Sha256_Len_base_arm32(sha256, data, len);
 #elif defined(WOLFSSL_ARMASM_NO_HW_CRYPTO)
-    Transform_Sha256_Len_neon(sha256, data, len);
+    return Transform_Sha256_Len_neon_arm32(sha256, data, len);
 #else
-    Transform_Sha256_Len_crypto(sha256, data, len);
+    return Transform_Sha256_Len_crypto_arm32(sha256, data, len);
 #endif
-    return 0;
 }
 
 #define XTRANSFORM      Transform_Sha256
@@ -1586,6 +1756,8 @@ int wc_InitSha256_ex(wc_Sha256* sha256, void* heap, int devId)
 
     if (sha256 == NULL)
         return BAD_FUNC_ARG;
+    WC_SILABS_CLEAR_HASH_CTX(sha256);
+    SHA256_SE050_INIT(sha256, heap);
     ret = InitSha256(sha256);
     if (ret != 0)
         return ret;
@@ -1639,6 +1811,11 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
         int ret;
         if (sha256 == NULL)
             return BAD_FUNC_ARG;
+    #ifdef WC_CTX_IS_ALIGNED
+        if (!WC_CTX_IS_ALIGNED(sha256, wc_Sha256))
+            return BAD_ALIGN_E;
+    #endif
+        WC_SILABS_CLEAR_HASH_CTX(sha256);
         ret = InitSha256(sha256);
         if (ret != 0)
             return ret;
@@ -1655,6 +1832,12 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
         int ret = 0;
         if (sha256 == NULL)
             return BAD_FUNC_ARG;
+    #ifdef WC_CTX_IS_ALIGNED
+        if (!WC_CTX_IS_ALIGNED(sha256, wc_Sha256))
+            return BAD_ALIGN_E;
+    #endif
+        WC_SILABS_CLEAR_HASH_CTX(sha256);
+        SHA256_SE050_INIT(sha256, heap);
         ret = InitSha256(sha256);
         if (ret != 0)
             return ret;
@@ -1665,7 +1848,7 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
         sha256->devCtx = NULL;
     #endif
     #ifdef WOLFSSL_SMALL_STACK_CACHE
-        sha256->W = (word32*)XMALLOC(sizeof(word32) * WC_SHA256_BLOCK_SIZE,
+        sha256->W = (word32*)XMALLOC(sizeof(Sha256TScratch),
                                      sha256->heap, DYNAMIC_TYPE_DIGEST);
         if (sha256->W == NULL)
             return MEMORY_E;
@@ -1742,24 +1925,13 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
          d(j) += t0; \
          h(j)  = t0 + t1
 
-    static int Transform_Sha256(wc_Sha256* sha256, const byte* data)
+    static int Transform_Sha256_scr(wc_Sha256* sha256, const byte* data,
+                                    Sha256TScratch* WC_RESTRICT scr)
     {
-        word32 S[8], t0, t1;
+        word32 t0, t1;
         int i;
-
-    #if defined(WOLFSSL_SMALL_STACK_CACHE) && !defined(WOLFSSL_NO_MALLOC)
-        word32* W = sha256->W;
-        if (W == NULL)
-            return BAD_FUNC_ARG;
-    #elif defined(WOLFSSL_SMALL_STACK) && !defined(WOLFSSL_NO_MALLOC)
-        word32* W;
-        W = (word32*)XMALLOC(sizeof(word32) * WC_SHA256_BLOCK_SIZE,
-                             sha256->heap, DYNAMIC_TYPE_TMP_BUFFER);
-        if (W == NULL)
-            return MEMORY_E;
-    #else
-        word32 W[WC_SHA256_BLOCK_SIZE];
-    #endif
+        word32* WC_RESTRICT W = scr->W;
+        word32* WC_RESTRICT S = scr->S;
 
         /* Copy context->state[] to working vars */
         for (i = 0; i < 8; i++)
@@ -1797,11 +1969,8 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
             sha256->digest[i] += S[i];
         }
 
-    #if defined(WOLFSSL_SMALL_STACK) && !defined(WOLFSSL_SMALL_STACK_CACHE) &&\
-        !defined(WOLFSSL_NO_MALLOC)
-        ForceZero(W, sizeof(word32) * WC_SHA256_BLOCK_SIZE);
-        XFREE(W, sha256->heap, DYNAMIC_TYPE_TMP_BUFFER);
-    #endif
+        /* W and S are the caller's Sha256TScratch, wiped with one ForceZero
+         * when the public call returns. */
         return 0;
     }
 #else
@@ -1825,14 +1994,16 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
          d(j) += t0; \
          h(j)  = t0 + t1
 
-    static int Transform_Sha256(wc_Sha256* sha256, const byte* data)
+    static int Transform_Sha256_scr(wc_Sha256* sha256, const byte* data,
+                                    Sha256TScratch* WC_RESTRICT scr)
     {
-        word32 S[8], t0, t1;
+        word32 t0, t1;
         int i;
     #ifdef USE_SLOW_SHA256
         int j;
     #endif
-        word32 W[WC_SHA256_BLOCK_SIZE/sizeof(word32)];
+        word32* WC_RESTRICT W = scr->W;
+        word32* WC_RESTRICT S = scr->S;
 
         /* Copy digest to working vars */
         S[0] = sha256->digest[0];
@@ -1878,11 +2049,65 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
         sha256->digest[6] += S[6];
         sha256->digest[7] += S[7];
 
+        /* W and S are the caller's Sha256TScratch, wiped with one ForceZero
+         * when the public call returns. */
         return 0;
     }
 #endif /* SHA256_MANY_REGISTERS */
+
+    /* Compatibility entry with per-call scratch, for the dispatch arms,
+     * function-pointer tables, and single-block callers, all of whose
+     * signatures stay unchanged.  Bulk callers hoist one scratch across
+     * their block loop and call Transform_Sha256_scr() directly, so the
+     * wipe runs once per public call rather than once per block. */
+    static WC_MAYBE_UNUSED int Transform_Sha256(wc_Sha256* sha256,
+                                                const byte* data)
+    {
+        int ret;
+        WC_SHA256_TSCRATCH_DECL(sha256);
+        WC_SHA256_TSCRATCH_BEGIN(sha256);
+        ret = Transform_Sha256_scr(sha256, data, sha256TScr);
+        WC_SHA256_TSCRATCH_WIPE(sha256);
+        return ret;
+    }
 #endif
 /* End wc_ software implementation */
+
+#if defined(WOLFSSL_ESP32_IDF_SHA_LOCK) && \
+    defined(WOLFSSL_USE_ESP32_CRYPT_HASH_HW) && \
+   !defined(NO_WOLFSSL_ESP32_CRYPT_HASH_SHA256) && \
+    defined(XTRANSFORM) && !defined(XTRANSFORM_LEN)
+    /* Hash whole blocks in HW under one lock, or in SW one block at a time. */
+    static int Transform_Sha256_Esp_Len(wc_Sha256* sha256, const byte* data,
+        word32 len)
+    {
+        int ret = 0;
+
+        if (sha256->ctx.mode == ESP32_SHA_INIT) {
+            esp_sha_try_hw_lock(&sha256->ctx);
+        }
+        if (sha256->ctx.mode != ESP32_SHA_SW) {
+            return esp_sha256_process_len(sha256, data, len);
+        }
+
+        while ((ret == 0) && (len >= WC_SHA256_BLOCK_SIZE)) {
+            XMEMCPY(sha256->buffer, data, WC_SHA256_BLOCK_SIZE);
+            if (SHA256_UPDATE_REV_BYTES(&sha256->ctx)) {
+                ByteReverseWords(sha256->buffer, sha256->buffer,
+                    WC_SHA256_BLOCK_SIZE);
+            }
+            ret = XTRANSFORM(sha256, (const byte*)sha256->buffer);
+            data += WC_SHA256_BLOCK_SIZE;
+            len  -= WC_SHA256_BLOCK_SIZE;
+        }
+        return ret;
+    }
+    #define XTRANSFORM_LEN(S, D, L) Transform_Sha256_Esp_Len(S, D, L)
+#endif
+
+#if defined(WOLFSSL_HAVE_SHA256_HASH_BLOCK) && !defined(XTRANSFORM)
+    #error "WOLFSSL_HAVE_SHA256_HASH_BLOCK set without a SHA-256 transform"
+#endif
 
 #ifdef XTRANSFORM
 
@@ -1963,7 +2188,7 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
                         ESP_LOGI(TAG, "Sha256Update process hardware");
                     }
                     #endif
-                    esp_sha256_process(sha256, (const byte*)local);
+                    ret = esp_sha256_process(sha256, (const byte*)local);
                 }
             #else
                 /* Always SW */
@@ -2057,7 +2282,7 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
                 }
                 else {
                     ESP_LOGV(TAG, "Sha256Update process hardware");
-                    esp_sha256_process(sha256, (const byte*)local32);
+                    ret = esp_sha256_process(sha256, (const byte*)local32);
                 }
             #else
                 ret = XTRANSFORM(sha256, (const byte*)local32);
@@ -2095,6 +2320,11 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
             return BAD_FUNC_ARG;
         }
 
+    #if defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_HASH)
+        if (!sha256->useSWCrypt) {
+            return se050_hash_update(&sha256->se050Ctx, data, len);
+        }
+    #endif
     #ifdef WOLF_CRYPTO_CB
         #ifndef WOLF_CRYPTO_CB_FIND
         if (sha256->devId != INVALID_DEVID)
@@ -2320,6 +2550,16 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
         if (sha256 == NULL || hash == NULL) {
             return BAD_FUNC_ARG;
         }
+    #if defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_HASH)
+        /* The SE05x hash only buffers the message: no state to read out. */
+        if (!sha256->useSWCrypt) {
+            return NOT_COMPILED_IN;
+        }
+    #endif
+    #if defined(WOLFSSL_CHECK_MEM_ZERO) && defined(LITTLE_ENDIAN_ORDER) && \
+        !defined(WOLFSSL_WIDE_BYTE)
+        wc_MemZero_Add("wc_Sha256FinalRaw digest", digest, sizeof(digest));
+    #endif
 
     #if defined(WOLFSSL_WIDE_BYTE)
         /* CHAR_BIT != 8: store digest words as big-endian octets. */
@@ -2330,6 +2570,10 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
                               WC_SHA256_DIGEST_SIZE);
         }
         XMEMCPY(hash, digest, WC_SHA256_DIGEST_SIZE);
+        ForceZero(digest, sizeof(digest));
+    #ifdef WOLFSSL_CHECK_MEM_ZERO
+        wc_MemZero_Check(digest, sizeof(digest));
+    #endif
     #else
         XMEMCPY(hash, sha256->digest, WC_SHA256_DIGEST_SIZE);
     #endif
@@ -2346,12 +2590,26 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
             return BAD_FUNC_ARG;
         }
 
+    #if defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_HASH)
+        if (!sha256->useSWCrypt) {
+            /* Resets the context on success.  On failure the buffered
+             * message stays for wc_Sha256Free() to wipe and release. */
+            return se050_hash_final(&sha256->se050Ctx, hash,
+                                    WC_SHA256_DIGEST_SIZE,
+                                    kAlgorithm_SSS_SHA256);
+        }
+    #endif
     #ifdef WOLF_CRYPTO_CB
         #ifndef WOLF_CRYPTO_CB_FIND
         if (sha256->devId != INVALID_DEVID)
         #endif
         {
             ret = wc_CryptoCb_Sha256Hash(sha256, NULL, 0, hash);
+        #ifdef WOLFSSL_MAXQ10XX_CRYPTO
+            /* The MAXQ port also feeds updates to software, so reset that. */
+            if (ret == 0)
+                ret = InitSha256(sha256);
+        #endif
             if (ret != WC_NO_ERR_TRACE(CRYPTOCB_UNAVAILABLE))
                 return ret;
             /* fall-through when unavailable */
@@ -2398,8 +2656,15 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
         if (sha256 == NULL || data == NULL) {
             return BAD_FUNC_ARG;
         }
+    #if defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_HASH)
+        /* The SE05x hash keeps no digest state to transform. */
+        if (!sha256->useSWCrypt) {
+            return NOT_COMPILED_IN;
+        }
+    #endif
 
-    #if defined(WOLFSSL_ARMASM) || defined(WOLFSSL_RISCV_ASM)
+    #if defined(WOLFSSL_ARMASM) || defined(WOLFSSL_RISCV_ASM) || \
+        (defined(WOLFSSL_PPC64_ASM) && defined(LITTLE_ENDIAN_ORDER))
         #ifdef __aarch64__
         if (Transform_Sha256_Len_p == Transform_Sha256_Len) {
             return Transform_Sha256(sha256, data);
@@ -2408,13 +2673,23 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
         #endif
         {
             byte buffer[WC_SHA256_BLOCK_SIZE];
+            int tret;
+        #ifdef WOLFSSL_CHECK_MEM_ZERO
+            wc_MemZero_Add("wc_Sha256Transform buffer", buffer,
+                sizeof(buffer));
+        #endif
             ByteReverseWords((word32*)buffer, (word32*)data,
                 WC_SHA256_BLOCK_SIZE);
         #ifdef __aarch64__
-            return Transform_Sha256_aarch64(sha256, buffer);
+            tret = Transform_Sha256_aarch64(sha256, buffer);
         #else
-            return Transform_Sha256(sha256, buffer);
+            tret = Transform_Sha256(sha256, buffer);
         #endif
+            ForceZero(buffer, sizeof(buffer));
+        #ifdef WOLFSSL_CHECK_MEM_ZERO
+            wc_MemZero_Check(buffer, sizeof(buffer));
+        #endif
+            return tret;
         }
     #else
         return Transform_Sha256(sha256, data);
@@ -2422,7 +2697,7 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
     }
 #endif /* OPENSSL_EXTRA || HAVE_CURL */
 
-#if defined(WOLFSSL_HAVE_LMS) && !defined(WOLFSSL_LMS_FULL_HASH)
+#ifdef WOLFSSL_HAVE_SHA256_HASH_BLOCK
     /* One block will be used from data.
      * hash must be big enough to hold all of digest output.
      */
@@ -2465,6 +2740,7 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
                 word32 buf[WC_SHA256_DIGEST_SIZE / sizeof(word32)];
                 ByteReverseWords(buf, sha256->digest, WC_SHA256_DIGEST_SIZE);
                 XMEMCPY(hash, buf, WC_SHA256_DIGEST_SIZE);
+                ForceZero(buf, sizeof(buf));
             }
         #endif
             else {
@@ -2531,7 +2807,7 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
 
         return ret;
     }
-#endif /* WOLFSSL_HAVE_LMS && !WOLFSSL_LMS_FULL_HASH */
+#endif /* WOLFSSL_HAVE_SHA256_HASH_BLOCK */
 #endif /* !WOLFSSL_KCAPI_HASH */
 
 #endif /* XTRANSFORM */
@@ -2596,6 +2872,7 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
     {
         if (sha224 == NULL)
             return BAD_FUNC_ARG;
+        WC_SILABS_CLEAR_HASH_CTX(sha224);
         (void)devId;
         (void)heap;
 
@@ -2647,22 +2924,51 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
         if (sha224 == NULL) {
             return BAD_FUNC_ARG;
         }
+    #ifdef WC_CTX_IS_ALIGNED
+        if (!WC_CTX_IS_ALIGNED(sha224, wc_Sha224)) {
+            return BAD_ALIGN_E;
+        }
+    #endif
+        /* Only se050Ctx hashes, but Free and Copy read the other fields,
+         * such as the W scratch pointer. */
+        XMEMSET(sha224, 0, sizeof(*sha224));
+        sha224->heap = heap;
+    #ifdef WOLF_CRYPTO_CB
+        sha224->devId = devId;
+    #else
         (void)devId;
+    #endif
 
         return se050_hash_init(&sha224->se050Ctx, heap);
     }
 
     int wc_Sha224Update(wc_Sha224* sha224, const byte* data, word32 len)
     {
+        if (sha224 == NULL) {
+            return BAD_FUNC_ARG;
+        }
+        if (data == NULL && len == 0) {
+            /* valid, but do nothing */
+            return 0;
+        }
+        if (data == NULL) {
+            return BAD_FUNC_ARG;
+        }
+
         return se050_hash_update(&sha224->se050Ctx, data, len);
     }
 
     int wc_Sha224Final(wc_Sha224* sha224, byte* hash)
     {
         int ret = 0;
+        if (sha224 == NULL || hash == NULL) {
+            return BAD_FUNC_ARG;
+        }
+        /* se050_hash_final() resets the context on success. On failure the
+         * buffered message stays for wc_Sha224Free() to wipe and release;
+         * re-initializing here would drop it without either. */
         ret = se050_hash_final(&sha224->se050Ctx, hash, WC_SHA224_DIGEST_SIZE,
                                kAlgorithm_SSS_SHA224);
-        (void)wc_InitSha224(sha224);
         return ret;
     }
 
@@ -2705,6 +3011,11 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
         int ret;
         if (sha224 == NULL)
             return BAD_FUNC_ARG;
+    #ifdef WC_CTX_IS_ALIGNED
+        if (!WC_CTX_IS_ALIGNED(sha224, wc_Sha224))
+            return BAD_ALIGN_E;
+    #endif
+        WC_SILABS_CLEAR_HASH_CTX(sha224);
         ret = InitSha256((wc_Sha256*)sha224);
         if (ret != 0)
             return ret;
@@ -2739,7 +3050,7 @@ static WC_INLINE int Transform_Sha256_Len(wc_Sha256* sha256, const byte* data,
 
 #ifdef WOLFSSL_SMALL_STACK_CACHE
     if (sha224->W == NULL) {
-        sha224->W = (word32*)XMALLOC(sizeof(word32) * WC_SHA256_BLOCK_SIZE,
+        sha224->W = (word32*)XMALLOC(sizeof(Sha256TScratch),
                                      sha224->heap, DYNAMIC_TYPE_DIGEST);
         if (sha224->W == NULL)
             return MEMORY_E;
@@ -2812,6 +3123,15 @@ int wc_Sha224Reset(wc_Sha224* sha224) {
         return wc_InitSha224_ex(sha224, heap, devId);
     }
 #endif
+#if defined(WOLFSSL_ASYNC_CRYPT) && defined(WC_ASYNC_ENABLE_SHA224) && \
+    defined(HAVE_INTEL_QA)
+    /* QAT caches updates in asyncDev, which InitSha224() cannot discard. */
+    {
+        int ret = IntelQaSymHashReset(&sha224->asyncDev);
+        if (ret != 0)
+            return ret;
+    }
+#endif
     return InitSha224(sha224);
 }
 #define WC_SHA224RESET_DEFINED
@@ -2826,7 +3146,12 @@ int wc_Sha224Reset(wc_Sha224* sha224) {
 
         if (sha224 == NULL)
             return BAD_FUNC_ARG;
+    #ifdef WC_CTX_IS_ALIGNED
+        if (!WC_CTX_IS_ALIGNED(sha224, wc_Sha224))
+            return BAD_ALIGN_E;
+    #endif
 
+        WC_SILABS_CLEAR_HASH_CTX(sha224);
         sha224->heap = heap;
     #ifdef WOLFSSL_SMALL_STACK_CACHE
         sha224->W = NULL;
@@ -3044,6 +3369,12 @@ int wc_Sha224Reset(wc_Sha224* sha224) {
 
         if (sha224 == NULL)
             return;
+    #ifdef WC_CTX_IS_ALIGNED
+        if (!WC_CTX_IS_ALIGNED(sha224, wc_Sha224)) {
+            ForceZero(sha224, sizeof(*sha224));
+            return;
+        }
+    #endif
 
 #if defined(WOLF_CRYPTO_CB) && defined(WOLF_CRYPTO_CB_FREE)
     #ifndef WOLF_CRYPTO_CB_FIND
@@ -3067,7 +3398,7 @@ int wc_Sha224Reset(wc_Sha224* sha224) {
 
 #ifdef WOLFSSL_SMALL_STACK_CACHE
         if (sha224->W != NULL) {
-            ForceZero(sha224->W, sizeof(word32) * WC_SHA224_BLOCK_SIZE);
+            ForceZero(sha224->W, sizeof(Sha256TScratch));
             XFREE(sha224->W, sha224->heap, DYNAMIC_TYPE_DIGEST);
             sha224->W = NULL;
         }
@@ -3083,12 +3414,18 @@ int wc_Sha224Reset(wc_Sha224* sha224) {
     #if defined(WOLFSSL_KCAPI_HASH)
         KcapiHashFree(&sha224->kcapi);
     #endif
-    #if defined(WOLFSSL_RENESAS_RX64_HASH)
+    #if defined(WOLFSSL_RENESAS_RX64_HASH) || defined(WOLFSSL_HASH_KEEP) || \
+        (defined(WOLFSSL_RENESAS_RSIP) && \
+        (WOLFSSL_RENESAS_RZFSP_VER >= 220) && \
+        !defined(NO_WOLFSSL_RENESAS_FSPSM_HASH))
         if (sha224->msg != NULL) {
             ForceZero(sha224->msg, sha224->len);
             XFREE(sha224->msg, sha224->heap, DYNAMIC_TYPE_TMP_BUFFER);
             sha224->msg = NULL;
         }
+    #endif
+    #if defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_HASH)
+        se050_hash_free(&sha224->se050Ctx);
     #endif
     #if defined(PSOC6_HASH_SHA2)
         wc_Psoc6_Sha_Free();
@@ -3121,6 +3458,12 @@ void wc_Sha256Free(wc_Sha256* sha256)
 
     if (sha256 == NULL)
         return;
+#ifdef WC_CTX_IS_ALIGNED
+    if (!WC_CTX_IS_ALIGNED(sha256, wc_Sha256)) {
+        ForceZero(sha256, sizeof(*sha256));
+        return;
+    }
+#endif
 
 #if defined(WOLF_CRYPTO_CB) && defined(WOLF_CRYPTO_CB_FREE)
     #ifndef WOLF_CRYPTO_CB_FIND
@@ -3150,7 +3493,7 @@ void wc_Sha256Free(wc_Sha256* sha256)
 
 #ifdef WOLFSSL_SMALL_STACK_CACHE
     if (sha256->W != NULL) {
-        ForceZero(sha256->W, sizeof(word32) * WC_SHA256_BLOCK_SIZE);
+        ForceZero(sha256->W, sizeof(Sha256TScratch));
         XFREE(sha256->W, sha256->heap, DYNAMIC_TYPE_DIGEST);
         sha256->W = NULL;
     }
@@ -3337,12 +3680,21 @@ int wc_Sha224Reset(wc_Sha224* sha224) {
 
         WC_CALLOC_VAR_EX(tmpSha224, wc_Sha224, 1, NULL,
             DYNAMIC_TYPE_TMP_BUFFER, return MEMORY_E);
+    #ifdef WOLFSSL_CHECK_MEM_ZERO
+        wc_MemZero_Add("wc_Sha224GetHash tmpSha224", tmpSha224,
+            sizeof(*tmpSha224));
+    #endif
 
         ret = wc_Sha224Copy(sha224, tmpSha224);
         if (ret == 0) {
             ret = wc_Sha224Final(tmpSha224, hash);
             wc_Sha224Free(tmpSha224);
         }
+
+        ForceZero(tmpSha224, sizeof(*tmpSha224));
+    #if defined(WOLFSSL_CHECK_MEM_ZERO) && !defined(WOLFSSL_SMALL_STACK)
+        wc_MemZero_Check(tmpSha224, sizeof(*tmpSha224));
+    #endif
 
         WC_FREE_VAR_EX(tmpSha224, NULL, DYNAMIC_TYPE_TMP_BUFFER);
         return ret;
@@ -3352,9 +3704,14 @@ int wc_Sha224Reset(wc_Sha224* sha224) {
     {
         int ret = 0; /* assume success unless proven otherwise */
 
-        if (src == NULL || dst == NULL) {
+        if (src == NULL || dst == NULL || src == dst) {
             return BAD_FUNC_ARG;
         }
+    #ifdef WC_CTX_IS_ALIGNED
+        if (!WC_CTX_IS_ALIGNED(dst, wc_Sha224)) {
+            return BAD_ALIGN_E;
+        }
+    #endif
 
 #if defined(WOLF_CRYPTO_CB) && defined(WOLF_CRYPTO_CB_COPY)
     #ifndef WOLF_CRYPTO_CB_FIND
@@ -3375,17 +3732,33 @@ int wc_Sha224Reset(wc_Sha224* sha224) {
          * buffer, W cache, hardware contexts). XMEMCPY overwrites dst. */
         wc_Sha224Free(dst);
         XMEMCPY(dst, src, sizeof(wc_Sha224));
+    #if defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_HASH)
+        /* The SE050 hash buffers the whole message: give the copy a buffer of
+         * its own instead of sharing the source's, which the first Final or Free
+         * of either object would release under the other. */
+      #ifdef WOLFSSL_SMALL_STACK_CACHE
+        /* If the copy fails, dst must not keep the source's scratch buffer. */
+        dst->W = NULL;
+      #endif
+        ret = se050_hash_copy(&src->se050Ctx, &dst->se050Ctx);
+        if (ret != 0) {
+            return ret;
+        }
+    #endif
 
     #ifdef WOLFSSL_SMALL_STACK_CACHE
-        dst->W = (word32*)XMALLOC(sizeof(word32) * WC_SHA256_BLOCK_SIZE,
+        dst->W = (word32*)XMALLOC(WC_SHA256_TSCRATCH_SIZE,
                                   dst->heap, DYNAMIC_TYPE_DIGEST);
         if (dst->W == NULL) {
-            XMEMSET(dst, 0, sizeof(wc_Sha224));
+        #if defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_HASH)
+            se050_hash_free(&dst->se050Ctx);
+        #endif
+            ForceZero(dst, sizeof(wc_Sha224));
             return MEMORY_E;
         }
     #endif
 
-    #if defined(WOLFSSL_SILABS_SE_ACCEL) && defined(WOLFSSL_SILABS_SE_ACCEL_3)
+    #if defined(WOLFSSL_SILABS_SE_TYPES) && defined(WOLFSSL_SILABS_SE_ACCEL_3)
         dst->silabsCtx.hash_ctx.cmd_ctx = &dst->silabsCtx.cmd_ctx;
         dst->silabsCtx.hash_ctx.hash_type_ctx = &dst->silabsCtx.hash_type_ctx;
     #endif
@@ -3411,8 +3784,18 @@ int wc_Sha224Reset(wc_Sha224* sha224) {
         if (src->msg != NULL) {
             dst->msg = (byte*)XMALLOC(src->len, dst->heap,
                                       DYNAMIC_TYPE_TMP_BUFFER);
-            if (dst->msg == NULL)
+            if (dst->msg == NULL) {
+            #ifdef WOLFSSL_SMALL_STACK_CACHE
+                XFREE(dst->W, dst->heap, DYNAMIC_TYPE_DIGEST);
+            #endif
+            #if defined(WOLFSSL_ASYNC_CRYPT) && \
+                defined(WC_ASYNC_ENABLE_SHA224) && defined(HAVE_INTEL_QA)
+                wolfAsync_DevCtxFree(&dst->asyncDev,
+                    WOLFSSL_ASYNC_MARKER_SHA224);
+            #endif
+                ForceZero(dst, sizeof(wc_Sha224));
                 return MEMORY_E;
+            }
             XMEMCPY(dst->msg, src->msg, src->len);
         }
     #endif
@@ -3485,12 +3868,22 @@ int wc_Sha256GetHash(wc_Sha256* sha256, byte* hash)
 
     WC_CALLOC_VAR_EX(tmpSha256, wc_Sha256, 1, NULL, DYNAMIC_TYPE_TMP_BUFFER,
         return MEMORY_E);
+#ifdef WOLFSSL_CHECK_MEM_ZERO
+    wc_MemZero_Add("wc_Sha256GetHash tmpSha256", tmpSha256,
+        sizeof(*tmpSha256));
+#endif
 
     ret = wc_Sha256Copy(sha256, tmpSha256);
     if (ret == 0) {
         ret = wc_Sha256Final(tmpSha256, hash);
         wc_Sha256Free(tmpSha256);
     }
+
+
+    ForceZero(tmpSha256, sizeof(*tmpSha256));
+#if defined(WOLFSSL_CHECK_MEM_ZERO) && !defined(WOLFSSL_SMALL_STACK)
+    wc_MemZero_Check(tmpSha256, sizeof(*tmpSha256));
+#endif
 
 
     WC_FREE_VAR_EX(tmpSha256, NULL, DYNAMIC_TYPE_TMP_BUFFER);
@@ -3501,9 +3894,14 @@ int wc_Sha256Copy(wc_Sha256* src, wc_Sha256* dst)
 {
     int ret = 0;
 
-    if (src == NULL || dst == NULL) {
+    if (src == NULL || dst == NULL || src == dst) {
         return BAD_FUNC_ARG;
     }
+#ifdef WC_CTX_IS_ALIGNED
+    if (!WC_CTX_IS_ALIGNED(dst, wc_Sha256)) {
+        return BAD_ALIGN_E;
+    }
+#endif
 
 #if defined(WOLF_CRYPTO_CB) && defined(WOLF_CRYPTO_CB_COPY)
     #ifndef WOLF_CRYPTO_CB_FIND
@@ -3524,6 +3922,19 @@ int wc_Sha256Copy(wc_Sha256* src, wc_Sha256* dst)
      * buffer, W cache, hardware contexts). XMEMCPY overwrites dst. */
     wc_Sha256Free(dst);
     XMEMCPY(dst, src, sizeof(wc_Sha256));
+#if defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_HASH)
+    /* The SE050 hash buffers the whole message: give the copy a buffer of
+     * its own instead of sharing the source's, which the first Final or Free
+     * of either object would release under the other. */
+  #ifdef WOLFSSL_SMALL_STACK_CACHE
+    /* If the copy fails, dst must not keep the source's scratch buffer. */
+    dst->W = NULL;
+  #endif
+    ret = se050_hash_copy(&src->se050Ctx, &dst->se050Ctx);
+    if (ret != 0) {
+        return ret;
+    }
+#endif
 
 #ifdef WOLFSSL_MAXQ10XX_CRYPTO
     wc_MAXQ10XX_Sha256Copy(src);
@@ -3531,15 +3942,18 @@ int wc_Sha256Copy(wc_Sha256* src, wc_Sha256* dst)
 
 
 #ifdef WOLFSSL_SMALL_STACK_CACHE
-    dst->W = (word32*)XMALLOC(sizeof(word32) * WC_SHA256_BLOCK_SIZE,
+    dst->W = (word32*)XMALLOC(WC_SHA256_TSCRATCH_SIZE,
                               dst->heap, DYNAMIC_TYPE_DIGEST);
     if (dst->W == NULL) {
-        XMEMSET(dst, 0, sizeof(wc_Sha256));
+    #if defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_HASH)
+        se050_hash_free(&dst->se050Ctx);
+    #endif
+        ForceZero(dst, sizeof(wc_Sha256));
         return MEMORY_E;
     }
 #endif
 
-#if defined(WOLFSSL_SILABS_SE_ACCEL) && defined(WOLFSSL_SILABS_SE_ACCEL_3)
+#if defined(WOLFSSL_SILABS_SE_TYPES) && defined(WOLFSSL_SILABS_SE_ACCEL_3)
     dst->silabsCtx.hash_ctx.cmd_ctx = &dst->silabsCtx.cmd_ctx;
     dst->silabsCtx.hash_ctx.hash_type_ctx = &dst->silabsCtx.hash_type_ctx;
 #endif
@@ -3549,7 +3963,8 @@ int wc_Sha256Copy(wc_Sha256* src, wc_Sha256* dst)
 #endif
 
 #ifdef WOLFSSL_PIC32MZ_HASH
-    ret = wc_Pic32HashCopy(&src->cache, &dst->cache);
+    ret = wc_Pic32HashCopy(&src->cache, &dst->cache, (byte*)src->buffer,
+        (byte*)dst->buffer, dst->heap);
 #endif
 
 #if defined(WOLFSSL_USE_ESP32_CRYPT_HASH_HW) && \
@@ -3560,21 +3975,69 @@ int wc_Sha256Copy(wc_Sha256* src, wc_Sha256* dst)
 #ifdef HAVE_ARIA
     dst->hSession = NULL;
     if((src->hSession != NULL) && (MC_CopySession(src->hSession, &(dst->hSession)) != MC_OK)) {
+    #ifdef WOLFSSL_SMALL_STACK_CACHE
+        XFREE(dst->W, dst->heap, DYNAMIC_TYPE_DIGEST);
+    #endif
+    #if defined(WOLFSSL_ASYNC_CRYPT) && defined(WC_ASYNC_ENABLE_SHA256) && \
+        defined(HAVE_INTEL_QA)
+        wolfAsync_DevCtxFree(&dst->asyncDev, WOLFSSL_ASYNC_MARKER_SHA256);
+    #endif
+        ForceZero(dst, sizeof(wc_Sha256));
         return MEMORY_E;
     }
+#endif
+
+#if defined(WOLFSSL_TI_AM64X_R5) && !defined(WOLFSSL_TI_AM64X_NO_SHA)
+    dst->devCtx = NULL;
 #endif
 
 #ifdef WOLFSSL_HASH_FLAGS
     dst->flags |= WC_HASH_FLAG_ISCOPY;
 #endif
 
-#if defined(WOLFSSL_HASH_KEEP)
+    /* The XMEMCPY(dst, src, sizeof(wc_Sha256)) above copies src->msg as a
+     * raw pointer value, aliasing dst->msg to the same heap block. For any
+     * backend that buffers the whole message in sha256->msg (see the
+     * matching condition in wc_Sha256Free() above), that block later gets
+     * freed once via src's own Final()/Free() call and a second time via
+     * dst's -- a double free that silently corrupts the heap a little more
+     * on every wc_Sha256Copy()+wc_Sha256Free(dst) pair, instead of crashing
+     * outright. Give dst its own independent copy so the two objects don't
+     * share ownership of the same allocation. */
+#if defined(WOLFSSL_HASH_KEEP) || \
+    (defined(WOLFSSL_AFALG_HASH) && defined(WOLFSSL_AFALG_HASH_KEEP)) || \
+    (defined(WOLFSSL_DEVCRYPTO_HASH) && defined(WOLFSSL_DEVCRYPTO_HASH_KEEP)) || \
+    ((defined(WOLFSSL_RENESAS_TSIP_TLS) || \
+      defined(WOLFSSL_RENESAS_TSIP_CRYPTONLY)) && \
+    !defined(NO_WOLFSSL_RENESAS_TSIP_CRYPT_HASH)) || \
+    ((defined(WOLFSSL_RENESAS_SCEPROTECT) || \
+    (defined(WOLFSSL_RENESAS_RSIP) && (WOLFSSL_RENESAS_RZFSP_VER >= 220))) && \
+    !defined(NO_WOLFSSL_RENESAS_FSPSM_HASH)) || \
+    defined(WOLFSSL_RENESAS_RX64_HASH)
     if (src->msg != NULL) {
         dst->msg = (byte*)XMALLOC(src->len, dst->heap, DYNAMIC_TYPE_TMP_BUFFER);
-        if (dst->msg == NULL)
+        if (dst->msg == NULL) {
+        #ifdef WOLFSSL_SMALL_STACK_CACHE
+            XFREE(dst->W, dst->heap, DYNAMIC_TYPE_DIGEST);
+        #endif
+        #ifdef HAVE_ARIA
+            if (dst->hSession != NULL)
+                MC_CloseSession(dst->hSession);
+        #endif
+        #if defined(WOLFSSL_ASYNC_CRYPT) && defined(WC_ASYNC_ENABLE_SHA256) && \
+            defined(HAVE_INTEL_QA)
+            wolfAsync_DevCtxFree(&dst->asyncDev, WOLFSSL_ASYNC_MARKER_SHA256);
+        #endif
+            ForceZero(dst, sizeof(wc_Sha256));
             return MEMORY_E;
+        }
         XMEMCPY(dst->msg, src->msg, src->len);
     }
+#endif
+
+#if defined(PSOC6_HASH_SHA2)
+    if ((ret == 0) && (wc_Psoc6_Sha1_Sha2_Init(dst, WC_PSOC6_SHA256, 0) != 0))
+        ret = WC_HW_E;
 #endif
 
     return ret;

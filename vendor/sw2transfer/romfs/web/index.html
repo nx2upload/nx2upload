@@ -1,0 +1,1489 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SW2Transfer</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<style>
+/* The SW2Transfer app's palette (source/main.cpp), always dark like the app. */
+:root {
+  color-scheme: dark;
+  --bg: #111317; --panel: #1a1d23; --text: #e8eaee; --muted: #9aa1ad; --line: #2a2e36;
+  --accent: #ff3b4f; --accent-ink: #ffffff; --bar-bg: #2a2e36; --hover: #22262d;
+  --up: #4fa3ff; --down: #5bd17a; --ok: #5bd17a; --err: #ff3b4f;
+}
+* { box-sizing: border-box; }
+html, body { min-height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+header h1 { font-size: 18px; margin: 0 12px 0 0; letter-spacing: .2px; display: flex; align-items: center; gap: 10px; }
+header h1 a#home { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+header h1 img { width: 32px; height: 32px; border-radius: 6px; display: block; }
+header h1 .t span { color: var(--accent); }
+.meta { color: var(--muted); font-size: 13px; }
+.spacer { flex: 1; }
+header a.gh { font-size: 14px; color: var(--muted); text-decoration: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; }
+header a.gh:hover { color: var(--text); background: var(--hover); }
+body.dragging { outline: 3px dashed var(--accent); outline-offset: -6px; }
+select, button, input[type=text], input[type=search], textarea { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+button { cursor: pointer; }
+button:hover { background: var(--hover); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.primary:hover { filter: brightness(1.08); }
+button.danger { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, var(--line)); }
+button.danger:hover { background: color-mix(in srgb, var(--err) 12%, transparent); }
+main { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.crumbs { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; font-weight: 600; min-width: 0; }
+.crumbs a { color: var(--text); text-decoration: none; padding: 2px 6px; border-radius: 6px; }
+.crumbs a:hover { background: var(--hover); }
+.crumbs .sep { color: var(--muted); }
+.bar.notice { font-size: 13px; color: var(--muted); background: color-mix(in srgb, var(--accent) 8%, transparent); padding: 7px 14px; }
+.bar.notice[hidden] { display: none; }
+/* Current folder in the file panel: labelled, larger, current folder in full colour. */
+#crumbs { font-size: 16px; }
+#crumbs a { color: var(--muted); }
+#crumbs a.here { color: var(--text); }
+table { width: 100%; border-collapse: collapse; }
+td { padding: 8px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+tr.row:hover { background: var(--hover); }
+td.name { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+td.num { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; padding: 8px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; user-select: none; }
+th.sortable { cursor: pointer; }
+th.sortable:hover { color: var(--text); }
+th.c-size, th.c-created, th.c-modified { text-align: right; }
+th .arrow { display: inline-block; width: 1.2em; text-align: center; font-size: 10px; opacity: 0; }
+th.sortable:hover .arrow { opacity: .4; }
+th.sorted { color: var(--text); }
+th.sorted .arrow { opacity: 1; color: var(--accent); }
+/* A file's buttons, and a folder's (behind its ⋯), slide out in a row of their own under it,
+   one at a time. */
+td.more { width: 1%; padding-top: 4px; padding-bottom: 4px; }
+td.more button { padding: 0 10px; line-height: 1.4; }
+tr.acts td { padding: 0 14px; border-bottom: 0; }
+tr.acts td:first-child { padding-right: 0; }
+.acts-in { display: flex; flex-wrap: wrap; gap: 6px; max-height: 0; overflow: hidden; opacity: 0;
+           transition: max-height .2s ease, padding-bottom .2s ease, opacity .2s ease; }
+.acts-in button { padding: 3px 8px; font-size: 13px; }
+tr.acts.open .acts-in { max-height: 120px; padding-bottom: 8px; opacity: 1; }
+tr.row.open, tr.acts.open { background: var(--hover); }
+tr.row.open td { border-bottom: 0; }
+tr.acts.open td { border-bottom: 1px solid var(--line); }
+tr.row:has(+ tr.acts:last-child) td, tr.acts.open:last-child td { border-bottom: 0; }
+td.sel { width: 1%; padding-right: 0; }
+/* Search: a box in the toolbar; each result shows the folder it is in under its name. */
+#search { width: 220px; }
+#search::placeholder { color: var(--muted); }
+td.name .where { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; padding-left: 22px; }
+#searchNote button { padding: 2px 10px; font-size: 13px; }
+/* While a search runs: a turning ring, a counter of folders looked in, and a
+   bar sliding under the note, so a long search visibly hasn't stalled. */
+.spin { display: inline-block; flex: none; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+.spin[hidden] { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#searchNote { position: relative; overflow: hidden; }
+#searchNote.busy::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 30%; background: var(--accent); animation: slide 1.4s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+#searchMsg .count { font-variant-numeric: tabular-nums; }
+input[type=password] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
+tr.row.picked { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.selbar { background: var(--bg); }
+button:disabled, .selbar button:disabled { opacity: .45; cursor: default; }
+button:disabled:hover { background: var(--panel); filter: none; }
+button.primary:disabled:hover { background: var(--accent); }
+.picklist { border: 1px solid var(--line); border-radius: 10px; max-height: 50vh; overflow-y: auto; margin: 10px 0; }
+.picklist div { padding: 9px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.picklist div:last-child { border-bottom: 0; }
+.picklist div:hover { background: var(--hover); }
+.picklist div.off { color: var(--muted); cursor: default; background: none; }
+.pickfoot { display: flex; gap: 8px; align-items: center; }
+.icon { display: inline-block; width: 22px; color: var(--muted); }
+.drop { border: 2px dashed var(--line); border-radius: 12px; padding: 18px; text-align: center; color: var(--muted); }
+.drop.over { border-color: var(--accent); color: var(--text); }
+.xfer { padding: 10px 14px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+.xfer:last-child { border-bottom: 0; }
+.xhead { display: flex; gap: 10px; font-size: 14px; }
+.xhead .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xhead .s { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.prog { height: 6px; background: var(--bar-bg); border-radius: 3px; overflow: hidden; }
+.prog > div { height: 100%; width: 0; background: var(--up); transition: width .2s; }
+/* Like the app: blue uploads (and copies), green downloads, red when cancelled or failed. */
+.xhead .k { font-weight: 600; margin-right: 6px; }
+.xfer.up .k, .xfer.copy .k, .xfer.up .s, .xfer.copy .s { color: var(--up); }
+.xfer.down .k, .xfer.down .s { color: var(--down); }
+.xfer.up .prog > div, .xfer.copy .prog > div { background: var(--up); }
+.xfer.down .prog > div { background: var(--down); }
+.xfer.done .s { color: var(--muted); }
+.xfer.done .n { color: var(--muted); }
+.xfer.failed .k, .xfer.failed .s { color: var(--err); }
+.xfer.failed .prog > div { background: var(--err); }
+.empty { padding: 16px; color: var(--muted); }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 0; width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }
+dialog::backdrop { background: rgba(0, 0, 0, .5); }
+.help { padding: 20px 24px; overflow-y: auto; }
+.help h3 { margin: 18px 0 6px; font-size: 15px; }
+.help h3:first-of-type { margin-top: 4px; }
+.help p, .help li { color: var(--muted); margin: 4px 0; }
+.help ol, .help ul { padding-left: 22px; margin: 4px 0; }
+.help pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; font-size: 13px; margin: 6px 0; }
+.help code { font-family: ui-monospace, Menlo, Consolas, monospace; }
+textarea.sum { display: block; width: 100%; box-sizing: border-box; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.5; background: var(--bg); resize: none; overflow: hidden; word-break: break-all; overflow-wrap: anywhere; white-space: pre-wrap; }
+.xfer.sumdone { cursor: pointer; }
+.help .top { display: flex; align-items: center; gap: 12px; }
+.help .top h2 { font-size: 18px; flex: 1; }
+h2 { font-size: 14px; margin: 0; }
+@media (max-width: 900px) { .c-created { display: none; } }
+@media (max-width: 640px) { header { padding: 12px 16px; } main { padding: 12px 16px; } .c-size, .c-modified { display: none; } }
+/* Phones: the free space goes under the title; each toolbar's buttons share
+   the width evenly; a file's buttons go on a line of their own under its
+   name, which wraps instead of being cut off. */
+@media (max-width: 640px) {
+  header { gap: 4px 12px; }
+  header #free { order: 3; width: 100%; }
+  main { padding: 12px 10px; gap: 12px; }
+  .bar { padding: 10px 12px; }
+  .bar > .crumbs { flex: 1 1 auto; }
+  .bar > button { flex: 1 1 auto; white-space: nowrap; }
+  .bar > #search { flex: 1 1 100%; width: auto; order: 1; }
+  td.name { flex-wrap: wrap; }
+  td.name .where { flex: 1 1 100%; overflow-wrap: anywhere; }
+  .selbar > #selCount { flex: 1 1 calc(100% - 40px); }
+  .selbar > button { flex: 1 1 40%; }
+  td { padding: 8px 10px; }
+  table, thead, tbody { display: block; }
+  thead tr { display: flex; }
+  thead th.c-name { flex: 1; }
+  tr.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+  tr.row td, tr.acts td, tr.acts.open td { border-bottom: 0; }
+  tr.row { border-bottom: 1px solid var(--line); }
+  tr.row.open { border-bottom-color: transparent; }
+  tr.acts { display: block; }
+  tr.acts.open { border-bottom: 1px solid var(--line); }
+  tr.row:last-child, tr.row:has(+ tr.acts:last-child), tr.acts.open:last-child { border-bottom: 0; }
+  tr.acts td:first-child { display: none; }
+  tr.acts td { display: block; padding: 0 10px; }
+  td.more { width: auto; }
+  td.sel { width: auto; }
+  td.name { width: auto; max-width: none; white-space: normal; overflow-wrap: anywhere; display: flex; align-items: baseline; }
+  td.name .icon { flex: none; }
+  .xbar > .spacer { display: none; }
+  .xbar > h2 { flex: 1 1 auto; }
+  .xbar > button { flex: 1 1 100%; }
+  .acts-in button { flex: 1 1 auto; padding: 6px 4px; font-size: 12.5px; }
+  .xhead { flex-wrap: wrap; }
+  .xhead .n { flex: 1 1 100%; white-space: normal; overflow-wrap: anywhere; }
+  .help { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .acts-in { transition: none; }
+  .spin { animation-duration: 3s; }  /* slower, but still turning: it is the sign the search is alive */
+  #searchNote.busy::after { animation: none; width: 100%; opacity: 0.4; }
+}
+/* File viewer. The text area uses Notepad++'s default style (light, Consolas, grey line-number margin). */
+#viewDlg { width: min(1200px, calc(100vw - 24px)); height: calc(100vh - 40px); max-height: none; }
+#viewDlg[open] { display: flex; flex-direction: column; }
+#viewDlg .vtop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+#viewDlg .vtop h2 { font-size: 16px; margin: 0; flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#viewInfo { padding: 6px 16px; color: var(--muted); font-size: 13px; border-bottom: 1px solid var(--line); }
+#viewBody { flex: 1; overflow: auto; min-height: 0; }
+#viewBody .msg { padding: 40px 20px; text-align: center; color: var(--muted); }
+#viewBody .pic { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 12px;
+  background: repeating-conic-gradient(#2a2e36 0 25%, #1f2228 0 50%) 0 0 / 20px 20px; }
+#viewBody .pic img { max-width: 100%; max-height: calc(100vh - 190px); cursor: zoom-in; }
+#viewBody .pic.actual { display: block; }
+#viewBody .pic.actual img { max-width: none; max-height: none; cursor: zoom-out; }
+.code { counter-reset: ln; font: 13px/1.5 Consolas, "Courier New", ui-monospace, Menlo, monospace; background: #fff; color: #000; min-height: 100%; width: max-content; min-width: 100%; }
+.code .l { display: block; padding: 0 12px 0 5em; position: relative; white-space: pre; min-height: 1.5em; }
+.code .l::before { counter-increment: ln; content: counter(ln); position: absolute; left: 0; top: 0; bottom: 0; width: 3.6em; padding-right: .6em; text-align: right; color: #808080; background: #e4e4e4; border-right: 1px solid #d0d0d0; }
+.code.wrap { width: auto; }
+.code.wrap .l { white-space: pre-wrap; overflow-wrap: anywhere; }
+.code.hex .l { padding-left: 12px; }
+.code.hex .l::before { content: none; }
+.hk { color: #0000ff; font-weight: bold; } .ht { color: #8000ff; } .hc { color: #008000; } .hs { color: #808080; }
+.hn { color: #ff8000; } .ho { color: #000080; font-weight: bold; } .hp { color: #804000; } .hs3 { color: #ff8000; } .hpn { color: #ff0000; }
+.htag { color: #0000ff; } .hattr { color: #ff0000; } .hval { color: #8000ff; font-weight: bold; } .hent { font-style: italic; }
+.hsec { color: #8000ff; font-weight: bold; background: #f2f4ff; } .hkey { color: #0000ff; } .hasg { color: #ff0000; } .hjk { color: #8000ff; }
+.hoff { color: #808080; } .hasc { color: #8000ff; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; }
+.seg button:first-child { border-radius: 8px 0 0 8px; }
+.seg button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+.seg button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1><a id="home" href="/" title="Go to the top of the SD card"><img src="/favicon.png" alt=""><span class="t">SW2<span>Transfer</span></span></a></h1>
+  <span class="meta" id="free"></span>
+  <span class="spacer"></span>
+  <a class="gh" href="https://github.com/rodpad/SW2Transfer" target="_blank" rel="noopener">GitHub</a>
+</header>
+<main>
+  <section class="card">
+    <div class="bar">
+      <select id="source" title="What to browse: the SD card, or one of the console's read-only sources" hidden></select>
+      <div class="crumbs" id="crumbs"></div>
+      <span class="spacer"></span>
+      <input type="search" id="search" placeholder="Search this folder" title="Finds files and folders here and in every folder inside it whose name contains what you type. Put it in quotes for that exact name." aria-label="Search this folder and its subfolders" autocomplete="off" spellcheck="false">
+      <button id="logout" hidden>Sign out</button>
+      <button id="help">Help</button>
+      <button id="mkdir">New folder</button>
+      <button id="upFolder">Upload folder</button>
+      <button class="primary" id="upFiles">Upload files</button>
+      <input type="file" id="fileIn" multiple hidden>
+      <input type="file" id="dirIn" webkitdirectory multiple hidden>
+    </div>
+    <div class="bar notice" id="appNote" hidden></div>
+    <div class="bar notice" id="searchNote" hidden><span class="spin" id="searchSpin" hidden></span><span id="searchMsg"></span><span class="spacer"></span><button id="searchClose">Close search</button></div>
+    <div class="bar selbar">
+      <input type="checkbox" id="selAll" title="Select everything in this folder">
+      <span class="meta" id="selCount">Tick items to download, copy, move or delete several at once</span>
+      <span class="spacer"></span>
+      <button id="selDownload" disabled>Download selected</button>
+      <button id="selCopy" disabled>Copy to&hellip;</button>
+      <button id="selMove" disabled>Move to&hellip;</button>
+      <button id="selDelete" disabled>Delete</button>
+    </div>
+    <table><thead><tr id="head"></tr></thead><tbody id="list"></tbody></table>
+  </section>
+  <div class="drop" id="drop">Drop files or folders here or in the file list above to upload into the current folder</div>
+  <section class="card">
+    <div class="bar xbar"><h2>Transfers</h2><span class="spacer"></span><span class="meta" id="total"></span><button id="cancelAll" class="danger">Cancel transfers</button><button id="clear">Clear finished</button></div>
+    <div id="xfers"></div>
+  </section>
+</main>
+<dialog id="loginDlg"><form class="help" id="loginForm">
+  <div class="top"><h2>Password</h2></div>
+  <p>Enter your password to connect to SW2Transfer.</p>
+  <p><input type="password" id="loginPw" autocomplete="current-password" placeholder="Password" style="width:100%"></p>
+  <div class="pickfoot"><span class="meta" id="loginMsg"></span><span class="spacer"></span><button class="primary" id="loginGo" type="submit">Sign in</button></div>
+</form></dialog>
+<dialog id="pickDlg"><div class="help">
+  <div class="top"><h2 id="pickTitle"></h2></div>
+  <div class="crumbs" id="pickCrumbs"></div>
+  <div class="picklist" id="pickList"></div>
+  <div class="pickfoot"><button id="pickNew">New folder</button><span class="spacer"></span><button id="pickCancel">Cancel</button><button class="primary" id="pickOk"></button></div>
+</div></dialog>
+<dialog id="dupDlg"><div class="help">
+  <div class="top"><h2>Already on the Switch</h2></div>
+  <p id="dupMsg"></p>
+  <div class="pickfoot"><button id="dupCancel">Cancel transfer</button><span class="spacer"></span><button id="dupOverAll">Overwrite all</button><button class="primary" id="dupSkipAll">Skip all</button></div>
+</div></dialog>
+<dialog id="sumDlg"><div class="help">
+  <div class="top"><h2 id="sumTitle"></h2></div>
+  <p>SHA-256 checksum</p>
+  <p><textarea id="sumOut" readonly spellcheck="false" rows="1" class="sum"></textarea></p>
+  <div class="pickfoot"><button id="sumCopy">Copy checksum</button><span class="spacer"></span><button class="primary" id="sumClose">Close</button></div>
+</div></dialog>
+<dialog id="lockDlg"><div class="help">
+  <div class="top"><h2 id="lockTitle"></h2></div>
+  <p id="lockMsg"></p>
+  <div class="picklist" id="lockList"></div>
+  <div class="pickfoot"><button id="lockCancel">Cancel</button><span class="spacer"></span><button class="primary" id="lockGo"></button></div>
+</div></dialog>
+<dialog id="viewDlg">
+  <div class="vtop"><h2 id="viewName"></h2>
+    <span class="seg" role="group" aria-label="Show as"><button id="viewText" title="Show as text, coloured like Notepad++">Text</button><button id="viewHex" title="Show the bytes in hex">Hex</button></span>
+    <select id="viewLang" title="The file's language (sets the colours)"></select>
+    <button id="viewWrap" title="Wrap long lines">Wrap</button>
+    <button id="viewPrev" title="Previous file in this folder (left arrow)">Prev</button><button id="viewNext" title="Next file in this folder (right arrow)">Next</button>
+    <button id="viewDl">Download</button><button id="viewClose">Close</button></div>
+  <div id="viewInfo"></div>
+  <div id="viewBody"></div>
+</dialog>
+<dialog id="helpDlg"><div class="help">
+  <div class="top"><h2>Help</h2><button id="helpClose">Close</button></div>
+  <h3>Uploading</h3>
+  <ol>
+    <li>Click folders to open them; the path at the top jumps back up. Uploads go into the folder you are in.</li>
+    <li><b>Upload files</b> picks one or more files. <b>Upload folder</b> picks a whole folder, subfolders included.</li>
+    <li>You can also drag files and folders (several at once) anywhere onto the page.</li>
+    <li>Up to 4 files upload at once, one connection each; a big file on its own is split into chunks that all the connections send together.</li>
+    <li>If a file is already on the Switch, you are asked once, when its turn comes: <b>Overwrite all</b>, <b>Skip all</b> or <b>Cancel transfer</b> (which stops this upload and removes the files it had started).</li>
+  </ol>
+  <h3>Downloading and managing files</h3>
+  <ul>
+    <li>Click a file to show its buttons underneath it (click it again, or another file, to tuck them away); a folder's <b>&hellip;</b> shows its own. The box at the start of a row ticks it. <b>Download</b> saves a file: the chunks are put together in the browser, then saved to your Downloads.</li>
+    <li>Files over 3.5 GB download over a single connection.</li>
+    <li>Each file has <b>View</b>, <b>Checksum</b> and <b>Download</b>, and files and folders have <b>Rename</b> and <b>Delete</b> (deleting a folder removes everything in it). <b>New folder</b> makes a folder here.</li>
+    <li><b>Checksum</b> works out a file's SHA-256 checksum on the Switch, without downloading it, so you can check that it matches the original. It takes as long as reading the file from the SD card, and its progress shows under Transfers. When it's done, it shows the checksum, ready to copy. Transfers don't work out checksums, so they're just as fast either way.</li>
+    <li><b>View</b> shows a file without downloading it: pictures (PNG, JPEG, GIF, WebP, BMP, SVG, ICO, AVIF) as themselves, click for actual size; anything else as <b>Text</b>, coloured as Notepad++ colours its language (pick another from the menu), or as <b>Hex</b>: switch between them at the top. Readable files (text, code, settings, logs) open as text, others as hex. Only the start of a big file is shown, the first 1 MB of text or 64 KB as hex, and pictures over 64 MB aren't shown: download the file for all of it. <b>Prev</b> and <b>Next</b> (or the arrow keys) step through the folder's files.</li>
+    <li><b>Search</b> (the box at the top) finds files and folders by name in the folder you are in and every folder inside it. It finds names that contain what you type, wherever it is in the name; <code>*</code> and <code>?</code> work as wildcards. Put it in quotes, like <code>"boot.dat"</code>, for that exact name only. Capitals don't matter. Click a folder in the results to open it, or a file for its buttons, including <b>Open folder</b>, which takes you to the folder it is in. While it searches, the note above the list shows how many folders it has looked in and what it has found so far; <b>Stop search</b> ends it. <b>Close search</b> (or emptying the box) goes back to the folder.</li>
+    <li>Tick the boxes to work on several items: <b>Download selected</b> saves them (see below), <b>Copy to&hellip;</b> and <b>Move to&hellip;</b> let you click through folders to pick the destination, <b>Delete</b> removes them. The box in the bar ticks everything in the folder.</li>
+    <li><b>Password:</b> press &minus; on the Switch to set one. This page then asks for it, and keeps you signed in for 12 hours; <b>Sign out</b> ends it early.</li>
+    <li><b>Cancel transfers</b> (under Transfers) stops every transfer and copy, from any device. Unfinished uploads and copies are deleted from the Switch. On the Switch, press X twice; in a terminal, <code>sw2xfer.py cancel</code>.</li>
+    <li>Copies run on the Switch and show their progress under Transfers. A copy into the same folder is named &ldquo;name copy&rdquo;. Moves are instant and never replace an existing item.</li>
+    <li><b>Download selected</b> saves one ticked file as itself. Anything more comes as one zip, with the folders kept: one folder as <code>&lt;folder&gt;.zip</code>, several items as <code>transfer.zip</code>. The Switch builds the zip as it sends it, so there is no size limit and the download starts straight away; it uses one connection, and if it is interrupted it starts again from the beginning. A file's own <b>Download</b> button always saves just that file.</li>
+  </ul>
+  <h3>The SW2Transfer app and the background plugin</h3>
+  <p>This page works with either part of SW2Transfer on your Switch 2, at the same address and with the same password:</p>
+  <ul>
+    <li><b>The SW2Transfer app</b>, opened from the Homebrew Menu on your Switch 2. While it is open, it handles your transfers.</li>
+    <li><b>The background plugin</b> (optional: add it from the SW2Transfer app on your Switch 2 by pressing A). It starts with the console and keeps file transfers available while the app is closed, even during games.</li>
+  </ul>
+  <p>When you open the app, the plugin pauses and the app takes over; when you close the app, the plugin resumes. This page follows along by itself. If the plugin is in the middle of a transfer, the app waits for it to finish before taking over.</p>
+  <h3>Command-line client (Mac, Windows, Linux)</h3>
+  <p>Needs Python 3. <a href="/sw2xfer.py" download>Download sw2xfer.py</a> (it's also at <a href="https://github.com/rodpad/SW2Transfer" target="_blank" rel="noopener">github.com/rodpad/SW2Transfer</a>), then run it from the folder you saved it in. The last path is always the destination.</p>
+  <pre><code id="helpCmds"></code></pre>
+  <p>Options: <code>-n 8</code> connections, <code>--chunk 2M</code> chunk size, <code>bench /path/test.bin</code> measures upload and download speed (the test file is deleted afterwards).</p>
+  <h3>FTP</h3>
+  <p id="ftpHelp">Use any FTP client (FileZilla, Cyberduck, WinSCP, lftp&hellip;) with server <code class="ftpHost"></code>, port <code class="ftpPort">6700</code> and passive mode. If you set a password, use it here too; you don't need a user name. FTP sends the password unencrypted. Clients that move several files at once, or one file in parts (<code>lftp pget</code>), get the multi-connection speed too.</p>
+</div></dialog>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let cwd = "/";
+// The one row whose buttons are showing.
+let openPath = null;
+function toggleRow(tr, p) {
+  const opening = !tr.classList.contains("open");
+  for (const r of document.querySelectorAll("tr.row.open, tr.acts.open")) r.classList.remove("open");
+  if (opening) { tr.classList.add("open"); tr.nextElementSibling.classList.add("open"); }
+  openPath = opening ? p : null;
+}
+try { cwd = localStorage.getItem("sw2t.cwd") || "/"; } catch (e) {}
+// Earlier versions showed the read-only sources as folders in the SD card's root.
+cwd = cwd.replace(/^\/@(firmware|nand-system|gamecard)(?=\/|$)/, (m, n) => "/:" + (n === "nand-system" ? "nand" : n));
+// Sources: the SD card ("/"), and the console's read-only ones from /api/info.
+let sources = [{ path: "/", name: "SD card" }];
+const srcOf = (p) => sources.find((s) => s.path !== "/" && (p === s.path || p.startsWith(s.path + "/"))) || sources[0];
+// The NAND and the game card open only while the SW2Transfer app is open on the
+// Switch: the background plugin, which serves when the app is closed, can't.
+let servedBy = "";   // "app" or "plugin", from /api/info
+let sawApp = false;  // the app served this page at some point
+let waitingForApp = false;  // the listing says to open the app
+let sourcesKey = "";
+function fillSources() {
+  const sel = $("source"); sel.innerHTML = "";
+  for (const so of sources) sel.add(new Option(so.name, so.path));
+  sel.value = srcOf(cwd).path; sel.hidden = sources.length < 2;
+  appNote();
+}
+// A line under the toolbar in the NAND or the game card while the background
+// plugin is in use.
+function appNote() {
+  const so = srcOf(cwd), on = servedBy === "plugin" && !!so.needsApp;
+  $("appNote").hidden = !on;
+  if (on) $("appNote").textContent = `${so.name.replace(/ \(.*\)$/, "")} access requires the SW2Transfer app to be open on your Switch 2.`;
+}
+// Connections and chunk size are fixed here (sw2xfer.py can still change them);
+// settings saved by older versions of this page are dropped.
+try { localStorage.removeItem("sw2t.conns"); localStorage.removeItem("sw2t.chunk"); } catch (e) {}
+
+const enc = (p) => p.split("/").map(encodeURIComponent).join("/");
+const join = (a, b) => (a.endsWith("/") ? a : a + "/") + b;
+function human(n) {
+  if (n < 1024) return n + " B";
+  const u = ["KB", "MB", "GB", "TB"]; let i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
+  return n.toFixed(n < 10 ? 2 : 1) + " " + u[i];
+}
+// Password: when the Switch answers 401, ask once (all waiting requests
+// share the prompt), then retry. The Switch keeps you signed in for 12 hours.
+class NeedLogin extends Error { constructor() { super("Password required"); this.login = true; } }
+let loginWait = null;
+function ensureLogin() {
+  if (loginWait) return loginWait;
+  loginWait = new Promise((resolve) => {
+    const dlg = $("loginDlg"), pw = $("loginPw"), msg = $("loginMsg");
+    msg.textContent = ""; pw.value = "";
+    dlg.showModal(); pw.focus();
+    $("loginForm").onsubmit = async (ev) => {
+      ev.preventDefault();
+      $("loginGo").disabled = true; msg.textContent = "Checking\u2026";
+      try {
+        const r = await fetch("/api/login", { method: "POST", headers: { "X-SW2-Password": encodeURIComponent(pw.value) } });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.ok) { dlg.close(); loginWait = null; $("logout").hidden = false; resolve(); return; }
+        msg.textContent = j.error === "wrong password" ? "Wrong password" : (j.error || "HTTP " + r.status);
+        pw.select();
+      } catch (e) { msg.textContent = "Cannot reach the Switch"; }
+      finally { $("loginGo").disabled = false; }
+    };
+  });
+  return loginWait;
+}
+async function api(method, ep, params, retried) {
+  const r = await fetch(ep + "?" + new URLSearchParams(params), { method });
+  if (r.status === 401 && !retried) { await ensureLogin(); return api(method, ep, params, true); }
+  const j = await r.json().catch(() => ({ ok: false, error: "HTTP " + r.status }));
+  if (!r.ok || j.ok === false) { const e = new Error(j.error || "HTTP " + r.status); e.needsApp = !!j.needsApp; throw e; }
+  return j;
+}
+
+// ---------------------------------------------------------------- browsing
+// Listing: fetched once per folder, sorted and drawn by render().
+let listing = [], sortKey = "name", sortDir = 1;
+let cwdRO = false;  // the firmware, NAND and game card folders can only be read
+try { const so = JSON.parse(localStorage.getItem("sw2t.sort") || "null"); if (so && ["name", "size", "created", "modified"].includes(so.k)) { sortKey = so.k; sortDir = so.d === -1 ? -1 : 1; } } catch (e) {}
+const COLS = [["name", "Name"], ["size", "Size"], ["created", "Created"], ["modified", "Modified"]];
+function fmtTime(t) {
+  if (!t) return "";
+  const d = new Date(t * 1000), now = new Date();
+  const opts = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
+  if (d.getFullYear() !== now.getFullYear()) opts.year = "numeric";
+  return d.toLocaleString(undefined, opts);
+}
+function setSort(k) {
+  if (sortKey === k) sortDir = -sortDir;
+  else { sortKey = k; sortDir = k === "name" ? 1 : -1; }  // newest / biggest first
+  try { localStorage.setItem("sw2t.sort", JSON.stringify({ k: sortKey, d: sortDir })); } catch (e) {}
+  render();
+}
+function header() {
+  const h = $("head"); h.innerHTML = "";
+  h.append(Object.assign(document.createElement("th"), { className: "sel" }));
+  for (const [k, label] of COLS) {
+    const th = document.createElement("th");
+    th.className = "sortable c-" + k + (k === sortKey ? " sorted" : "");
+    th.title = "Sort by " + label.toLowerCase();
+    const arrow = `<span class="arrow">${k === sortKey ? (sortDir > 0 ? "&#9650;" : "&#9660;") : "&#9650;"}</span>`;
+    // Right-aligned columns carry the arrow on the left so the titles line up with the values.
+    th.innerHTML = k === "name" ? `<span class="t"></span>${arrow}` : `${arrow}<span class="t"></span>`;
+    th.querySelector(".t").textContent = label;
+    th.onclick = () => setSort(k);
+    h.append(th);
+  }
+  h.append(Object.assign(document.createElement("th"), { className: "more" }));
+}
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+function sorted(ents) {
+  return [...ents].sort((a, b) => {
+    if (a.dir !== b.dir) return b.dir - a.dir;  // folders stay on top
+    const r = sortKey === "name" ? byName(a, b) : ((a[sortKey] || 0) - (b[sortKey] || 0)) || byName(a, b);
+    return r * sortDir;
+  });
+}
+async function refresh() {
+  if (search) { crumbs(); return runSearch(); }
+  try {
+    const j = await api("GET", "/api/list", { path: cwd });
+    cwd = j.path;
+    cwdRO = !!j.readOnly;
+    try { localStorage.setItem("sw2t.cwd", cwd); } catch (e) {}
+    listing = j.entries;
+    waitingForApp = false;
+    appNote();
+    render();
+  } catch (err) {
+    waitingForApp = !!err.needsApp;
+    appNote();
+    header();
+    listing = []; shown = [];
+    const list = $("list");
+    list.innerHTML = "";
+    if (cwd !== "/") {
+      // Say why, and keep the way out (the path above works too).
+      const tr = document.createElement("tr"); tr.className = "row";
+      const name = document.createElement("td"); name.className = "name"; name.colSpan = 5;
+      name.innerHTML = `<span class="icon">&#128193;</span>`; name.append(".. (up)"); name.title = "Up one folder";
+      name.onclick = () => go(cwd.replace(/\/[^/]*$/, "") || "/");
+      tr.append(document.createElement("td"), name); list.append(tr);
+    }
+    const tr = document.createElement("tr"), td = document.createElement("td");
+    td.className = "empty"; td.colSpan = 6;
+    if (err.needsApp) {
+      // The line under the toolbar says what needs the app.
+      const [title, text, note] = sawApp
+        ? ["The SW2Transfer app was closed on your Switch 2", "Open it again from the Homebrew Menu and this folder will come back by itself.",
+           "The SW2Transfer background plugin has taken over again, so SD card and firmware transfers still work."]
+        : ["On your Switch 2, open SW2Transfer from the Homebrew Menu", "This folder will open by itself once it starts.",
+           "Currently the SW2Transfer background plugin is handling your transfers. It can access the SD card and firmware, but not the NAND or the game card."];
+      td.innerHTML = `<b></b><br><span></span><br><i></i>`;
+      td.children[0].textContent = title;
+      td.children[2].textContent = text;
+      td.children[4].textContent = note;
+    } else td.textContent = "Cannot list: " + err.message;
+    tr.append(td); list.append(tr);
+    selUpdate();
+  }
+  crumbs();
+  api("GET", "/api/info", {}).then(gotInfo).catch(() => {});
+}
+// Who serves: the app while it is open, the background plugin otherwise (same
+// address). Checked every few seconds, so a folder that needs the app opens
+// when the app does, and says so when the app closes.
+function gotInfo(j) {
+  $("free").textContent = j.free >= 0 ? human(j.free) + " free on SD" : "";
+  const by = j.background ? "plugin" : "app";
+  const was = servedBy;
+  servedBy = by;
+  if (by === "app") sawApp = true;
+  const key = by + JSON.stringify(j.sources || []);  // rebuilt only on a change (an open menu would close)
+  if (key !== sourcesKey) { sourcesKey = key; sources = [{ path: "/", name: "SD card" }, ...(j.sources || [])]; fillSources(); }
+  if (was && was !== by && (waitingForApp || srcOf(cwd).needsApp)) refresh();
+}
+setInterval(() => { if (!document.hidden) api("GET", "/api/info", {}).then(gotInfo).catch(() => {}); }, 3000);
+// ---------------------------------------------------------------- search
+// The box in the toolbar searches the folder you are in and everything under
+// it, on the Switch. Plain words match anywhere in a name (*word*; * and ?
+// are wildcards); "in quotes" matches that exact name. Case is ignored.
+let search = null;  // { base, q, exact, results, busy, error, stopped, t0, folders, found }
+const searchSid = Math.random().toString(36).slice(2);  // a new search from this page stops the last one
+let searchSeq = 0;
+function parseSearch(text) {
+  const t = text.trim(), m = /^"(.*)"$/.exec(t);
+  return m ? { q: m[1], exact: true } : { q: t, exact: false };
+}
+async function runSearch() {
+  const seq = ++searchSeq, s = search;
+  s.busy = true; s.error = ""; s.t0 = Date.now(); s.folders = 0; s.found = 0; render();
+  // While it runs, ask the Switch how far it has got, and update the note
+  // (the time goes up every second even if the Switch is slow to answer).
+  let asking = false;
+  const tick = setInterval(() => {
+    if (seq !== searchSeq || s !== search || !s.busy) return clearInterval(tick);
+    searchNote();
+    if (asking) return;
+    asking = true;
+    api("GET", "/api/search", { sid: searchSid, progress: "1" })
+      .then((p) => { if (seq === searchSeq && s === search && s.busy && p.running) { s.folders = p.folders; s.found = p.found; searchNote(); } })
+      .catch(() => {}).finally(() => { asking = false; });
+  }, 1000);
+  try {
+    const j = await api("GET", "/api/search", { path: s.base, q: s.q, exact: s.exact ? "1" : "0", sid: searchSid });
+    if (seq !== searchSeq || s !== search) return;
+    s.base = j.path; s.results = j.results; s.stopped = j.stopped || "";
+  } catch (e) {
+    if (seq !== searchSeq || s !== search) return;
+    s.results = []; s.error = e.message;
+  }
+  clearInterval(tick);
+  s.busy = false; render();
+}
+function startSearch() {
+  const { q, exact } = parseSearch($("search").value);
+  if (!q) return endSearch();
+  search = { base: search ? search.base : cwd, q, exact, results: [], busy: true, error: "", stopped: "" };
+  selected.clear(); openPath = null;
+  runSearch();
+}
+// Leaves the results (and stops a search still running on the Switch).
+function dropSearch() {
+  if (!search) return false;
+  if (search.busy) api("GET", "/api/search", { sid: searchSid }).catch(() => {});
+  search = null; searchSeq++;
+  $("search").value = ""; $("searchNote").hidden = true;
+  selected.clear(); openPath = null;
+  return true;
+}
+function endSearch() { if (dropSearch()) render(); }
+function searchNote() {
+  $("searchNote").hidden = !search;
+  if (!search) return;
+  const what = search.exact ? `named \u201c${search.q}\u201d` : `matching \u201c${search.q}\u201d`;
+  const so = srcOf(search.base);
+  const where = search.base === so.path ? "on " + (so.path === "/" ? "the SD card" : so.name)
+    : "in " + search.base.slice(so.path === "/" ? 0 : so.path.length) + " and its subfolders";
+  const n = search.results.length, busy = search.busy;
+  $("searchSpin").hidden = !busy;
+  $("searchNote").classList.toggle("busy", busy);
+  $("searchClose").textContent = busy ? "Stop search" : "Close search";
+  if (busy) {
+    const secs = Math.floor((Date.now() - search.t0) / 1000), num = (x) => x.toLocaleString();
+    const done = search.folders ? ` \u2014 looked in ${num(search.folders)} folder${search.folders === 1 ? "" : "s"}, ${search.found ? num(search.found) + " found so far" : "nothing found yet"}` : "";
+    const c = document.createElement("span"); c.className = "count";
+    c.textContent = `${done}${secs >= 2 ? ` (${secs} s)` : ""}\u2026`;
+    $("searchMsg").replaceChildren(`Searching for files and folders ${what} ${where}`, c);
+    return;
+  }
+  $("searchMsg").textContent = search.error ? `Search failed: ${search.error}`
+    : `${n === 0 ? "Nothing" : n === 1 ? "1 item" : n + " items"} ${what} ${where}` +
+      (search.stopped === "time" ? ". The search stopped after a minute, so there may be more: search a smaller folder." :
+       search.stopped === "results" ? `. Only the first ${n} are shown: search for something more specific.` : "");
+}
+$("search").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); startSearch(); } });
+$("search").addEventListener("input", () => { if (!$("search").value.trim()) endSearch(); });  // emptied, or its × pressed
+$("searchClose").onclick = endSearch;
+const parentDir = (p) => p.replace(/\/[^/]*$/, "") || "/";
+// Goes to the folder an item is in, with the item's buttons showing.
+function showInFolder(p) {
+  dropSearch();
+  openPath = p; cwd = parentDir(p);
+  refresh().then(() => { const r = [...document.querySelectorAll("tr.row.open")][0]; if (r) r.scrollIntoView({ block: "center" }); });
+}
+
+function render() {
+  const list = $("list");
+  searchNote();
+  header();
+  // Search results carry their own path; the folder's entries are in cwd.
+  const ents = sorted(search ? search.results.map((r) => ({ ...r, name: r.path.slice(r.path.lastIndexOf("/") + 1) })) : listing.map((e) => ({ ...e, path: join(cwd, e.name), ro: cwdRO || !!e.ro })));
+  list.innerHTML = "";
+  shown = ents.map((e) => ({ path: e.path, name: e.name, dir: e.dir, size: e.size, modified: e.modified, ro: !!e.ro }));
+  for (const id of ["mkdir", "upFiles", "upFolder"]) { $(id).disabled = cwdRO; $(id).title = cwdRO ? "This folder is read-only" : ""; }
+  $("drop").textContent = cwdRO ? "This folder is read-only: copy or download from it" : "Drop files or folders here or in the file list above to upload into the current folder";
+  for (const p of [...selected.keys()]) if (!shown.some((e) => e.path === p)) selected.delete(p);
+  if (!search && cwd !== srcOf(cwd).path) ents.unshift({ name: "..", dir: true, up: true });
+  for (const e of ents) {
+    const tr = document.createElement("tr"); tr.className = "row";
+    const td = (cls, text) => { const c = document.createElement("td"); c.className = cls; if (text !== undefined) c.textContent = text; return c; };
+    const sel = td("sel"), name = td("name");
+    name.innerHTML = `<span class="icon">${e.dir ? "&#128193;" : "&#128196;"}</span>`;
+    name.append(e.up ? ".. (up)" : e.name);
+    name.title = e.up ? "Up one folder" : e.name;
+    const p = e.up ? parentDir(cwd) : e.path;
+    if (search) {  // where it is, under its name
+      const base = search.base, dir = parentDir(p), rel = dir === base ? "" : dir.slice(base === "/" ? 1 : base.length + 1);
+      const w = document.createElement("span"); w.className = "where";
+      w.textContent = rel ? "in " + rel : "here";
+      name.append(w); name.title = p;
+    }
+    const size = td("num c-size", e.dir ? "" : human(e.size));
+    const created = td("num c-created", e.up ? "" : fmtTime(e.created));
+    const modified = td("num c-modified", e.up ? "" : fmtTime(e.modified));
+    let cb = null;
+    if (!e.up) {
+      cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = selected.has(p);
+      cb.setAttribute("aria-label", "Select " + e.name);
+      tr.classList.toggle("picked", cb.checked);
+      cb.onchange = () => { if (cb.checked) selected.set(p, { path: p, name: e.name, dir: e.dir, size: e.size, modified: e.modified, ro: !!e.ro }); else selected.delete(p); tr.classList.toggle("picked", cb.checked); selUpdate(); };
+      sel.append(cb);
+    }
+    // A folder opens (its ⋯ shows its buttons). A file's buttons slide out under it,
+    // one file at a time; its tick box selects it.
+    const act = document.createElement("div"); act.className = "acts-in";
+    const moreCell = td("more");
+    name.onclick = () => { if (e.dir) go(p); else if (act.childElementCount) toggleRow(tr, p); };
+    if (!e.up) {
+      const ren = document.createElement("button"); ren.textContent = "Rename";
+      ren.onclick = async () => { const to = prompt("New name", e.name); if (!to || to === e.name) return; await guard(() => api("POST", "/api/rename", { from: p, to: join(parentDir(p), to) })); refresh(); };
+      const del = document.createElement("button"); del.textContent = "Delete";
+      del.onclick = async () => { if (!confirm(`Delete ${e.name}${e.dir ? " and everything in it" : ""}?`)) return; await guard(() => api("POST", "/api/delete", { path: p, recursive: e.dir ? "1" : "0" })); refresh(); };
+      if (!e.dir) {
+        const vw = document.createElement("button"); vw.textContent = "View";
+        vw.onclick = () => openViewer(p);
+        const sum = document.createElement("button"); sum.textContent = "Checksum";
+        sum.title = "Work out this file's SHA-256 checksum on the Switch";
+        sum.onclick = () => checksum(p, e.name, e.size);
+        const dl = document.createElement("button"); dl.textContent = "Download";
+        dl.onclick = () => download(p, e.size);
+        act.append(vw, " ", sum, " ", dl, " ");
+      }
+      if (search) {
+        const of = document.createElement("button"); of.textContent = "Open folder";
+        of.title = "Go to the folder this is in"; of.onclick = () => showInFolder(p);
+        act.append(of, " ");
+      }
+      if (!e.ro) act.append(ren, " ", del);
+      if (e.dir && act.childElementCount) {
+        const more = document.createElement("button"); more.textContent = "⋯";
+        const what = search ? "Open its folder, rename or delete" : "Rename or delete";
+        more.title = what; more.setAttribute("aria-label", what + " " + e.name);
+        more.onclick = () => toggleRow(tr, p);
+        moreCell.append(more);
+      }
+    }
+    tr.append(sel, name, size, created, modified, moreCell); list.append(tr);
+    if (act.childElementCount) {
+      const acts = document.createElement("tr"); acts.className = "acts";
+      const cell = document.createElement("td"); cell.colSpan = 5; cell.append(act);
+      acts.append(document.createElement("td"), cell); list.append(acts);
+      if (p === openPath) { tr.classList.add("open"); acts.classList.add("open"); }
+    }
+  }
+  if (!ents.length) list.insertAdjacentHTML("beforeend", `<tr><td></td><td class="empty" colspan="5">${search ? (search.busy ? '<span class="spin"></span>Searching\u2026' : search.error ? "" : "Nothing found") : "Empty folder"}</td></tr>`);
+  selUpdate();
+}
+async function guard(fn) { try { return await fn(); } catch (e) { alert(e.message); } }
+function go(p) {
+  dropSearch();
+  if (p !== cwd) selected.clear();
+  cwd = p; refresh();
+}
+$("home").onclick = (e) => { e.preventDefault(); go("/"); window.scrollTo(0, 0); };  // the logo: the top of the SD card
+function crumbs() {
+  const c = $("crumbs"); c.innerHTML = "";
+  const mk = (label, path) => { const a = document.createElement("a"); a.href = "#"; a.textContent = label; a.onclick = (ev) => { ev.preventDefault(); go(path); }; return a; };
+  const root = srcOf(cwd);
+  $("source").value = root.path;
+  $("search").placeholder = cwd === root.path ? (root.path === "/" ? "Search the SD card" : "Search " + root.name) : "Search this folder";
+  c.append(mk("/", root.path));  // each source's top is its own "/"
+  let acc = root.path === "/" ? "" : root.path;
+  cwd.slice(acc.length).split("/").filter(Boolean).forEach((p, i) => {
+    acc += "/" + p;
+    if (i) { const s = document.createElement("span"); s.className = "sep"; s.textContent = "/"; c.append(s); }
+    c.append(mk(p, acc));
+  });
+  c.lastChild.classList.add("here");  // the folder you are in
+  document.title = cwd === "/" ? "SW2Transfer" : `${root.path === "/" ? cwd : root.name + cwd.slice(root.path.length)} \u2013 SW2Transfer`;
+}
+$("source").onchange = () => go($("source").value);
+$("mkdir").onclick = async () => { const n = prompt("Folder name"); if (!n) return; await guard(() => api("POST", "/api/mkdir", { path: join(cwd, n) })); refresh(); };
+
+// ---------------------------------------------------------------- transfers
+const xfers = [];
+function addXfer(name, size, up) {  // up: true upload, false download, "copy", "sum" (checksum)
+  const el = document.createElement("div"); el.className = "xfer";
+  el.innerHTML = `<div class="xhead"><span class="n"><span class="k"></span><span class="p"></span></span><span class="s"></span></div><div class="prog"><div></div></div>`;
+  el.classList.add(up === "copy" || up === "sum" ? "copy" : up ? "up" : "down");
+  el.querySelector(".k").textContent = up === "sum" ? "Checksum" : up === "copy" ? "Copy to" : up ? "Upload" : "Download";
+  el.querySelector(".p").textContent = name;
+  const box = $("xfers"); if (!xfers.length) box.innerHTML = ""; box.prepend(el);
+  const x = { el, size, done: 0, t0: performance.now(), state: "run", up };
+  xfers.push(x); return x;
+}
+function paint() {
+  let speed = 0;
+  for (const x of xfers) {
+    const el = x.el, s = el.querySelector(".s");
+    const sec = Math.max((x.t1 || performance.now()) - x.t0, 1) / 1000;
+    const mbs = x.done / sec / 1048576;
+    el.querySelector(".prog > div").style.width = (x.size ? 100 * x.done / x.size : 100) + "%";
+    if (x.state === "queued") { s.textContent = "waiting"; continue; }
+    if (x.state === "run") { if (x.up !== "copy" && x.up !== "sum") speed += mbs; s.textContent = `${human(x.done)} / ${human(x.size)} · ${mbs.toFixed(1)} MB/s`; }
+    else if (x.state === "browser") { el.classList.add("done"); s.textContent = `${human(x.size)} passed to your browser's downloads`; }
+    else if (x.state === "skipped") { el.classList.add("done"); s.textContent = "Skipped: already on the Switch"; }
+    else if (x.state === "done" && x.up === "sum") { el.classList.add("done", "sumdone"); s.textContent = "Click to show the checksum"; }
+    else if (x.state === "done") { el.classList.add("done"); s.textContent = `${human(x.size)} in ${sec.toFixed(1)} s · ${mbs.toFixed(1)} MB/s`; }
+    else { el.classList.add("failed"); s.textContent = x.error || "Failed"; }
+  }
+  $("total").textContent = speed ? speed.toFixed(1) + " MB/s" : "";
+}
+setInterval(paint, 250);
+$("clear").onclick = () => { for (let i = xfers.length - 1; i >= 0; i--) if (xfers[i].state !== "run") { xfers[i].el.remove(); xfers.splice(i, 1); } if (!xfers.length) $("xfers").innerHTML = ""; };
+
+// Cancel all: every request of a transfer carries its id (?x=); after a
+// cancel the Switch refuses those ids (410), here or on any other device.
+let abortCtl = new AbortController();
+const newId = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+class Cancelled extends Error { constructor() { super("Cancelled"); this.cancelled = true; } }
+const isCancel = (e) => e && (e.cancelled || e.name === "AbortError");
+function check(r) {
+  if (r.status === 410) throw new Cancelled();
+  if (r.status === 401) throw new NeedLogin();
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r;
+}
+function failXfer(x, e) {
+  x.t1 = performance.now();
+  if (isCancel(e)) { x.state = "cancelled"; x.error = "Cancelled"; }
+  else { x.state = "failed"; x.error = "Failed: " + e.message; }
+}
+
+// Runs task(i) for every chunk index with n workers; each chunk retries,
+// except after a cancel.
+async function parallel(count, n, task) {
+  let next = 0, failed = null;
+  const worker = async () => {
+    while (!failed && next < count) {
+      const i = next++;
+      for (let attempt = 0; ; attempt++) {
+        try { await task(i); break; }
+        catch (e) {
+          if (failed) return;
+          if (e && e.login) { await ensureLogin(); attempt--; continue; }  // sign in, then retry this chunk
+          if (isCancel(e) || attempt >= 3) { failed = e; return; }
+          await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+        }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(n, Math.max(count, 1)) }, worker));
+  if (failed) throw failed;
+}
+const settings = () => ({ n: 8, chunk: 2 * 1048576 });  // the fastest in tests
+// Up to FILES_AT_ONCE files are in flight, one connection each; connections
+// with no file of their own help a big file with its next chunks. So many
+// files go four at a time and a file on its own gets every connection. (From
+// tests on the Switch 2: four files at once beat splitting each file at any
+// size; splitting only wins for a file on its own.)
+const FILES_AT_ONCE = 4;
+
+// Retries a request (not after a cancel); signs in first when asked to.
+async function withRetry(fn) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await fn(); }
+    catch (e) {
+      if (e && e.login) { await ensureLogin(); attempt--; continue; }
+      if (isCancel(e) || attempt >= 3) throw e;
+      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+    }
+  }
+}
+
+// Name clashes are checked as each upload starts (not for the whole queue up
+// front). The first one asks once: Overwrite all, Skip all or Cancel transfer;
+// the answer lasts until the queue is empty (or Cancel all).
+let dupPolicy = null, dupChain = Promise.resolve();
+async function existsOnSwitch(remote, signal) {
+  const r = await fetch(`/dl${enc(remote)}`, { method: "HEAD", signal });
+  if (r.status === 401) throw new NeedLogin();
+  return r.status === 200;
+}
+function askDuplicate(remote) {  // resolves "overwrite", "skip" or "cancel"
+  const ask = () => dupPolicy || new Promise((resolve) => {
+    const d = $("dupDlg"), slash = remote.lastIndexOf("/");
+    $("dupMsg").textContent = `${remote.slice(slash + 1)} already exists in ${remote.slice(0, slash) || "/"}. What should happen to files in this upload that are already on the Switch?`;
+    const pick = (choice) => { dupPolicy = choice; d.onclose = null; d.close(); resolve(choice); };
+    $("dupOverAll").onclick = () => pick("overwrite");
+    $("dupSkipAll").onclick = () => pick("skip");
+    $("dupCancel").onclick = () => pick("cancel");
+    d.onclose = () => { dupPolicy = "skip"; resolve("skip"); };  // Esc: the safe choice
+    d.showModal();
+  });
+  const p = dupChain.then(ask);
+  dupChain = p.catch(() => {});
+  return p;
+}
+
+const upQueue = []; let upBusy = false;
+let upWaiters = [];  // idle upload connections; woken when there may be work
+const wakeUploads = () => { const w = upWaiters; upWaiters = []; w.forEach((f) => f()); };
+function queueUpload(file, remote) { upQueue.push({ file, remote, x: addXfer(remote, file.size, true) }); wakeUploads(); pumpUploads(); }
+async function pumpUploads() {
+  if (upBusy) return; upBusy = true;
+  while (upQueue.length) {
+    const { n, chunk } = settings();
+    // Cancel transfer (from the duplicate question) stops this queue only.
+    const runCtl = new AbortController(), started = [];
+    const signal = AbortSignal.any ? AbortSignal.any([abortCtl.signal, runCtl.signal]) : abortCtl.signal, active = [];
+    let stopped = false;
+    const stopRun = () => {
+      if (stopped) return; stopped = true;
+      for (const it of upQueue.splice(0)) { it.x.state = "cancelled"; it.x.error = "Cancelled"; it.x.t1 = performance.now(); }
+      runCtl.abort(); wakeAll();
+    };
+    const wakeAll = wakeUploads;
+    const drop = (f) => { const i = active.indexOf(f); if (i >= 0) active.splice(i, 1); wakeAll(); };
+    const worker = async () => {
+      for (;;) {
+        if (signal.aborted) return;
+        let task = null;
+        if (upQueue.length && active.length < Math.min(FILES_AT_ONCE, n)) {
+          const it = upQueue.shift();
+          const f = { ...it, id: newId(), next: 0, left: it.file.size, ready: false, dead: false };
+          active.push(f); task = { f, start: true };
+        } else {
+          let best = null;
+          for (const f of active) if (f.ready && !f.dead && f.next < f.file.size && (!best || f.file.size - f.next > best.file.size - best.next)) best = f;
+          if (best) { task = { f: best, off: best.next }; best.next += chunk; }
+        }
+        if (!task) {
+          if (!upQueue.length && !active.length) return;
+          await new Promise((r) => { upWaiters.push(r); setTimeout(r, 500); });
+          continue;
+        }
+        const { f } = task, { file, remote, x } = f;
+        try {
+          if (task.start) {
+            if (await withRetry(() => existsOnSwitch(remote, signal))) {
+              const choice = await askDuplicate(remote);
+              if (choice === "cancel") stopRun();
+              if (choice !== "overwrite") {
+                if (choice === "skip") { x.state = "skipped"; x.t0 = x.t1 = performance.now(); }
+                else { x.state = "cancelled"; x.error = "Cancelled"; x.t1 = performance.now(); }
+                f.dead = true; drop(f); refresh(); continue;
+              }
+            }
+            if (signal.aborted) throw new Cancelled();
+            started.push(f);
+            x.t0 = performance.now();
+            if (file.size <= chunk) {
+              // No offset: the Switch creates (or replaces) the file in this one request.
+              await withRetry(async () => check(await fetch(`/ul${enc(remote)}?total=${file.size}&x=${f.id}`, { method: "PUT", body: file, signal })));
+              x.done = file.size; x.state = "done"; x.t1 = performance.now(); drop(f); refresh();
+            } else {
+              await withRetry(async () => check(await fetch("/api/create?" + new URLSearchParams({ path: remote, size: file.size, x: f.id }), { method: "POST", signal })));
+              f.ready = true; wakeAll();
+            }
+          } else {
+            const part = file.slice(task.off, Math.min(task.off + chunk, file.size));
+            await withRetry(async () => { if (signal.aborted) throw new Cancelled(); check(await fetch(`/ul${enc(remote)}?offset=${task.off}&total=${file.size}&x=${f.id}`, { method: "PUT", body: part, signal })); });
+            x.done += part.size; f.left -= part.size;
+            if (f.left <= 0 && !f.dead) { x.state = "done"; x.t1 = performance.now(); drop(f); refresh(); }
+          }
+        } catch (e) {
+          if (!f.dead) { f.dead = true; failXfer(x, e); drop(f); refresh(); }
+          if (isCancel(e)) return;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.max(1, n) }, worker));
+    for (const f of active) if (!f.dead) { f.dead = true; failXfer(f.x, new Cancelled()); }  // stopped by a cancel
+    refresh();
+    if (stopped) {  // Cancel transfer: remove what this queue had started but not finished
+      await new Promise((r) => setTimeout(r, 800));  // let the Switch notice the closed connections
+      for (const f of started) if (f.x.state !== "done") await api("POST", "/api/delete", { path: f.remote }).catch(() => {});
+      refresh();
+    }
+    dupPolicy = null;
+  }
+  upBusy = false;
+  dupPolicy = null;
+}
+
+// Fetches one file from the Switch into a Blob: chunks over n connections
+// (one request for files up to a chunk). onBytes(k) reports progress.
+async function fetchBlob(path, size, n, chunk, signal, onBytes) {
+  const id = newId(), parts = new Array(Math.ceil(size / chunk));
+  await parallel(parts.length, n, async (i) => {
+    if (signal.aborted) throw new Cancelled();
+    const a = i * chunk, b = Math.min(a + chunk, size) - 1;
+    const r = check(await fetch(`/dl${enc(path)}?x=${id}`, { headers: size > chunk ? { Range: `bytes=${a}-${b}` } : {}, signal }));
+    const blob = await r.blob();
+    if (blob.size !== b - a + 1) throw new Error("short chunk");
+    parts[i] = blob; onBytes(blob.size);
+  });
+  return new Blob(parts);
+}
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// The download is put together in the browser; past this size it would not
+// fit comfortably in memory (a single big file then uses a plain link).
+const BROWSER_MAX = 3.5 * 1073741824;
+
+// Why these files ([{blocked}] from /api/check) can't be read: in use by the
+// console, or installed system files (never read: that can lock it up).
+function whyUnreadable(un) {
+  const n = un.length, sys = un.filter((u) => u.blocked).length, busy = n - sys, mixed = busy > 0 && sys > 0;
+  const they = (k) => (k === 1 ? "it" : "they"), them = (k) => (k === 1 ? "it" : "them");
+  const busyText = (k) => `${mixed ? (k === 1 ? "1 file is" : `${k} files are`) : k === 1 ? "This file is" : `These ${k} files are`} in use by the console, so ${they(k)} can't currently be read or transferred.`;
+  const sysText = (k) => `${mixed ? (k === 1 ? "1 file is an installed system file" : `${k} files are installed system files`) : k === 1 ? "This file is an installed system file" : `These ${k} files are installed system files`}, which SW2Transfer doesn't read because reading ${them(k)} can lock up the console.`;
+  return [busy ? busyText(busy) : "", sys ? sysText(sys) : ""].filter(Boolean).join(" ");
+}
+// NAND and firmware: files the console has open can't be read while it runs.
+// Asked before a transfer starts: start without them, or cancel. true = go.
+async function confirmInUse(items, verb) {  // verb: "download" or "copy"
+  if (!items.length || !items[0].path.startsWith("/:")) return true;
+  const { dir, names } = zipParts(items);
+  let j;
+  try { j = await api("GET", "/api/check", { dir, names }); }
+  catch (e) { return true; }  // the transfer itself says what is wrong
+  const un = j.unreadable || [];
+  if (!un.length) return true;
+  return new Promise((resolve) => {
+    const d = $("lockDlg"), n = un.length, none = j.files === 0;
+    const sys = un.filter((u) => u.blocked).length;
+    $("lockTitle").textContent = !sys ? (n === 1 ? "A file is in use by the console" : `${n} files are in use by the console`)
+                                      : (n === 1 ? "A file can't be transferred" : `${n} files can't be transferred`);
+    $("lockMsg").textContent = [whyUnreadable(un),
+      none ? `There is nothing else to ${verb}.` : `Continuing will ${verb} all files and folders from your selection, except ${n === 1 ? "this one" : "these"}.`].join(" ");
+    const list = $("lockList"); list.innerHTML = "";
+    for (const u of un) { const r = document.createElement("div"); r.className = "off"; r.textContent = u.path; r.title = u.why; list.append(r); }
+    $("lockGo").hidden = none;
+    $("lockGo").textContent = "Continue";
+    $("lockCancel").textContent = none ? "OK" : "Cancel";
+    const done = (go) => { d.onclose = null; d.close(); resolve(go); };
+    $("lockGo").onclick = () => done(true);
+    $("lockCancel").onclick = () => done(false);
+    d.onclose = () => resolve(false);  // Esc: cancel
+    d.showModal();
+  });
+}
+async function download(path, size) {
+  const name = path.split("/").pop();
+  if (!(await confirmInUse([{ path, name }], "download"))) return;
+  if (size > BROWSER_MAX) { location.href = `/dl${enc(path)}?dl=1`; return; }
+  const x = addXfer(path, size, false);
+  try {
+    let { n, chunk } = settings();
+    if (path.startsWith("/:")) n = 1;  // firmware, NAND, game card: one request at a time is safest for the console
+    const blob = await fetchBlob(path, size, n, chunk, abortCtl.signal, (k) => { x.done += k; });
+    x.state = "done"; x.t1 = performance.now();
+    saveBlob(new Blob([blob], { type: "application/octet-stream" }), name);
+  } catch (e) { failXfer(x, e); }
+}
+
+// ---------------------------------------------------------------- viewer
+// Pictures as themselves; anything else as text, coloured as Notepad++ does by
+// default for its language (from the extension), or as hex when it isn't text.
+// Only the start of a big file is shown, and no more of it can be loaded here:
+// download the file for the rest.
+const VIEW_TEXT_MAX = 1 << 20, VIEW_HEX_MAX = 64 << 10, VIEW_IMAGE_MAX = 64 << 20;
+const IMAGE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp",
+                      ico: "image/x-icon", avif: "image/avif", svg: "image/svg+xml" };
+const extOf = (n) => { const i = n.lastIndexOf("."); return i > 0 ? n.slice(i + 1).toLowerCase() : ""; };
+const escHtml = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const words = (t) => new Set(t.split(/\s+/));
+const STR = (q) => `${q}(?:[^${q}\\\\\\n]|\\\\.)*${q}?`;
+const NUM = "\\b(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)[uUlLfF]*\\b";
+// Inside an XML/HTML tag: name, attributes, values.
+function xmlTag(t, emit) {
+  const re = /(<\/?[\w:.-]*|\/?>)|([\w:.-]+)|("[^"]*"?|'[^']*'?)|(=)/g;
+  let pos = 0, m;
+  while ((m = re.exec(t))) {
+    if (m.index > pos) emit("", t.slice(pos, m.index));
+    emit(m[1] ? "tag" : m[2] ? "attr" : m[3] ? "val" : "o", m[0]);
+    pos = re.lastIndex;
+  }
+  if (pos < t.length) emit("", t.slice(pos));
+}
+const C_KW = words("if else for while do switch case default break continue return goto sizeof typedef struct union enum class namespace using template typename public private protected virtual override final static const constexpr consteval volatile extern inline new delete this throw try catch finally operator friend explicit mutable register true false nullptr NULL import export from function var let async await yield of in instanceof typeof void with interface implements extends package super fn impl trait mod pub use match loop mut ref self Self where crate unsafe go defer chan select func type range elif fallthrough debugger undefined null static_assert noexcept alignas alignof decltype");
+const C_TY = words("int char short long float double bool boolean void unsigned signed size_t ssize_t ptrdiff_t uintptr_t intptr_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t u8 u16 u32 u64 u128 s8 s16 s32 s64 i8 i16 i32 i64 i128 f32 f64 usize isize str string String auto wchar_t char16_t char32_t byte Result Handle Thread Service Mutex vector map std Number Object Array Promise any");
+const LANGS = {
+  c: { name: "C, C++, JavaScript and similar", kw: C_KW, ty: C_TY, rules: [
+    ["//[^\\n]*", "c"], ["/\\*[\\s\\S]*?(?:\\*/|(?![\\s\\S]))", "c"], ["^[ \\t]*#[ \\t]*[a-zA-Z]+[^\\n]*", "p"],
+    [STR('"'), "s"], [STR("'"), "s"], ["`(?:[^`\\\\]|\\\\[\\s\\S])*`?", "s"], [NUM, "n"], ["[A-Za-z_$][\\w$]*", "id"], ["[-+*/%=&|^!~<>?:;,.(){}\\[\\]]", "o"]] },
+  py: { name: "Python", kw: words("False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield match case"), rules: [
+    ["#[^\\n]*", "c"], ["[rRbBuUfF]{0,2}(?:\"\"\"[\\s\\S]*?(?:\"\"\"|(?![\\s\\S]))|'''[\\s\\S]*?(?:'''|(?![\\s\\S])))", "s3"], ["[rRbBuUfF]{0,2}" + STR('"'), "s"], ["[rRbBuUfF]{0,2}" + STR("'"), "s"],
+    ["^[ \\t]*@[\\w.]+", "p"], [NUM, "pn"], ["[A-Za-z_]\\w*", "id"], ["[-+*/%=&|^!~<>:;,.(){}\\[\\]@]", "o"]] },
+  sh: { name: "Shell", kw: words("if then else elif fi for while until do done case esac function in return exit export local readonly declare echo printf set unset source read shift cd test true false trap eval exec"), rules: [
+    ["(?:^|(?<=[ \\t;]))#[^\\n]*", "c"], [STR('"'), "s"], ["'[^']*'?", "s"], ["\\$\\{[^}\\n]*\\}?|\\$[\\w@#?*!$-]", "t"], [NUM, "n"], ["[A-Za-z_][\\w-]*", "id"], ["[|&;<>(){}\\[\\]=!]", "o"]] },
+  bat: { name: "Batch", ci: true, kw: words("echo set if else goto call exit for in do not exist defined errorlevel setlocal endlocal pause cls shift start equ neq lss leq gtr geq off on"), rules: [
+    ["^[ \\t]*(?:@?rem\\b|::)[^\\n]*", "c"], ["^[ \\t]*:\\w+", "p"], ["%[\\w~:]+%|%%?~?\\w", "t"], [STR('"'), "s"], [NUM, "n"], ["[A-Za-z_]\\w*", "id"], ["[|&<>()=@!]", "o"]] },
+  lua: { name: "Lua", kw: words("and break do else elseif end false for function goto if in local nil not or repeat return then true until while self"), rules: [
+    ["--\\[=*\\[[\\s\\S]*?(?:\\]=*\\]|(?![\\s\\S]))", "c"], ["--[^\\n]*", "c"], ["\\[\\[[\\s\\S]*?(?:\\]\\]|(?![\\s\\S]))", "s"], [STR('"'), "s"], [STR("'"), "s"], [NUM, "n"], ["[A-Za-z_]\\w*", "id"], ["[-+*/%^#=~<>;:,.(){}\\[\\]]", "o"]] },
+  ini: { name: "INI, CFG, TOML", kw: words("true false"), rules: [
+    ["^[ \\t]*[;#][^\\n]*", "c"], ["^[ \\t]*\\[[^\\]\\n]*\\]?", "sec"], ["^[ \\t]*[^=:\\n\\[;#][^=:\\n]*?(?=[ \\t]*[=:])", "key"], ["[=:]", "asg"], [STR('"'), "s"], [NUM, "n"], ["[A-Za-z_]\\w*", "id"]] },
+  json: { name: "JSON", kw: words("true false null"), rules: [
+    ["//[^\\n]*", "c"], ["\"(?:[^\"\\\\\\n]|\\\\.)*\"(?=\\s*:)", "jk"], [STR('"'), "s"], ["-?" + NUM, "n"], ["[A-Za-z_]\\w*", "id"], ["[{}\\[\\]:,]", "o"]] },
+  yaml: { name: "YAML", kw: words("true false null yes no on off True False Null"), rules: [
+    ["(?:^|(?<=[ \\t]))#[^\\n]*", "c"], ["^(?:---|\\.\\.\\.)", "p"], ["^[ \\t-]*[\\w .\\/\"'-]+?(?=:(?:[ \\t]|$))", "key"], [STR('"'), "s"], ["'[^'\\n]*'?", "s"], [NUM, "n"], ["[A-Za-z_]\\w*", "id"], ["[:\\-\\[\\]{},|>&*!]", "o"]] },
+  xml: { name: "XML, HTML", rules: [
+    ["<!--[\\s\\S]*?(?:-->|(?![\\s\\S]))", "c"], ["<!\\[CDATA\\[[\\s\\S]*?(?:\\]\\]>|(?![\\s\\S]))", "s"], ["<[?!][^>]*>?", "p"], ["</?[\\w:.-]+[^>]*>?", xmlTag], ["&#?\\w+;", "ent"]] },
+  css: { name: "CSS", kw: words("important"), rules: [
+    ["/\\*[\\s\\S]*?(?:\\*/|(?![\\s\\S]))", "c"], [STR('"'), "s"], [STR("'"), "s"], ["@[\\w-]+", "k"], ["#[0-9a-fA-F]{3,8}\\b", "n"], ["[\\w-]+(?=\\s*:[^:])", "key"], ["-?\\d*\\.?\\d+(?:[a-z%]+)?", "n"], ["[{}:;,>+~()\\[\\]]", "o"]] },
+  md: { name: "Markdown", rules: [
+    ["```[\\s\\S]*?(?:```|(?![\\s\\S]))", "s"], ["^#{1,6}[ \\t][^\\n]*", "k"], ["^>[^\\n]*", "c"], ["`[^`\\n]+`", "s"], ["!?\\[[^\\]\\n]*\\]\\([^)\\n]*\\)", "t"], ["^[ \\t]*(?:[-*+]|\\d+\\.)(?=[ \\t])", "o"], ["\\*\\*[^*\\n]+\\*\\*|__[^_\\n]+__", "o"]] },
+  text: { name: "Plain text", rules: null },
+};
+for (const l of Object.values(LANGS)) if (l.rules) l.re = new RegExp(l.rules.map((r) => "(" + r[0] + ")").join("|"), "gm");
+const LANG_BY_EXT = {};
+for (const [lang, exts] of Object.entries({
+  c: "c h cpp hpp cc cxx hh hxx inl cs java js mjs cjs ts jsx tsx go rs swift kt kts scala dart glsl vert frag comp hlsl shader m mm php groovy gradle zig",
+  py: "py pyw", sh: "sh bash zsh ksh fish command", bat: "bat cmd", lua: "lua",
+  ini: "ini cfg conf toml properties inf editorconfig gitconfig desktop", json: "json jsonc json5 webmanifest",
+  yaml: "yml yaml", xml: "xml html htm xhtml svg plist xaml xsd xsl vcxproj csproj", css: "css scss less", md: "md markdown",
+})) for (const e of exts.split(" ")) LANG_BY_EXT[e] = lang;
+for (const [k, l] of Object.entries(LANGS)) $("viewLang").add(new Option(l.name, k));
+// Readable extensions open as text even if their content looks binary.
+const TEXT_EXTS = new Set("txt text log csv tsv nfo diz srt ass ssa vtt sub rst tex asc me readme license lst cue m3u m3u8 pls gitignore gitattributes env".split(" "));
+
+// Lines of HTML, each with its tokens' colours (tokens that cross lines are split).
+function highlight(text, lang) {
+  const out = []; let line = "";
+  const emit = (cls, t) => {
+    const parts = t.split("\n");
+    for (let i = 0; i < parts.length; i++) {
+      if (i) { out.push(line); line = ""; }
+      if (parts[i]) line += cls ? `<span class="h${cls}">${escHtml(parts[i])}</span>` : escHtml(parts[i]);
+    }
+  };
+  const L = LANGS[lang];
+  if (!L || !L.re) emit("", text);
+  else {
+    const re = L.re; re.lastIndex = 0;
+    let pos = 0, m;
+    while ((m = re.exec(text))) {
+      if (!m[0]) { re.lastIndex++; continue; }
+      if (m.index > pos) emit("", text.slice(pos, m.index));
+      let g = 1; while (m[g] === undefined) g++;
+      const kind = L.rules[g - 1][1];
+      if (typeof kind === "function") kind(m[0], emit);
+      else if (kind === "id") { const w = L.ci ? m[0].toLowerCase() : m[0]; emit(L.kw && L.kw.has(w) ? "k" : L.ty && L.ty.has(w) ? "t" : "", m[0]); }
+      else emit(kind, m[0]);
+      pos = re.lastIndex;
+    }
+    if (pos < text.length) emit("", text.slice(pos));
+  }
+  out.push(line);
+  return out;
+}
+function hexLines(b) {
+  const out = [], hx = (v, n) => v.toString(16).padStart(n, "0");
+  for (let o = 0; o < b.length; o += 16) {
+    let h = "", a = "";
+    for (let i = 0; i < 16; i++) {
+      if (o + i < b.length) { const v = b[o + i]; h += hx(v, 2) + " "; a += v >= 32 && v < 127 ? String.fromCharCode(v) : "."; }
+      else h += "   ";
+      if (i === 7) h += " ";
+    }
+    out.push(`<span class="hoff">${hx(o, 8)}</span>  ${h} <span class="hasc">${escHtml(a)}</span>`);
+  }
+  return out;
+}
+// Text unless it has NUL bytes or many control characters near the start.
+function looksBinary(b) {
+  if ((b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff)) return false;  // UTF-16
+  const n = Math.min(b.length, 8192); let odd = 0;
+  for (let i = 0; i < n; i++) { const v = b[i]; if (v === 0) return true; if (v < 32 && v !== 9 && v !== 10 && v !== 13 && v !== 12 && v !== 27) odd++; }
+  return odd > n / 10;
+}
+function decodeText(b) {
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder("utf-16le").decode(b.subarray(2));
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder("utf-16be").decode(b.subarray(2));
+  return new TextDecoder().decode(b).replace(/^﻿/, "").replace(/\r\n?/g, "\n");
+}
+
+let viewFiles = [], viewAt = -1, viewSeq = 0, viewUrl = null, viewBytes = null, viewHex = false;
+async function viewGet(path, max, size) {
+  const opts = size > max ? { headers: { Range: `bytes=0-${max - 1}` } } : {};
+  let r = await fetch(`/dl${enc(path)}`, opts);
+  if (r.status === 401) { await ensureLogin(); r = await fetch(`/dl${enc(path)}`, opts); }
+  check(r);
+  return new Uint8Array(await r.arrayBuffer());
+}
+function viewShowCode(lines, cls, info) {
+  const wrap = localStorage.getItem("sw2t.wrap") === "1";
+  $("viewBody").innerHTML = `<div class="code ${cls}${wrap ? " wrap" : ""}">` + lines.map((l) => `<span class="l">${l}</span>`).join("") + "</div>";
+  $("viewInfo").textContent = info;
+}
+function viewRender() {
+  const f = viewFiles[viewAt], b = viewBytes, lang = $("viewLang").value;
+  const part = (max) => f.size > max ? `the first ${human(max)} of ${human(f.size)}: download the file for the rest` : human(f.size);
+  $("viewText").classList.toggle("on", !viewHex); $("viewHex").classList.toggle("on", viewHex);
+  $("viewLang").hidden = $("viewWrap").hidden = viewHex;
+  if (viewHex) { viewShowCode(hexLines(b.subarray(0, VIEW_HEX_MAX)), "hex", `Hex, ${part(VIEW_HEX_MAX)}`); return; }
+  viewShowCode(highlight(decodeText(b.subarray(0, VIEW_TEXT_MAX)), lang), "", `${LANGS[lang].name}, ${part(VIEW_TEXT_MAX)}`);
+}
+async function openViewer(path) {
+  viewFiles = shown.filter((e) => !e.dir);
+  viewAt = viewFiles.findIndex((e) => e.path === path);
+  if (viewAt < 0) return;
+  if (!$("viewDlg").open) $("viewDlg").showModal();
+  const seq = ++viewSeq, f = viewFiles[viewAt], ext = extOf(f.name);
+  $("viewName").textContent = f.name; $("viewName").title = f.path;
+  $("viewPrev").disabled = viewAt === 0; $("viewNext").disabled = viewAt === viewFiles.length - 1;
+  if (viewUrl) { URL.revokeObjectURL(viewUrl); viewUrl = null; }
+  viewBytes = null;
+  $("viewBody").innerHTML = `<div class="msg">Loading&hellip;</div>`; $("viewInfo").textContent = human(f.size);
+  const image = !!IMAGE_TYPES[ext];
+  for (const id of ["viewLang", "viewWrap", "viewText", "viewHex"]) $(id).hidden = image;
+  $("viewText").parentElement.hidden = image;
+  try {
+    if (f.path.startsWith("/:")) {  // NAND and firmware: in use, or an installed system file? Said, not read.
+      const dir = f.path.slice(0, f.path.lastIndexOf("/")) || "/";
+      const j = await api("GET", "/api/check", { dir, names: f.name }).catch(() => null);
+      if (seq !== viewSeq) return;
+      if (j && (j.unreadable || []).length) { $("viewBody").innerHTML = `<div class="msg">${escHtml(whyUnreadable(j.unreadable))}</div>`; return; }
+    }
+    if (image) {
+      if (f.size > VIEW_IMAGE_MAX) { $("viewBody").innerHTML = `<div class="msg">This picture is too big to show here (${human(f.size)}; the limit is ${human(VIEW_IMAGE_MAX)}). Download it to see it.</div>`; return; }
+      const b = await viewGet(f.path, VIEW_IMAGE_MAX, f.size);
+      if (seq !== viewSeq) return;
+      viewUrl = URL.createObjectURL(new Blob([b], { type: IMAGE_TYPES[ext] }));
+      const box = document.createElement("div"); box.className = "pic";
+      const img = new Image(); img.src = viewUrl; img.alt = f.name; img.title = "Click for actual size";
+      img.onload = () => { if (seq === viewSeq) $("viewInfo").textContent = `${img.naturalWidth} × ${img.naturalHeight}, ${human(f.size)}`; };
+      img.onerror = () => { if (seq === viewSeq) $("viewBody").innerHTML = `<div class="msg">Your browser can't show this picture. Download it to see it.</div>`; };
+      img.onclick = () => box.classList.toggle("actual");
+      box.append(img); $("viewBody").replaceChildren(box);
+      return;
+    }
+    const b = await viewGet(f.path, VIEW_TEXT_MAX, f.size);
+    if (seq !== viewSeq) return;
+    viewBytes = b;
+    $("viewLang").value = LANG_BY_EXT[ext] || "text";
+    viewHex = !(LANG_BY_EXT[ext] || TEXT_EXTS.has(ext)) && looksBinary(b);
+    viewRender();
+  } catch (e) {
+    if (seq === viewSeq) $("viewBody").innerHTML = `<div class="msg">Can't show this file: ${escHtml(e.message)}</div>`;
+  }
+}
+$("viewLang").onchange = () => { if (viewBytes) viewRender(); };
+$("viewText").onclick = () => { viewHex = false; if (viewBytes) viewRender(); };
+$("viewHex").onclick = () => { viewHex = true; if (viewBytes) viewRender(); };
+$("viewWrap").onclick = () => {
+  const on = localStorage.getItem("sw2t.wrap") !== "1";
+  localStorage.setItem("sw2t.wrap", on ? "1" : "0");
+  const c = $("viewBody").querySelector(".code"); if (c) c.classList.toggle("wrap", on);
+};
+$("viewPrev").onclick = () => { if (viewAt > 0) openViewer(viewFiles[viewAt - 1].path); };
+$("viewNext").onclick = () => { if (viewAt < viewFiles.length - 1) openViewer(viewFiles[viewAt + 1].path); };
+$("viewDl").onclick = () => { const f = viewFiles[viewAt]; if (f) download(f.path, f.size); };
+$("viewClose").onclick = () => $("viewDlg").close();
+$("viewDlg").addEventListener("close", () => { viewSeq++; if (viewUrl) { URL.revokeObjectURL(viewUrl); viewUrl = null; } viewBytes = null; $("viewBody").innerHTML = ""; });
+$("viewDlg").addEventListener("keydown", (e) => {
+  if (e.target.tagName === "SELECT") return;
+  if (e.key === "ArrowLeft") { e.preventDefault(); $("viewPrev").click(); }
+  if (e.key === "ArrowRight") { e.preventDefault(); $("viewNext").click(); }
+});
+
+// ---- Download selected: more than one item comes as one zip that the Switch
+// streams (folders kept, any size, saved straight to disk by the browser).
+// Items from different folders (search results) go in under the folder they
+// share, as paths: dir "/a", names "b/x.txt" and "c". An item inside a folder
+// that is also there is left to come in with the folder.
+function zipParts(items) {
+  items = items.filter((e) => !items.some((o) => o !== e && o.dir && e.path.startsWith(o.path + "/")));
+  let dir = parentDir(items[0].path);
+  while (!items.every((e) => e.path.startsWith(dir === "/" ? "/" : dir + "/"))) dir = parentDir(dir);
+  return { items, dir, names: items.map((e) => e.path.slice(dir === "/" ? 1 : dir.length + 1)).join("\n") };
+}
+async function downloadZip(items) {
+  const parts = zipParts(items), dir = parts.dir;
+  items = parts.items;
+  const name = (items.length === 1 ? items[0].name : "transfer") + ".zip";
+  let z;
+  try { z = await api("GET", "/api/zip", { dir, names: parts.names }); }
+  catch (e) { alert("Couldn't make the zip: " + e.message); return; }
+  const x = addXfer(name, z.size, false);
+  const a = document.createElement("a"); a.href = `/zip/${z.token}/${encodeURIComponent(name)}`; a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  x.done = z.size; x.state = "browser"; x.t1 = performance.now();
+}
+
+async function cancelEverything() {
+  if (!confirm("Cancel all transfers and copies?\n\nThis stops them on every device. Unfinished uploads and copies are deleted from the Switch.")) return;
+  try { await api("POST", "/api/cancel", {}); } catch (e) {}
+  abortCtl.abort(); abortCtl = new AbortController();
+  if ($("dupDlg").open) $("dupDlg").close();
+  dupPolicy = null;
+  for (const q of upQueue.splice(0)) { q.x.state = "cancelled"; q.x.error = "Cancelled"; q.x.t1 = performance.now(); }
+  setTimeout(refresh, 1500);  // the Switch removes unfinished uploads
+}
+$("cancelAll").onclick = cancelEverything;
+
+// ---------------------------------------------------------------- picking files
+$("upFiles").onclick = () => $("fileIn").click();
+$("upFolder").onclick = () => $("dirIn").click();
+$("fileIn").onchange = (e) => { for (const f of e.target.files) queueUpload(f, join(cwd, f.name)); e.target.value = ""; };
+$("dirIn").onchange = (e) => { for (const f of e.target.files) if (!skip(f.name)) queueUpload(f, join(cwd, f.webkitRelativePath || f.name)); e.target.value = ""; };
+const skip = (n) => n === ".DS_Store" || n.startsWith("._");
+const drop = $("drop");
+// Anywhere on the page: the whole window takes the drop (it uploads into the current folder).
+const dragOn = (on) => { drop.classList.toggle("over", on); document.body.classList.toggle("dragging", on); };
+const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+for (const t of [window]) {
+  t.addEventListener("dragover", (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragOn(true); });
+  t.addEventListener("dragleave", (e) => { if (!e.relatedTarget) dragOn(false); });
+  t.addEventListener("drop", async (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); dragOn(false);
+    if (cwdRO) { alert("This folder is read-only."); return; }
+    const base = cwd;
+    const entries = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    if (!entries.length) { for (const f of e.dataTransfer.files) queueUpload(f, join(base, f.name)); return; }
+    const walk = async (entry, dir) => {
+      if (entry.isFile) {
+        if (skip(entry.name)) return;
+        const f = await new Promise((res, rej) => entry.file(res, rej));
+        queueUpload(f, join(dir, entry.name));
+      } else if (entry.isDirectory) {
+        const sub = join(dir, entry.name);
+        await api("POST", "/api/mkdir", { path: sub }).catch(() => {});
+        const reader = entry.createReader();
+        for (;;) {
+          const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+          if (!batch.length) break;
+          for (const c of batch) await walk(c, sub);
+        }
+      }
+    };
+    for (const en of entries) await walk(en, base);
+  });
+}
+// ---------------------------------------------------------------- selection
+let shown = [];
+const selected = new Map();  // path -> entry
+function selUpdate() {
+  const n = selected.size, files = [...selected.values()].filter((e) => !e.dir).length;
+  $("selCount").textContent = n ? `${n} selected` : "Tick items to download, copy, move or delete several at once";
+  const ro = [...selected.values()].some((e) => e.ro);
+  $("selCopy").disabled = !n;
+  for (const id of ["selMove", "selDelete"]) { $(id).disabled = !n || ro; $(id).title = ro ? "Read-only items can be copied or downloaded, not moved or deleted" : ""; }
+  $("selDownload").disabled = !n;
+  $("selDownload").title = n === 1 && files === 1 ? "Downloads the selected file" : n ? "Downloads everything selected as one zip, folders kept" : "Select files or folders to download";
+  $("selAll").checked = shown.length > 0 && shown.every((e) => selected.has(e.path));
+  $("selAll").indeterminate = n > 0 && !$("selAll").checked;
+}
+$("selAll").onchange = () => {
+  if ($("selAll").checked) for (const e of shown) selected.set(e.path, e); else selected.clear();
+  render();
+};
+$("selDownload").onclick = async () => {
+  const items = [...selected.values()];
+  if (items.length === 1 && !items[0].dir) download(items[0].path, items[0].size);  // one file: as itself (asks itself)
+  else if (items.length && await confirmInUse(items, "download")) downloadZip(items);  // anything more: one zip, folders kept
+};
+$("selDelete").onclick = async () => {
+  const items = [...selected.values()];
+  const dirs = items.filter((e) => e.dir).length;
+  if (!confirm(`Delete ${items.length} item${items.length > 1 ? "s" : ""}${dirs ? " (folders with everything in them)" : ""}?`)) return;
+  const errs = [];
+  for (const e of items) await api("POST", "/api/delete", { path: e.path, recursive: e.dir ? "1" : "0" }).catch((x) => errs.push(`${e.name}: ${x.message}`));
+  selected.clear(); refresh();
+  if (errs.length) alert(errs.join("\n"));
+};
+$("selMove").onclick = () => pickFolder("move");
+$("selCopy").onclick = () => pickFolder("copy");
+
+// Folder picker: click through folders, then Move here / Copy here.
+let pick = { mode: "move", dir: "/" };
+async function pickFolder(mode) {
+  pick = { mode, dir: cwdRO ? "/" : cwd };  // nothing goes into a read-only folder
+  const n = selected.size;
+  $("pickTitle").textContent = `${mode === "move" ? "Move" : "Copy"} ${n} item${n > 1 ? "s" : ""} to\u2026`;
+  $("pickOk").textContent = mode === "move" ? "Move here" : "Copy here";
+  await pickShow();
+  $("pickDlg").showModal();
+}
+// A folder being moved or copied cannot be a destination (nor anything inside it).
+const blocked = (p) => [...selected.values()].some((e) => e.dir && (p === e.path || p.startsWith(e.path + "/")));
+async function pickShow() {
+  const list = $("pickList");
+  let ents = [];
+  try { ents = (await api("GET", "/api/list", { path: pick.dir })).entries.filter((e) => e.dir && !e.ro); }
+  catch (e) { list.innerHTML = `<div class="off">Cannot list: ${e.message}</div>`; return; }
+  ents.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+  list.innerHTML = "";
+  if (pick.dir !== "/") ents.unshift({ name: "..", up: true });
+  for (const e of ents) {
+    const p = e.up ? pick.dir.replace(/\/[^/]*$/, "") || "/" : join(pick.dir, e.name);
+    const d = document.createElement("div");
+    d.innerHTML = `<span class="icon">&#128193;</span>`; d.append(e.up ? ".. (up)" : e.name);
+    if (!e.up && blocked(p)) { d.className = "off"; d.title = "Selected folders cannot go inside themselves"; }
+    else d.onclick = () => { pick.dir = p; pickShow(); };
+    list.append(d);
+  }
+  if (!ents.length) list.innerHTML = `<div class="off">No folders here</div>`;
+  const c = $("pickCrumbs"); c.innerHTML = "";
+  const mk = (label, path) => { const a = document.createElement("a"); a.href = "#"; a.textContent = label; a.onclick = (ev) => { ev.preventDefault(); pick.dir = path; pickShow(); }; return a; };
+  c.append(mk("SD", "/"));
+  let acc = "";
+  for (const part of pick.dir.split("/").filter(Boolean)) { acc += "/" + part; const s = document.createElement("span"); s.className = "sep"; s.textContent = "/"; c.append(s, mk(part, acc)); }
+  const bad = blocked(pick.dir);
+  $("pickOk").disabled = bad;
+  $("pickOk").title = bad ? "Selected folders cannot go inside themselves" : "";
+}
+$("pickCancel").onclick = () => $("pickDlg").close();
+$("pickNew").onclick = async () => {
+  const n = prompt("New folder name"); if (!n) return;
+  await guard(() => api("POST", "/api/mkdir", { path: join(pick.dir, n) }));
+  pick.dir = join(pick.dir, n); pickShow();
+};
+// "name.ext" -> "name copy.ext", "name copy 2.ext", ... for copies into the same folder
+async function freeName(dir, name) {
+  const taken = new Set((await api("GET", "/api/list", { path: dir })).entries.map((e) => e.name));
+  if (!taken.has(name)) return name;
+  const dot = name.lastIndexOf("."), base = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+  for (let i = 1; ; i++) { const c = `${base} copy${i > 1 ? " " + i : ""}${ext}`; if (!taken.has(c)) return c; }
+}
+$("pickOk").onclick = async () => {
+  const dest = pick.dir, items = [...selected.values()], errs = [];
+  $("pickDlg").close();
+  if (pick.mode === "move") {
+    for (const e of items) {
+      if (e.path.replace(/\/[^/]*$/, "") === dest || (dest === "/" && !e.path.slice(1).includes("/"))) { errs.push(`${e.name}: already in this folder`); continue; }
+      await api("POST", "/api/rename", { from: e.path, to: join(dest, e.name) }).catch((x) => errs.push(`${e.name}: ${x.message}`));
+    }
+  } else {
+    if (!(await confirmInUse(items, "copy"))) return;
+    for (const e of items) {
+      try {
+        const name = await freeName(dest, e.name), to = join(dest, name);
+        const j = await api("POST", "/api/copy", { from: e.path, to });
+        const x = addXfer(to, 0, "copy"); x.state = "queued"; x.job = j.job;
+        copies.push(x);
+      } catch (x) { errs.push(`${e.name}: ${x.message}`); }
+    }
+    pollCopies();
+  }
+  selected.clear(); refresh();
+  if (errs.length) alert(errs.join("\n"));
+};
+// Copies run on the Switch; follow their progress.
+const copies = [];
+let polling = false;
+async function pollCopies() {
+  if (polling) return; polling = true;
+  while (copies.some((x) => x.state === "run" || x.state === "queued")) {
+    try {
+      const jobs = (await api("GET", "/api/jobs", {})).jobs;
+      for (const x of copies) {
+        const j = jobs.find((j) => j.id === x.job);
+        if (!j || (x.state !== "run" && x.state !== "queued")) continue;
+        if (j.state === "running" && x.state === "queued") { x.state = "run"; x.t0 = performance.now(); }
+        x.size = j.total; x.done = j.done;
+        if (j.state === "done" && x.up === "sum") { x.state = "done"; x.t1 = performance.now(); x.done = x.size; x.sha = j.sha256; x.el.onclick = () => showSum(x); showSum(x); continue; }
+        if (j.state === "done") { x.state = "done"; x.t1 = performance.now(); x.done = x.size; refresh(); }
+        if (j.state === "failed") {
+          const c = j.error === "cancelled"; x.state = c ? "cancelled" : "failed"; x.t1 = performance.now();
+          x.error = c ? "Cancelled" : x.up === "sum" ? j.error : "Failed: " + j.error;
+          if (x.up !== "sum") refresh();
+        }
+      }
+    } catch (e) {}
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  polling = false;
+}
+
+// Checksum: the Switch reads the file and works out its SHA-256 (a job, like
+// a copy); the result opens in a box where it can be copied.
+async function checksum(p, name, size) {
+  let j;
+  try { j = await api("POST", "/api/checksum", { path: p }); } catch (e) { alert(e.message); return; }
+  const x = addXfer(name, size, "sum"); x.state = "queued"; x.job = j.job; x.name = name;
+  copies.push(x); pollCopies();
+}
+function showSum(x) {
+  $("sumTitle").textContent = x.name;
+  $("sumOut").value = x.sha;
+  $("sumCopy").textContent = "Copy checksum";
+  if (!$("sumDlg").open) $("sumDlg").showModal();
+  fitSum();
+}
+// The checksum box grows to as many lines as the checksum wraps onto.
+function fitSum() { const o = $("sumOut"); o.style.height = "auto"; o.style.height = o.scrollHeight + o.offsetHeight - o.clientHeight + "px"; }
+window.addEventListener("resize", () => { if ($("sumDlg").open) fitSum(); });
+$("sumCopy").onclick = async () => {
+  // Pages on http (like this one) have no clipboard API, so copy the selection.
+  const o = $("sumOut"); o.focus(); o.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) {}
+  if (!ok && navigator.clipboard) ok = await navigator.clipboard.writeText(o.value).then(() => true, () => false);
+  $("sumCopy").textContent = ok ? "Copied" : "Press Ctrl+C or \u2318C to copy";
+};
+$("sumOut").onclick = () => $("sumOut").select();
+$("sumClose").onclick = () => $("sumDlg").close();
+$("sumDlg").addEventListener("click", (e) => { if (e.target === $("sumDlg")) $("sumDlg").close(); });
+
+// ---------------------------------------------------------------- help
+{
+  const c = `python3 sw2xfer.py --host ${location.hostname} --port ${location.port || 80}`;
+  $("helpCmds").textContent = [
+    "# upload a file or folder to the Switch",
+    `${c} upload /SourceFileOrFolder /DestinationPath`,
+    "# download a file or folder from the Switch",
+    `${c} download /SourceFileOrFolder /DestinationPath`,
+    "",
+    "# several sources at once: the last path is the destination",
+    `${c} upload game.iso MyFolder /roms/ps2`,
+    `${c} download /roms/ps2/game.iso /roms/ps2/Saves ~/Downloads`,
+    "",
+    "# files already there: you are asked once (Overwrite all, Skip all, Cancel transfer),",
+    "# or decide ahead of time:",
+    `${c} upload MyFolder /roms --overwrite-existing`,
+    `${c} upload MyFolder /roms --skip-existing`,
+    "",
+    "# list, make, delete, rename",
+    `${c} ls /path`,
+    `${c} mkdir /path/new`,
+    `${c} rm -r /path/old`,
+    `${c} mv /path/a /path/b`,
+    "",
+    "# SHA-256 checksum of a file on the Switch",
+    `${c} checksum /path/file`,
+    "",
+    "# cancel every transfer and copy (any device)",
+    `${c} cancel`,
+  ].join("\n");
+  $("help").onclick = () => $("helpDlg").showModal();
+  $("helpClose").onclick = () => $("helpDlg").close();
+  $("helpDlg").addEventListener("click", (e) => { if (e.target === $("helpDlg")) $("helpDlg").close(); });
+}
+$("logout").onclick = async () => { await fetch("/api/logout", { method: "POST" }).catch(() => {}); location.reload(); };
+// The login box cannot be dismissed with Esc: nothing works without it.
+$("loginDlg").addEventListener("cancel", (e) => e.preventDefault());
+api("GET", "/api/info", {}).then((j) => {
+  gotInfo(j); crumbs();
+  $("logout").hidden = !j.auth;
+  document.querySelectorAll(".ftpHost").forEach((e) => { e.textContent = location.hostname; });
+  if (j.ftp) document.querySelectorAll(".ftpPort").forEach((e) => { e.textContent = j.ftp; });
+  else $("ftpHelp").textContent = "FTP is not available right now: port 6700 is in use on the Switch.";
+}).catch(() => {});
+refresh();
+</script>
+</body>
+</html>

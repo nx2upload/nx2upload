@@ -35,7 +35,7 @@ RSA keys can be used to encrypt, decrypt, sign and verify data.
 #ifndef NO_RSA
 
 #if FIPS_VERSION3_GE(2,0,0)
-       #ifdef USE_WINDOWS_API
+       #if defined(USE_WINDOWS_API) && defined(_MSC_VER)
                #pragma code_seg(".fipsA$j")
                #pragma const_seg(".fipsB$j")
        #endif
@@ -92,7 +92,6 @@ RSA keys can be used to encrypt, decrypt, sign and verify data.
  * RSA_LOW_MEM:             Non-CRT private ops, less memory        default: off
  * WC_RSA_NONBLOCK:         Non-blocking RSA operations             default: off
  * WC_RSA_NONBLOCK_TIME:    Time-based non-blocking RSA             default: off
- * WOLFSSL_MP_INVMOD_CONSTANT_TIME: Constant-time modular inverse  default: off
  * WC_RSA_NO_FERMAT_CHECK:  Skip Fermat factorization check on     default: off
  *                           key generation (p and q closeness)
  *
@@ -116,6 +115,7 @@ RSA keys can be used to encrypt, decrypt, sign and verify data.
  * WOLFSSL_AFALG_XILINX_RSA: AF_ALG Xilinx RSA acceleration        default: off
  * WOLFSSL_SE050_NO_RSA:    Disable SE050 RSA                       default: off
  * WOLFSSL_XILINX_CRYPT:    Xilinx crypto RSA acceleration          default: off
+ * WOLFSSL_NO_RSA_SW:       No software RSA, hardware only          default: off
  */
 
 
@@ -137,6 +137,21 @@ RSA keys can be used to encrypt, decrypt, sign and verify data.
     {
         return 0;
     }
+#endif
+
+/* The software padding generation (and with it the OAEP/PSS mask generation
+ * and un-padding helpers) is only reachable when an RSA operation can fall
+ * through to the software implementation. WOLFSSL_NO_RSA_SW removes that
+ * fall-through, so drop the padding layer too - apart from the PKCS#1 v1.5
+ * un-pad helper, which the SE050 verify path calls to hand the decoded
+ * DigestInfo back to the caller.
+ *
+ * RSA-PSS is the exception: neither backend serves wolfCrypt's PSS interface,
+ * which hands over a pre-computed digest (the SE050 API hashes the input
+ * itself), so a build that
+ * enables RSA-PSS keeps the whole padding layer. */
+#if defined(WOLFSSL_NO_RSA_SW) && !defined(WC_RSA_PSS)
+    #define WOLFSSL_NO_RSA_SW_PAD
 #endif
 
 enum {
@@ -269,16 +284,17 @@ RsaKey* wc_NewRsaKey_Label(const char* label, void* heap, int devId,
 int wc_DeleteRsaKey(RsaKey* key, RsaKey** key_p)
 {
     void* heap;
+    int ret;
     if (key == NULL) {
         return BAD_FUNC_ARG;
     }
     heap = key->heap;
-    wc_FreeRsaKey(key);
+    ret = wc_FreeRsaKey(key);
     XFREE(key, heap, DYNAMIC_TYPE_RSA);
     if (key_p != NULL) {
         *key_p = NULL;
     }
-    return 0;
+    return ret;
 }
 #endif /* !WC_NO_CONSTRUCTORS */
 
@@ -532,83 +548,7 @@ int wc_InitRsaHw(RsaKey* key)
     return 0;
 } /* WOLFSSL_XILINX_CRYPT*/
 
-#elif defined(WOLFSSL_CRYPTOCELL)
-
-int wc_InitRsaHw(RsaKey* key)
-{
-    CRYSError_t ret = 0;
-    byte e[3];
-    word32 eSz = sizeof(e);
-    byte n[256];
-    word32 nSz = sizeof(n);
-    byte d[256];
-    word32 dSz = sizeof(d);
-    byte p[128];
-    word32 pSz = sizeof(p);
-    byte q[128];
-    word32 qSz = sizeof(q);
-
-    if (key == NULL) {
-        return BAD_FUNC_ARG;
-    }
-
-    ret = wc_RsaExportKey(key, e, &eSz, n, &nSz, d, &dSz, p, &pSz, q, &qSz);
-    if (ret != 0)
-        return MP_READ_E;
-
-    ret = CRYS_RSA_Build_PubKey(&key->ctx.pubKey, e, eSz, n, nSz);
-    if (ret != SA_SILIB_RET_OK){
-        WOLFSSL_MSG("CRYS_RSA_Build_PubKey failed");
-        return ret;
-    }
-
-    ret =  CRYS_RSA_Build_PrivKey(&key->ctx.privKey, d, dSz, e, eSz, n, nSz);
-
-    if (ret != SA_SILIB_RET_OK){
-        WOLFSSL_MSG("CRYS_RSA_Build_PrivKey failed");
-        return ret;
-    }
-    key->type = RSA_PRIVATE;
-    return 0;
-}
-
-static int cc310_RSA_GenerateKeyPair(RsaKey* key, int size, long e)
-{
-    CRYSError_t             ret = 0;
-    CRYS_RSAKGData_t        KeyGenData;
-    CRYS_RSAKGFipsContext_t FipsCtx;
-    byte ex[3];
-    word16 eSz = sizeof(ex);
-    byte n[256];
-    word16 nSz = sizeof(n);
-
-    ret = CRYS_RSA_KG_GenerateKeyPair(&wc_rndState,
-                        wc_rndGenVectFunc,
-                        (byte*)&e,
-                        3*sizeof(byte),
-                        size,
-                        &key->ctx.privKey,
-                        &key->ctx.pubKey,
-                        &KeyGenData,
-                        &FipsCtx);
-
-    if (ret != SA_SILIB_RET_OK){
-        WOLFSSL_MSG("CRYS_RSA_KG_GenerateKeyPair failed");
-        return ret;
-    }
-
-    ret = CRYS_RSA_Get_PubKey(&key->ctx.pubKey, ex, &eSz, n, &nSz);
-    if (ret != SA_SILIB_RET_OK){
-        WOLFSSL_MSG("CRYS_RSA_Get_PubKey failed");
-        return ret;
-    }
-    ret = wc_RsaPublicKeyDecodeRaw(n, nSz, ex, eSz, key);
-
-    key->type = RSA_PRIVATE;
-
-    return ret;
-}
-#endif /* WOLFSSL_CRYPTOCELL */
+#endif /* WOLFSSL_XILINX_CRYPT */
 
 #if defined(WOLFSSL_SE050) && !defined(WOLFSSL_SE050_NO_RSA)
 /* Use specified hardware key ID with RsaKey operations. Unlike devId,
@@ -647,6 +587,20 @@ int wc_RsaGetKeyId(RsaKey* key, word32* keyId)
 }
 #endif /* WOLFSSL_SE050 */
 
+#ifndef WOLFSSL_RSA_PUBLIC_ONLY
+static void RsaForceZeroPriv(RsaKey* key)
+{
+#if defined(WOLFSSL_KEY_GEN) || defined(OPENSSL_EXTRA) || !defined(RSA_LOW_MEM)
+    mp_forcezero(&key->u);
+    mp_forcezero(&key->dQ);
+    mp_forcezero(&key->dP);
+#endif
+    mp_forcezero(&key->q);
+    mp_forcezero(&key->p);
+    mp_forcezero(&key->d);
+}
+#endif
+
 int wc_FreeRsaKey(RsaKey* key)
 {
     int ret = 0;
@@ -660,14 +614,12 @@ int wc_FreeRsaKey(RsaKey* key)
     if (key->devId != INVALID_DEVID)
     #endif
     {
-        ret = wc_CryptoCb_Free(key->devId, WC_ALGO_TYPE_PK,
-                               WC_PK_TYPE_RSA, 0, key);
-        /* If callback wants standard free, it returns CRYPTOCB_UNAVAILABLE.
-         * Otherwise assume the callback handled cleanup. */
-        if (ret != WC_NO_ERR_TRACE(CRYPTOCB_UNAVAILABLE))
-            return ret;
-        /* fall-through to software cleanup */
-        ret = 0;
+        int cbRet = wc_CryptoCb_Free(key->devId, WC_ALGO_TYPE_PK,
+                                     WC_PK_TYPE_RSA, 0, key);
+        /* Keep the device status but always run the software cleanup below,
+         * since private key fields may still hold data. */
+        if (cbRet != WC_NO_ERR_TRACE(CRYPTOCB_UNAVAILABLE))
+            ret = cbRet;
     }
 #endif /* WOLF_CRYPTO_CB && WOLF_CRYPTO_CB_FREE */
 
@@ -682,17 +634,8 @@ int wc_FreeRsaKey(RsaKey* key)
 #endif
 
 #ifndef WOLFSSL_RSA_PUBLIC_ONLY
-    /* Forcezero all private key fields that are present in this build
-     * configuration, since they may contain residual sensitive data even when
-     * key->type is not RSA_PRIVATE (e.g., after a partial key decode failure). */
-#if defined(WOLFSSL_KEY_GEN) || defined(OPENSSL_EXTRA) || !defined(RSA_LOW_MEM)
-    mp_forcezero(&key->u);
-    mp_forcezero(&key->dQ);
-    mp_forcezero(&key->dP);
-#endif
-    mp_forcezero(&key->q);
-    mp_forcezero(&key->p);
-    mp_forcezero(&key->d);
+    /* Private fields may hold residue even when type is not RSA_PRIVATE. */
+    RsaForceZeroPriv(key);
 #endif /* WOLFSSL_RSA_PUBLIC_ONLY */
 
     /* public part */
@@ -732,6 +675,17 @@ int wc_FreeRsaKey(RsaKey* key)
 #endif
     return ret;
 }
+
+#if defined(WOLFSSL_RSA_KEY_CHECK) || \
+    (defined(WOLFSSL_KEY_GEN) && !defined(WOLFSSL_RSA_PUBLIC_ONLY))
+/* r = |p - q|, without relying on signed math support. */
+WC_MAYBE_UNUSED static int RsaAbsDiffPQ(mp_int* p, mp_int* q, mp_int* r)
+{
+    if (mp_cmp(p, q) == MP_LT)
+        return mp_sub(q, p, r);
+    return mp_sub(p, q, r);
+}
+#endif
 
 #ifdef WOLFSSL_RSA_KEY_CHECK
 /* Check the pair-wise consistency of the RSA key. */
@@ -962,7 +916,7 @@ int wc_CheckRsaKey(RsaKey* key)
      *  ~= 2^(bit count of n)^(1/4) + 32) = 2^((bit count of n)/4 + 32)
      */
     if (ret == 0) {
-        ret = mp_sub(&key->p, &key->q, tmp);
+        ret = RsaAbsDiffPQ(&key->p, &key->q, tmp);
     }
     if (ret == 0) {
         if (mp_count_bits(tmp) <= (mp_count_bits(&key->n) / 4 + 32)) {
@@ -1050,7 +1004,10 @@ int wc_CheckRsaKey(RsaKey* key)
     mp_forcezero(tmp);
 
     if ((rng != NULL) && (rng != key->rng)) {
-        wc_FreeRng(rng);
+        /* A failed DRBG wipe outranks the check's result. */
+        int free_ret = wc_FreeRng(rng);
+        if (free_ret != 0)
+            ret = free_ret;
 #ifdef WOLFSSL_SMALL_STACK
         XFREE(rng, NULL, DYNAMIC_TYPE_RNG);
 #endif
@@ -1065,7 +1022,8 @@ int wc_CheckRsaKey(RsaKey* key)
 #endif /* WOLFSSL_RSA_KEY_CHECK */
 
 
-#if !defined(WC_NO_RSA_OAEP) || defined(WC_RSA_PSS)
+#if (!defined(WC_NO_RSA_OAEP) || defined(WC_RSA_PSS)) && \
+    !defined(WOLFSSL_NO_RSA_SW_PAD)
 /* Uses MGF1 standard as a mask generation function
    hType: hash type used
    seed:  seed to use for generating mask
@@ -1154,6 +1112,19 @@ static int RsaMGF1(enum wc_HashType hType, byte* seed, word32 seedSz,
     }
 #endif
 
+#ifdef WOLFSSL_CHECK_MEM_ZERO
+#if defined(WOLFSSL_SMALL_STACK) && !defined(WOLFSSL_NO_MALLOC)
+    if (tmpF) {
+        wc_MemZero_Add("RsaMGF1 tmp", tmp, tmpSz);
+    }
+    else {
+        wc_MemZero_Add("RsaMGF1 tmpA", tmpA, sizeof(tmpA));
+    }
+#else
+    wc_MemZero_Add("RsaMGF1 tmp", tmp, sizeof(tmp));
+#endif
+#endif
+
     do {
         int i = 0;
         XMEMCPY(tmp, seed, seedSz);
@@ -1174,6 +1145,26 @@ static int RsaMGF1(enum wc_HashType hType, byte* seed, word32 seedSz,
         ret = wc_Hash(hType, tmp, (seedSz + 4), tmp, tmpSz);
 #endif
         if (ret != 0) {
+            /* tmp holds the OAEP seed (ISO/IEC 19790:2012 7.9.7). */
+#if defined(WOLFSSL_SMALL_STACK) && !defined(WOLFSSL_NO_MALLOC)
+            if (tmpF) {
+                ForceZero(tmp, tmpSz);
+            }
+            else {
+                ForceZero(tmpA, sizeof(tmpA));
+            }
+#else
+            ForceZero(tmp, sizeof(tmp));
+#endif
+#ifdef WOLFSSL_CHECK_MEM_ZERO
+#if defined(WOLFSSL_SMALL_STACK) && !defined(WOLFSSL_NO_MALLOC)
+            if (!tmpF) {
+                wc_MemZero_Check(tmpA, sizeof(tmpA));
+            }
+#else
+            wc_MemZero_Check(tmp, sizeof(tmp));
+#endif
+#endif
             /* check for if dynamic memory was needed, then free */
 #ifdef WOLFSSL_SMALL_STACK_CACHE
             wc_HashFree(hash, hType);
@@ -1192,6 +1183,26 @@ static int RsaMGF1(enum wc_HashType hType, byte* seed, word32 seedSz,
         }
         counter++;
     } while (idx < outSz);
+    /* tmp holds the OAEP seed (ISO/IEC 19790:2012 7.9.7). */
+#if defined(WOLFSSL_SMALL_STACK) && !defined(WOLFSSL_NO_MALLOC)
+    if (tmpF) {
+        ForceZero(tmp, tmpSz);
+    }
+    else {
+        ForceZero(tmpA, sizeof(tmpA));
+    }
+#else
+    ForceZero(tmp, sizeof(tmp));
+#endif
+#ifdef WOLFSSL_CHECK_MEM_ZERO
+#if defined(WOLFSSL_SMALL_STACK) && !defined(WOLFSSL_NO_MALLOC)
+    if (!tmpF) {
+        wc_MemZero_Check(tmpA, sizeof(tmpA));
+    }
+#else
+    wc_MemZero_Check(tmp, sizeof(tmp));
+#endif
+#endif
 #if defined(WOLFSSL_SMALL_STACK) && !defined(WOLFSSL_NO_MALLOC)
     /* check for if dynamic memory was needed, then free */
     if (tmpF) {
@@ -1361,11 +1372,11 @@ static int RsaMGF(int type, byte* seed, word32 seedSz, byte* out,
 
     return ret;
 }
-#endif /* !WC_NO_RSA_OAEP || WC_RSA_PSS */
+#endif /* (!WC_NO_RSA_OAEP || WC_RSA_PSS) && !WOLFSSL_NO_RSA_SW_PAD */
 
 
 /* Padding */
-#ifndef WOLFSSL_RSA_VERIFY_ONLY
+#if !defined(WOLFSSL_RSA_VERIFY_ONLY) && !defined(WOLFSSL_NO_RSA_SW_PAD)
 #ifndef WC_NO_RNG
 #ifndef WC_NO_RSA_OAEP
 static int RsaPad_OAEP(const byte* input, word32 inputLen, byte* pkcsBlock,
@@ -1465,10 +1476,17 @@ static int RsaPad_OAEP(const byte* input, word32 inputLen, byte* pkcsBlock,
     idx = idx - hLen + 1;
     XMEMCPY(pkcsBlock + idx, lHash, hLen);
 
+#ifdef WOLFSSL_CHECK_MEM_ZERO
+    wc_MemZero_Add("Pad OAEP seed", seed, hLen);
+#endif
     /* generate random seed */
     if ((ret = wc_RNG_GenerateBlock(rng, seed, hLen)) != 0) {
             WC_FREE_VAR_EX(lHash, heap, DYNAMIC_TYPE_RSA_BUFFER);
             ForceZero(seed, hLen);
+#if defined(WOLFSSL_CHECK_MEM_ZERO) && \
+    (!defined(WOLFSSL_SMALL_STACK) || defined(WOLFSSL_NO_MALLOC))
+            wc_MemZero_Check(seed, hLen);
+#endif
             WC_FREE_VAR_EX(seed, heap, DYNAMIC_TYPE_RSA_BUFFER);
         return ret;
     }
@@ -1485,21 +1503,43 @@ static int RsaPad_OAEP(const byte* input, word32 inputLen, byte* pkcsBlock,
     }
 #else
     if (pkcsBlockLen - hLen - 1 > sizeof(dbMask)) {
+        ForceZero(seed, hLen);
+    #ifdef WOLFSSL_CHECK_MEM_ZERO
+        wc_MemZero_Check(seed, hLen);
+    #endif
         return MEMORY_E;
     }
 #endif
     XMEMSET(dbMask, 0, pkcsBlockLen - hLen - 1); /* help static analyzer */
+#ifdef WOLFSSL_CHECK_MEM_ZERO
+    wc_MemZero_Add("Pad OAEP dbMask", dbMask, pkcsBlockLen - hLen - 1);
+#endif
     ret = RsaMGF(mgf, seed, hLen, dbMask, pkcsBlockLen - hLen - 1, heap);
     if (ret != 0) {
+            ForceZero(dbMask, pkcsBlockLen - hLen - 1);
+#if defined(WOLFSSL_CHECK_MEM_ZERO) && \
+    (!defined(WOLFSSL_SMALL_STACK) || defined(WOLFSSL_NO_MALLOC))
+            wc_MemZero_Check(dbMask, pkcsBlockLen - hLen - 1);
+#endif
             WC_FREE_VAR_EX(dbMask, heap, DYNAMIC_TYPE_RSA);
             WC_FREE_VAR_EX(lHash, heap, DYNAMIC_TYPE_RSA_BUFFER);
             ForceZero(seed, hLen);
+#if defined(WOLFSSL_CHECK_MEM_ZERO) && \
+    (!defined(WOLFSSL_SMALL_STACK) || defined(WOLFSSL_NO_MALLOC))
+            wc_MemZero_Check(seed, hLen);
+#endif
             WC_FREE_VAR_EX(seed, heap, DYNAMIC_TYPE_RSA_BUFFER);
         return ret;
     }
 
     xorbuf(pkcsBlock + hLen + 1, dbMask,pkcsBlockLen - hLen - 1);
 
+    /* dbMask is derived from the seed (ISO/IEC 19790:2012 7.9.7). */
+    ForceZero(dbMask, pkcsBlockLen - hLen - 1);
+#if defined(WOLFSSL_CHECK_MEM_ZERO) && \
+    (!defined(WOLFSSL_SMALL_STACK) || defined(WOLFSSL_NO_MALLOC))
+    wc_MemZero_Check(dbMask, pkcsBlockLen - hLen - 1);
+#endif
     WC_FREE_VAR_EX(dbMask, heap, DYNAMIC_TYPE_RSA);
 
     /* create maskedSeed from seedMask */
@@ -1509,16 +1549,16 @@ static int RsaPad_OAEP(const byte* input, word32 inputLen, byte* pkcsBlock,
                                            pkcsBlock + 1, hLen, heap)) != 0) {
             WC_FREE_VAR_EX(lHash, heap, DYNAMIC_TYPE_RSA_BUFFER);
             ForceZero(seed, hLen);
+#if defined(WOLFSSL_CHECK_MEM_ZERO) && \
+    (!defined(WOLFSSL_SMALL_STACK) || defined(WOLFSSL_NO_MALLOC))
+            wc_MemZero_Check(seed, hLen);
+#endif
             WC_FREE_VAR_EX(seed, heap, DYNAMIC_TYPE_RSA_BUFFER);
         return ret;
     }
 
     /* xor created seedMask with seed to make maskedSeed */
     xorbuf(pkcsBlock + 1, seed, hLen);
-#ifdef WOLFSSL_CHECK_MEM_ZERO
-    /* Seed must be zeroized now that it has been used. */
-    wc_MemZero_Add("Pad OAEP seed", seed, hLen);
-#endif
 
     /* Zeroize masking bytes so that padding can't be unmasked. */
     ForceZero(seed, hLen);
@@ -1645,6 +1685,10 @@ static int RsaPad_PSS(const byte* input, word32 inputLen, byte* pkcsBlock,
         if (msg == NULL) {
             return MEMORY_E;
         }
+    #ifdef WOLFSSL_CHECK_MEM_ZERO
+        wc_MemZero_Add("RsaPad_PSS msg", msg,
+            RSA_PSS_PAD_SZ + inputLen + (word32)saltLen);
+    #endif
     #endif
     salt = s = m = msg;
     XMEMSET(m, 0, RSA_PSS_PAD_SZ);
@@ -1667,6 +1711,10 @@ static int RsaPad_PSS(const byte* input, word32 inputLen, byte* pkcsBlock,
         if (msg == NULL) {
             return MEMORY_E;
         }
+    #ifdef WOLFSSL_CHECK_MEM_ZERO
+        wc_MemZero_Add("RsaPad_PSS msg", msg,
+            RSA_PSS_PAD_SZ + inputLen + (word32)saltLen);
+    #endif
     #endif
         m = msg;
     }
@@ -1679,6 +1727,9 @@ static int RsaPad_PSS(const byte* input, word32 inputLen, byte* pkcsBlock,
     XMEMCPY(m, input, inputLen);
     m += inputLen;
     o = 0;
+#ifdef WOLFSSL_CHECK_MEM_ZERO
+    wc_MemZero_Add("RsaPad_PSS salt", salt, sizeof(salt));
+#endif
     if (saltLen > 0) {
         ret = wc_RNG_GenerateBlock(rng, salt, (word32)saltLen);
         if (ret == 0) {
@@ -1708,9 +1759,19 @@ static int RsaPad_PSS(const byte* input, word32 inputLen, byte* pkcsBlock,
         xorbuf(m, salt + o, (word32)saltLen);
     }
 
+#if !defined(WOLFSSL_PSS_LONG_SALT) && !defined(WOLFSSL_PSS_SALT_LEN_DISCOVER)
+    ForceZero(salt, sizeof(salt));
+#ifdef WOLFSSL_CHECK_MEM_ZERO
+    wc_MemZero_Check(salt, sizeof(salt));
+#endif
+#endif
 #if !defined(WOLFSSL_NO_MALLOC) || defined(WOLFSSL_STATIC_MEMORY)
-    /* msg is always not NULL as we bail on allocation failure */
-    XFREE(msg, heap, DYNAMIC_TYPE_RSA_BUFFER);
+    if (msg != NULL) {
+        ForceZero(msg, RSA_PSS_PAD_SZ + inputLen + (word32)saltLen);
+        XFREE(msg, heap, DYNAMIC_TYPE_RSA_BUFFER);
+    }
+#else
+    ForceZero(msg, RSA_PSS_PAD_SZ + inputLen + (word32)saltLen);
 #endif
     return ret;
 }
@@ -1725,7 +1786,8 @@ static int RsaPad(const byte* input, word32 inputLen, byte* pkcsBlock,
         return BAD_FUNC_ARG;
     }
 
-    if (pkcsBlockLen - RSA_MIN_PAD_SZ < inputLen) {
+    if (pkcsBlockLen < RSA_MIN_PAD_SZ ||
+            inputLen > pkcsBlockLen - RSA_MIN_PAD_SZ) {
         WOLFSSL_MSG("RsaPad error, invalid length");
         return RSA_PAD_E;
     }
@@ -1843,11 +1905,12 @@ int wc_RsaPad_ex(const byte* input, word32 inputLen, byte* pkcsBlock,
 
     return ret;
 }
-#endif /* WOLFSSL_RSA_VERIFY_ONLY */
+#endif /* !WOLFSSL_RSA_VERIFY_ONLY && !WOLFSSL_NO_RSA_SW_PAD */
 
 
 /* UnPadding */
-#if !defined(WC_NO_RSA_OAEP) && !defined(NO_HASH_WRAPPER)
+#if !defined(WC_NO_RSA_OAEP) && !defined(NO_HASH_WRAPPER) && \
+    !defined(WOLFSSL_NO_RSA_SW_PAD)
 /* UnPad plaintext, set start to *output, return length of plaintext,
  * < 0 on error */
 static int RsaUnPad_OAEP(byte *pkcsBlock, unsigned int pkcsBlockLen,
@@ -1859,7 +1922,12 @@ static int RsaUnPad_OAEP(byte *pkcsBlock, unsigned int pkcsBlockLen,
     byte h[WC_MAX_DIGEST_SIZE]; /* max digest size */
     word32 idx;
     word32 i;
-    volatile word32 inc;
+    word32 first;
+    word32 sepIdx;
+    word32 sepVal;
+    volatile word32 byteVal;
+    volatile word32 nzMask;
+    volatile word32 pastSep;
 
 #if defined(WOLFSSL_SMALL_STACK) && !defined(WOLFSSL_NO_MALLOC)
     byte* tmp  = NULL;
@@ -1871,6 +1939,12 @@ static int RsaUnPad_OAEP(byte *pkcsBlock, unsigned int pkcsBlockLen,
     if (optLabel == NULL && labelLen > 0) {
         return BUFFER_E;
     }
+#if !defined(WOLFSSL_SMALL_STACK) || defined(WOLFSSL_NO_MALLOC)
+    /* tmp holds a whole block and on stack is sized for RSA_MAX_SIZE. */
+    if (pkcsBlockLen > RSA_MAX_SIZE/8) {
+        return BAD_FUNC_ARG;
+    }
+#endif
 
     ret = wc_HashGetDigestSize(hType);
     if ((ret < 0) || (pkcsBlockLen < (2 * (word32)ret + 2))) {
@@ -1893,6 +1967,11 @@ static int RsaUnPad_OAEP(byte *pkcsBlock, unsigned int pkcsBlockLen,
     ret = RsaMGF(mgf, (byte*)(pkcsBlock + (hLen + 1)),
                  pkcsBlockLen - hLen - 1, tmp, hLen, heap);
     if (ret != 0) {
+        ForceZero(tmp, pkcsBlockLen);
+#if defined(WOLFSSL_CHECK_MEM_ZERO) && \
+    (!defined(WOLFSSL_SMALL_STACK) || defined(WOLFSSL_NO_MALLOC))
+        wc_MemZero_Check(tmp, pkcsBlockLen);
+#endif
         WC_FREE_VAR_EX(tmp, heap, DYNAMIC_TYPE_RSA_BUFFER);
         return ret;
     }
@@ -1903,12 +1982,12 @@ static int RsaUnPad_OAEP(byte *pkcsBlock, unsigned int pkcsBlockLen,
     /* get dbMask value */
     ret = RsaMGF(mgf, tmp, hLen, tmp + hLen, pkcsBlockLen - hLen - 1, heap);
     if (ret != 0) {
-        ForceZero(tmp, hLen);
-#ifdef WOLFSSL_SMALL_STACK
-        XFREE(tmp, heap, DYNAMIC_TYPE_RSA_BUFFER);
-#elif defined(WOLFSSL_CHECK_MEM_ZERO)
-        wc_MemZero_Check(tmp, hLen);
+        ForceZero(tmp, pkcsBlockLen);
+#if defined(WOLFSSL_CHECK_MEM_ZERO) && \
+    (!defined(WOLFSSL_SMALL_STACK) || defined(WOLFSSL_NO_MALLOC))
+        wc_MemZero_Check(tmp, pkcsBlockLen);
 #endif
+        WC_FREE_VAR_EX(tmp, heap, DYNAMIC_TYPE_RSA_BUFFER);
         return ret;
     }
 
@@ -1916,22 +1995,42 @@ static int RsaUnPad_OAEP(byte *pkcsBlock, unsigned int pkcsBlockLen,
     xorbuf(pkcsBlock + hLen + 1, tmp + hLen, pkcsBlockLen - hLen - 1);
 
     ForceZero(tmp, pkcsBlockLen);
-#ifdef WOLFSSL_SMALL_STACK
-    /* done with use of tmp buffer */
-    XFREE(tmp, heap, DYNAMIC_TYPE_RSA_BUFFER);
-#elif defined(WOLFSSL_CHECK_MEM_ZERO)
+#if defined(WOLFSSL_CHECK_MEM_ZERO) && \
+    (!defined(WOLFSSL_SMALL_STACK) || defined(WOLFSSL_NO_MALLOC))
     wc_MemZero_Check(tmp, pkcsBlockLen);
 #endif
+    WC_FREE_VAR_EX(tmp, heap, DYNAMIC_TYPE_RSA_BUFFER);
 
-    /* advance idx to index of PS and msg separator, account for PS size of 0*/
-    idx = hLen + 1 + hLen;
-    /* Don't reveal length of message: look at every byte. */
-    inc = 1;
-    for (i = hLen + 1 + hLen; i < pkcsBlockLen - 1; i++) {
-        /* Looking for non-zero byte. */
-        inc &= 1 - (((word32)0 - pkcsBlock[i]) >> 31);
-        idx += inc;
+    /* Find the separator: the first non-zero byte after lHash and PS.
+     * Don't reveal length of message: look at every byte, and record the
+     * separator's index and value with masks. Loading the separator by index
+     * afterwards would put its position on the address bus.
+     * The byte and the per-byte mask go through volatiles so the compiler
+     * can't tell the byte is less than 256 or that the mask is either 0 or all
+     * ones. Otherwise it may turn the masking back into a branch on whether
+     * the byte is zero (seen with Clang on PowerPC and Thumb-1). */
+    sepIdx = 0;
+    sepVal = 0;
+    pastSep = 0;
+    for (i = hLen + 1 + hLen; i < pkcsBlockLen; i++) {
+        word32 b;
+
+        byteVal = pkcsBlock[i];
+        b = byteVal;
+        /* All ones when byte is non-zero. */
+        nzMask = (word32)0 - (((word32)0 - b) >> 31);
+        /* All ones only at the first non-zero byte. */
+        first = nzMask & ~pastSep;
+        sepIdx |= first & i;
+        sepVal |= first & b;
+        pastSep |= nzMask;
     }
+    /* The volatiles hold the last decoded byte - plaintext - and whether it
+     * is zero. Clear them before any return so no copy outlives the block. */
+    byteVal = 0;
+    nzMask = 0;
+    /* No non-zero byte leaves sepVal as 0, which fails the check below. */
+    idx = sepIdx + 1;
 
     /* create hash of label for comparison with hash sent */
     ret = wc_Hash(hType, optLabel, labelLen, h, hLen);
@@ -1947,11 +2046,13 @@ static int RsaUnPad_OAEP(byte *pkcsBlock, unsigned int pkcsBlockLen,
      */
     {
         volatile int c = ConstantCompare(pkcsBlock + hLen + 1, h, (int)hLen);
-        c = c + (pkcsBlock[idx++] ^ 0x01); /* separator value is 0x01 */
+        c = c + (int)(sepVal ^ 0x01);      /* separator value is 0x01 */
         c = c + (pkcsBlock[0]     ^ 0x00); /* Y, the first value, should be 0 */
 
         /* Return 0 data length on error. */
         idx = ctMaskSelWord32(ctMaskEq(c, 0), idx, pkcsBlockLen);
+        /* c mixed in the decrypted Y byte. */
+        c = 0;
     }
 
     /* adjust pointer to correct location in array and return size of M */
@@ -2201,6 +2302,11 @@ static int RsaUnPad(const byte *pkcsBlock, unsigned int pkcsBlockLen,
         *output = (const byte *)(pkcsBlock + i);
         invalidMask = (int)-1 + (int)(inv >> 7);
         ret = invalidMask & ((int)pkcsBlockLen - i);
+        /* Which padding check failed is not left behind. */
+        pastSep = 0;
+        invalid = 0;
+        minPad = 0;
+        invalidMask = 0;
     }
 #endif
 
@@ -2225,7 +2331,7 @@ int wc_RsaUnPad_ex(byte* pkcsBlock, word32 pkcsBlockLen, byte** out,
                            padValue);
             break;
 
-    #ifndef WC_NO_RSA_OAEP
+    #if !defined(WC_NO_RSA_OAEP) && !defined(WOLFSSL_NO_RSA_SW_PAD)
         case WC_RSA_OAEP_PAD:
             WOLFSSL_MSG("wolfSSL Using RSA OAEP un-padding");
             ret = RsaUnPad_OAEP((byte*)pkcsBlock, pkcsBlockLen, out,
@@ -2855,7 +2961,7 @@ static int wc_RsaFunctionSync(const byte* in, word32 inLen, byte* out,
 }
 
 #else
-#ifndef WOLF_CRYPTO_CB_ONLY_RSA
+#if !defined(WOLF_CRYPTO_CB_ONLY_RSA) && !defined(WOLFSSL_NO_RSA_SW)
 #ifdef WOLFSSL_HAVE_SP_RSA
 static int RsaFunction_SP(const byte* in, word32 inLen, byte* out,
     word32* outLen, int type, RsaKey* key, WC_RNG* rng)
@@ -3340,7 +3446,7 @@ static int wc_RsaFunctionSync(const byte* in, word32 inLen, byte* out,
     return RsaFunctionSync(in, inLen, out, outLen, type, key, rng);
 #endif /* WOLFSSL_SP_MATH */
 } /* wc_RsaFunctionSync */
-#endif /* WOLF_CRYPTO_CB_ONLY_RSA */
+#endif /* !WOLF_CRYPTO_CB_ONLY_RSA && !WOLFSSL_NO_RSA_SW */
 #endif
 
 #if defined(WOLFSSL_ASYNC_CRYPT) && defined(WC_ASYNC_ENABLE_RSA)
@@ -3483,7 +3589,12 @@ int wc_RsaDirect(const byte* in, word32 inLen, byte* out, word32* outSz,
             key->dataLen = *outSz;
 
             ret = wc_RsaFunction(in, inLen, out, &key->dataLen, type, key, rng);
-            if (ret >= 0 || ret == WC_NO_ERR_TRACE(WC_PENDING_E)) {
+            if (ret >= 0
+#if defined(WOLFSSL_ASYNC_CRYPT) && (defined(WOLFSSL_ASYNC_CRYPT_SW) || \
+    defined(HAVE_INTEL_QA) || defined(HAVE_CAVIUM))
+                || ret == WC_NO_ERR_TRACE(WC_PENDING_E)
+#endif
+                ) {
                 key->state = (type == RSA_PRIVATE_ENCRYPT ||
                     type == RSA_PUBLIC_ENCRYPT) ? RSA_STATE_ENCRYPT_RES:
                                                   RSA_STATE_DECRYPT_RES;
@@ -3520,102 +3631,8 @@ int wc_RsaDirect(const byte* in, word32 inLen, byte* out, word32* outSz,
 #endif /* WC_RSA_DIRECT || WC_RSA_NO_PADDING || OPENSSL_EXTRA || \
         * OPENSSL_EXTRA_X509_SMALL */
 
-#if defined(WOLFSSL_CRYPTOCELL)
-static int cc310_RsaPublicEncrypt(const byte* in, word32 inLen, byte* out,
-                            word32 outLen, RsaKey* key)
-{
-    CRYSError_t ret = 0;
-    CRYS_RSAPrimeData_t primeData;
-    int modulusSize = wc_RsaEncryptSize(key);
 
-    /* The out buffer must be at least modulus size bytes long. */
-    if (outLen < modulusSize)
-        return BAD_FUNC_ARG;
-
-    ret = CRYS_RSA_PKCS1v15_Encrypt(&wc_rndState,
-                                    wc_rndGenVectFunc,
-                                    &key->ctx.pubKey,
-                                    &primeData,
-                                    (byte*)in,
-                                    inLen,
-                                    out);
-
-    if (ret != SA_SILIB_RET_OK){
-        WOLFSSL_MSG("CRYS_RSA_PKCS1v15_Encrypt failed");
-        return -1;
-    }
-
-    return modulusSize;
-}
-static int cc310_RsaPublicDecrypt(const byte* in, word32 inLen, byte* out,
-                            word32 outLen, RsaKey* key)
-{
-    CRYSError_t ret = 0;
-    CRYS_RSAPrimeData_t primeData;
-    word16 actualOutLen = outLen;
-
-    ret = CRYS_RSA_PKCS1v15_Decrypt(&key->ctx.privKey,
-                                    &primeData,
-                                    (byte*)in,
-                                    inLen,
-                                    out,
-                                    &actualOutLen);
-
-    if (ret != SA_SILIB_RET_OK){
-        WOLFSSL_MSG("CRYS_RSA_PKCS1v15_Decrypt failed");
-        return -1;
-    }
-    return actualOutLen;
-}
-
-int cc310_RsaSSL_Sign(const byte* in, word32 inLen, byte* out,
-                  word32 outLen, RsaKey* key, CRYS_RSA_HASH_OpMode_t mode)
-{
-    CRYSError_t ret = 0;
-    word16 actualOutLen = outLen*sizeof(byte);
-    CRYS_RSAPrivUserContext_t  contextPrivate;
-
-    ret =  CRYS_RSA_PKCS1v15_Sign(&wc_rndState,
-                wc_rndGenVectFunc,
-                &contextPrivate,
-                &key->ctx.privKey,
-                mode,
-                (byte*)in,
-                inLen,
-                out,
-                &actualOutLen);
-
-    if (ret != SA_SILIB_RET_OK){
-        WOLFSSL_MSG("CRYS_RSA_PKCS1v15_Sign failed");
-        return -1;
-    }
-    return actualOutLen;
-}
-
-int cc310_RsaSSL_Verify(const byte* in, word32 inLen, byte* sig,
-                               RsaKey* key, CRYS_RSA_HASH_OpMode_t mode)
-{
-    CRYSError_t ret = 0;
-    CRYS_RSAPubUserContext_t contextPub;
-
-    /* verify the signature in the sig pointer */
-    ret =  CRYS_RSA_PKCS1v15_Verify(&contextPub,
-                &key->ctx.pubKey,
-                mode,
-                (byte*)in,
-                inLen,
-                sig);
-
-    if (ret != SA_SILIB_RET_OK){
-        WOLFSSL_MSG("CRYS_RSA_PKCS1v15_Verify failed");
-        return -1;
-    }
-
-    return ret;
-}
-#endif /* WOLFSSL_CRYPTOCELL */
-
-#ifndef WOLF_CRYPTO_CB_ONLY_RSA
+#if !defined(WOLF_CRYPTO_CB_ONLY_RSA) && !defined(WOLFSSL_NO_RSA_SW)
 #if !defined(NO_RSA_BOUNDS_CHECK)
 /* Check that 1 < in < n-1. (Requirement of 800-56B.) */
 int RsaFunctionCheckIn(const byte* in, word32 inLen, RsaKey* key,
@@ -3664,13 +3681,15 @@ int RsaFunctionCheckIn(const byte* in, word32 inLen, RsaKey* key,
     return ret;
 }
 #endif /* !NO_RSA_BOUNDS_CHECK */
-#endif /* WOLF_CRYPTO_CB_ONLY_RSA */
+#endif /* !WOLF_CRYPTO_CB_ONLY_RSA && !WOLFSSL_NO_RSA_SW */
 
 static int wc_RsaFunction_ex(const byte* in, word32 inLen, byte* out,
                              word32* outLen, int type, RsaKey* key, WC_RNG* rng,
                              int checkSmallCt)
 {
+#if !defined(WOLFSSL_NO_RSA_SW) || defined(WOLF_CRYPTO_CB)
     int ret = 0;
+#endif
 #if defined(WOLF_CRYPTO_CB) && defined(WOLF_CRYPTO_CB_RSA_PAD)
     RsaPadding padding;
 #endif
@@ -3714,30 +3733,27 @@ static int wc_RsaFunction_ex(const byte* in, word32 inLen, byte* out,
     }
 #endif
 
-#ifdef WOLF_CRYPTO_CB_ONLY_RSA
+#ifdef WOLFSSL_NO_RSA_SW
+    /* No software modular exponentiation is compiled in. The hardware
+     * implementation is driven from RsaPublicEncryptEx()/RsaPrivateDecryptEx()
+     * with the padding it performs itself, so the raw operation offered by
+     * wc_RsaFunction()/wc_RsaDirect() has no provider here. */
+    return NOT_COMPILED_IN;
+#elif defined(WOLF_CRYPTO_CB_ONLY_RSA)
     return NO_VALID_DEVID;
 #else /* !WOLF_CRYPTO_CB_ONLY_RSA */
+    ret = 0;
 
 #if !defined(WOLFSSL_RSA_VERIFY_ONLY) && !defined(TEST_UNPAD_CONSTANT_TIME) && \
     !defined(NO_RSA_BOUNDS_CHECK)
-    if (type == RSA_PRIVATE_DECRYPT &&
-        key->state == RSA_STATE_DECRYPT_EXPTMOD) {
-
+    if (type == RSA_PRIVATE_DECRYPT) {
         ret = RsaFunctionCheckIn(in, inLen, key, checkSmallCt);
-        if (ret != 0) {
-            return ret;
-        }
     }
 #endif /* !WOLFSSL_RSA_VERIFY_ONLY && !TEST_UNPAD_CONSTANT_TIME && \
         * !NO_RSA_BOUNDS_CHECK */
 #if !defined(NO_RSA_BOUNDS_CHECK)
-    if (type == RSA_PUBLIC_DECRYPT &&
-        key->state == RSA_STATE_DECRYPT_EXPTMOD) {
-
+    if (type == RSA_PUBLIC_DECRYPT) {
         ret = RsaFunctionCheckIn(in, inLen, key, checkSmallCt);
-        if (ret != 0) {
-            return ret;
-        }
     }
 #endif
 
@@ -3745,18 +3761,13 @@ static int wc_RsaFunction_ex(const byte* in, word32 inLen, byte* out,
     /* Reject a message outside 1 < m < n-1 before exponentiating.
      * SP 800-56B Rev2 sec 7.1.1 (RSAEP) step 1.  Passed 1 rather than the
      * caller's checkSmallCt: the standard gives no opt-out on this path. */
-    if ((type == RSA_PUBLIC_ENCRYPT || type == RSA_PRIVATE_ENCRYPT) &&
-        key->state == RSA_STATE_ENCRYPT_EXPTMOD) {
-
+    if (type == RSA_PUBLIC_ENCRYPT || type == RSA_PRIVATE_ENCRYPT) {
         ret = RsaFunctionCheckIn(in, inLen, key, 1);
-        if (ret != 0) {
-            return ret;
-        }
     }
 #endif
 
 #if defined(WOLFSSL_ASYNC_CRYPT) && defined(WC_ASYNC_ENABLE_RSA)
-    if (key->asyncDev.marker == WOLFSSL_ASYNC_MARKER_RSA &&
+    if (ret == 0 && key->asyncDev.marker == WOLFSSL_ASYNC_MARKER_RSA &&
                                                         key->n.raw.len > 0) {
         /* wc_RsaFunctionAsync dispatches to the SP nonblock state machine
          * in its compute path when key->nb is attached - wolfAsync_DoSw
@@ -3768,7 +3779,7 @@ static int wc_RsaFunction_ex(const byte* in, word32 inLen, byte* out,
     else
 #endif
 #ifdef WC_RSA_NONBLOCK
-    if (key->nb) {
+    if (ret == 0 && key->nb) {
         /* Direct (non-async) nonblock dispatch - the caller (e.g. wolfcrypt
          * test) drives the loop on MP_WOULDBLOCK directly. Reached when no
          * async marker is set on the key. */
@@ -3776,7 +3787,7 @@ static int wc_RsaFunction_ex(const byte* in, word32 inLen, byte* out,
     }
     else
 #endif
-    {
+    if (ret == 0) {
         ret = wc_RsaFunctionSync(in, inLen, out, outLen, type, key, rng);
     }
 
@@ -3795,7 +3806,7 @@ static int wc_RsaFunction_ex(const byte* in, word32 inLen, byte* out,
         wc_RsaCleanup(key);
     }
     return ret;
-#endif /* !WOLF_CRYPTO_CB_ONLY_RSA */
+#endif /* !WOLFSSL_NO_RSA_SW && !WOLF_CRYPTO_CB_ONLY_RSA */
 }
 
 int wc_RsaFunction(const byte* in, word32 inLen, byte* out,
@@ -3804,6 +3815,143 @@ int wc_RsaFunction(const byte* in, word32 inLen, byte* out,
     /* Always check for ciphertext of 0 or 1. (Shouldn't for OAEP decrypt.) */
     return wc_RsaFunction_ex(in, inLen, out, outLen, type, key, rng, 1);
 }
+
+#if !defined(WOLFSSL_NO_RSA_SW_PAD) || defined(WC_RSA_PSS)
+/* Modulus bits, from the device's size in bytes for a key it holds. */
+static int RsaModulusBits(const RsaKey* key)
+{
+    int bits = mp_count_bits(&key->n);
+
+    if (bits == 0) {
+        bits = wc_RsaEncryptSize(key);
+        bits = (bits > 0) ? bits * WOLFSSL_BIT_SIZE : 0;
+    }
+
+    return bits;
+}
+#endif
+
+#if defined(WOLFSSL_SE050) && !defined(WOLFSSL_SE050_NO_RSA) && \
+    !defined(WC_NO_RSA_OAEP) && !defined(WOLFSSL_NO_RSA_SW_PAD)
+/* The SE050 implements RSAES-OAEP with SHA-1, MGF1-SHA1 and an empty label
+ * only. True when the requested OAEP parameters are exactly those. */
+#define SE050_RSA_OAEP_NATIVE(hash, mgf, labelSz)                \
+    (((hash) == WC_HASH_TYPE_SHA) && ((mgf) == WC_MGF1SHA1) &&   \
+     ((labelSz) == 0))
+
+#ifndef WOLFSSL_RSA_VERIFY_ONLY
+/* RSAES-OAEP encryption with parameters the SE050 cannot apply itself: encode
+ * the message here and have the SE050 perform only the raw RSA public key
+ * operation, so the requested hash, MGF and label are used as asked. */
+static int Se050RsaOaepEncrypt(const byte* in, word32 inLen, byte* out,
+                               word32 outLen, RsaKey* key, int sz,
+                               enum wc_HashType hash, int mgf, byte* label,
+                               word32 labelSz, WC_RNG* rng)
+{
+    int ret;
+
+    /* As for decryption: the OAEP encoding works in RSA_MAX_SIZE buffers. */
+    if (sz > RSA_MAX_SIZE / 8) {
+        return WC_KEY_SIZE_E;
+    }
+
+    ret = wc_RsaPad_ex(in, inLen, out, (word32)sz, RSA_BLOCK_TYPE_2, rng,
+                       WC_RSA_OAEP_PAD, hash, mgf, label, labelSz, 0,
+                       RsaModulusBits(key), key->heap);
+    if (ret == 0) {
+        /* The whole encoded message goes to the SE050 before the ciphertext
+         * comes back, so out can carry both. */
+        ret = se050_rsa_public_encrypt(out, (word32)sz, out, outLen, key,
+                                       RSA_PUBLIC_ENCRYPT, RSA_BLOCK_TYPE_2,
+                                       WC_RSA_NO_PAD, WC_HASH_TYPE_NONE,
+                                       WC_MGF1NONE, NULL, 0, sz);
+    }
+    if (ret < 0) {
+        /* SP 800-56Br2 7.2.2.3: destroy EM on an error exit. */
+        ForceZero(out, (word32)sz);
+    }
+
+    return ret;
+}
+#endif /* !WOLFSSL_RSA_VERIFY_ONLY */
+
+#ifndef WOLFSSL_RSA_PUBLIC_ONLY
+/* RSAES-OAEP decryption with parameters the SE050 cannot apply itself: the
+ * SE050 performs only the raw RSA private key operation and the encoded
+ * message is checked and decoded here. */
+static int Se050RsaOaepDecrypt(const byte* in, word32 inLen, byte* out,
+                               word32 outLen, byte** outPtr, RsaKey* key,
+                               enum wc_HashType hash, int mgf, byte* label,
+                               word32 labelSz)
+{
+    int    ret;
+    int    sz;
+    word32 emSz;
+    byte*  em;
+    byte*  msg = NULL;
+
+    sz = wc_RsaEncryptSize(key);
+    if (sz <= 0) {
+        return BAD_FUNC_ARG;
+    }
+    /* The SE050 can hold a key larger than this build's software limit, and
+     * the OAEP decoding below works in buffers sized for RSA_MAX_SIZE. */
+    if (sz > RSA_MAX_SIZE / 8) {
+        return WC_KEY_SIZE_E;
+    }
+    emSz = (word32)sz;
+
+    em = (byte*)XMALLOC(emSz, key->heap, DYNAMIC_TYPE_TMP_BUFFER);
+    if (em == NULL) {
+        return MEMORY_E;
+    }
+
+    ret = se050_rsa_private_decrypt(in, inLen, em, emSz, key,
+                                    RSA_PRIVATE_DECRYPT, RSA_BLOCK_TYPE_2,
+                                    WC_RSA_NO_PAD, WC_HASH_TYPE_NONE,
+                                    WC_MGF1NONE, NULL, 0);
+    if (ret > (int)emSz) {
+        ret = WC_HW_E;
+    }
+    else if (ret >= 0) {
+        /* The SE050 returns a raw RSA result at the full modulus length. If a
+         * shorter one ever came back, right-align it into the encoded message
+         * block; its length is already visible in the APDU response. */
+        if ((word32)ret < emSz) {
+            XMEMMOVE(em + (emSz - (word32)ret), em, (size_t)ret);
+            XMEMSET(em, 0, emSz - (word32)ret);
+        }
+        ret = wc_RsaUnPad_ex(em, emSz, &msg, RSA_BLOCK_TYPE_2,
+                             WC_RSA_OAEP_PAD, hash, mgf, label, labelSz, 0,
+                             RsaModulusBits(key), key->heap);
+        if (ret >= 0) {
+            /* As on the software path: OAEP decoding reports an invalid
+             * encoding as a zero-length message, so that is an error unless
+             * empty messages are allowed, and the message must fit in out. */
+            ret = ctMaskSelInt(ctMaskLTE(ret, (int)outLen), ret,
+                               WC_NO_ERR_TRACE(RSA_BUFFER_E));
+        #ifndef WOLFSSL_RSA_DECRYPT_TO_0_LEN
+            ret = ctMaskSelInt(ctMaskNotEq(ret, 0), ret,
+                               WC_NO_ERR_TRACE(RSA_BUFFER_E));
+        #endif
+        }
+    }
+    if (ret >= 0) {
+        if (ret > 0) {
+            XMEMCPY(out, msg, (size_t)ret);
+        }
+        if (outPtr != NULL) {
+            *outPtr = out;
+        }
+    }
+
+    ForceZero(em, emSz);
+    XFREE(em, key->heap, DYNAMIC_TYPE_TMP_BUFFER);
+
+    return ret;
+}
+#endif /* !WOLFSSL_RSA_PUBLIC_ONLY */
+#endif /* WOLFSSL_SE050 && !WC_NO_RSA_OAEP && !WOLFSSL_NO_RSA_SW_PAD */
 
 #ifndef WOLFSSL_RSA_VERIFY_ONLY
 /* Internal Wrappers */
@@ -3892,17 +4040,6 @@ static int RsaPublicEncryptEx(const byte* in, word32 inLen, byte* out,
                 return NitroxRsaSSL_Sign(in, inLen, out, outLen, key);
             }
         }
-    #elif defined(WOLFSSL_CRYPTOCELL)
-        if (rsa_type == RSA_PUBLIC_ENCRYPT &&
-                                            pad_value == RSA_BLOCK_TYPE_2) {
-
-            return cc310_RsaPublicEncrypt(in, inLen, out, outLen, key);
-        }
-        else if (rsa_type == RSA_PRIVATE_ENCRYPT &&
-                                         pad_value == RSA_BLOCK_TYPE_1) {
-            return cc310_RsaSSL_Sign(in, inLen, out, outLen, key,
-                                  cc310_hashModeRSA(hash, 0));
-        }
     #elif defined(WOLFSSL_MICROCHIP_TA100)
         if (rsa_type == RSA_PUBLIC_ENCRYPT &&
                                             pad_value == RSA_BLOCK_TYPE_2) {
@@ -3929,6 +4066,13 @@ static int RsaPublicEncryptEx(const byte* in, word32 inLen, byte* out,
     #endif
         {
         if (rsa_type == RSA_PUBLIC_ENCRYPT && pad_value == RSA_BLOCK_TYPE_2) {
+        #if !defined(WC_NO_RSA_OAEP) && !defined(WOLFSSL_NO_RSA_SW_PAD)
+            if ((pad_type == WC_RSA_OAEP_PAD) &&
+                    !SE050_RSA_OAEP_NATIVE(hash, mgf, labelSz)) {
+                return Se050RsaOaepEncrypt(in, inLen, out, outLen, key, sz,
+                                           hash, mgf, label, labelSz, rng);
+            }
+        #endif
             return se050_rsa_public_encrypt(in, inLen, out, outLen, key,
                                             rsa_type, pad_value, pad_type, hash,
                                             mgf, label, labelSz, sz);
@@ -3946,6 +4090,22 @@ static int RsaPublicEncryptEx(const byte* in, word32 inLen, byte* out,
         }
         }
     #endif /* RSA CRYPTO HW */
+
+    #ifdef WOLFSSL_NO_RSA_SW_PAD
+        /* Hardware only build with no software padding compiled in: whatever
+         * the hardware dispatch above did not take has no provider here, the
+         * same way wc_RsaFunction() has none. Not every hardware arm consumes
+         * the padding arguments, so discard them all here. */
+        (void)pad_type;
+        (void)hash;
+        (void)mgf;
+        (void)label;
+        (void)labelSz;
+        (void)saltLen;
+        (void)rng;
+        ret = NOT_COMPILED_IN;
+        break;
+    #else
 
     #if defined(WOLF_CRYPTO_CB) && defined(WOLF_CRYPTO_CB_RSA_PAD)
         if (key->devId != INVALID_DEVID) {
@@ -3973,8 +4133,14 @@ static int RsaPublicEncryptEx(const byte* in, word32 inLen, byte* out,
         key->state = RSA_STATE_ENCRYPT_PAD;
         ret = wc_RsaPad_ex(in, inLen, out, (word32)sz, pad_value, rng, pad_type,
                            hash, mgf, label, labelSz, saltLen,
-                           mp_count_bits(&key->n), key->heap);
+                           RsaModulusBits(key), key->heap);
         if (ret < 0) {
+            /* SP 800-56Br2 7.2.2.3: destroy DB, EM and em on any exit,
+             * including an early error exit; the OAEP block is built in
+             * out (ISO/IEC 19790:2012 7.9.7). */
+            if (pad_type == WC_RSA_OAEP_PAD) {
+                ForceZero(out, (word32)sz);
+            }
             break;
         }
 
@@ -3987,14 +4153,30 @@ static int RsaPublicEncryptEx(const byte* in, word32 inLen, byte* out,
         ret = wc_RsaFunction(out, (word32)sz, out, &key->dataLen, rsa_type, key,
                              rng);
 
-        if (ret >= 0 || ret == WC_NO_ERR_TRACE(WC_PENDING_E)) {
+        if (ret >= 0
+#if defined(WOLFSSL_ASYNC_CRYPT) && (defined(WOLFSSL_ASYNC_CRYPT_SW) || \
+    defined(HAVE_INTEL_QA) || defined(HAVE_CAVIUM))
+            || ret == WC_NO_ERR_TRACE(WC_PENDING_E)
+#endif
+            ) {
             key->state = RSA_STATE_ENCRYPT_RES;
         }
         if (ret < 0) {
+            /* SP 800-56Br2 7.2.2.3: EM is still in out after a failed RSAEP.
+             * A pending or would-block call resumes from it. */
+            if ((pad_type == WC_RSA_OAEP_PAD) &&
+                    (ret != WC_NO_ERR_TRACE(WC_PENDING_E))
+            #ifdef WC_RSA_NONBLOCK
+                    && (ret != FP_WOULDBLOCK)
+            #endif
+                    ) {
+                ForceZero(out, (word32)sz);
+            }
             break;
         }
 
         FALL_THROUGH;
+    #endif /* !WOLFSSL_NO_RSA_SW_PAD */
 
     case RSA_STATE_ENCRYPT_RES:
         ret = (int)key->dataLen;
@@ -4048,12 +4230,20 @@ static int RsaPrivateDecryptEx(const byte* in, word32 inLen, byte* out,
                             WC_RNG* rng)
 {
     int ret = WC_NO_ERR_TRACE(RSA_WRONG_TYPE_E);
+#ifndef WOLFSSL_NO_RSA_SW_PAD
     byte* pad = NULL;
+    word32 outMax;
+#endif
 #if defined(WOLF_CRYPTO_CB) && defined(WOLF_CRYPTO_CB_RSA_PAD)
     RsaPadding padding;
 #endif
 
     if (in == NULL || inLen == 0 || out == NULL || key == NULL) {
+        return BAD_FUNC_ARG;
+    }
+    /* PSS output does not end the block, which the copy into out needs. */
+    if (rsa_type == RSA_PRIVATE_DECRYPT && outPtr == NULL &&
+            pad_type == WC_RSA_PSS_PAD) {
         return BAD_FUNC_ARG;
     }
 
@@ -4082,19 +4272,6 @@ static int RsaPrivateDecryptEx(const byte* in, word32 inLen, byte* out,
                 return NitroxRsaSSL_Verify(in, inLen, out, &key->dataLen, key);
             }
         }
-    #elif defined(WOLFSSL_CRYPTOCELL)
-        if (rsa_type == RSA_PRIVATE_DECRYPT &&
-                                            pad_value == RSA_BLOCK_TYPE_2) {
-            ret = cc310_RsaPublicDecrypt(in, inLen, out, outLen, key);
-            if (outPtr != NULL)
-                *outPtr = out; /* for inline */
-            return ret;
-        }
-        else if (rsa_type == RSA_PUBLIC_DECRYPT &&
-                                            pad_value == RSA_BLOCK_TYPE_1) {
-            return cc310_RsaSSL_Verify(in, inLen, out, key,
-                                       cc310_hashModeRSA(hash, 0));
-        }
     #elif defined(WOLFSSL_MICROCHIP_TA100)
         if (rsa_type == RSA_PRIVATE_DECRYPT &&
                                             pad_value == RSA_BLOCK_TYPE_2) {
@@ -4116,6 +4293,14 @@ static int RsaPrivateDecryptEx(const byte* in, word32 inLen, byte* out,
     #endif
         {
         if (rsa_type == RSA_PRIVATE_DECRYPT && pad_value == RSA_BLOCK_TYPE_2) {
+        #if !defined(WC_NO_RSA_OAEP) && !defined(WOLFSSL_NO_RSA_SW_PAD) && \
+            !defined(WOLFSSL_RSA_PUBLIC_ONLY)
+            if ((pad_type == WC_RSA_OAEP_PAD) &&
+                    !SE050_RSA_OAEP_NATIVE(hash, mgf, labelSz)) {
+                return Se050RsaOaepDecrypt(in, inLen, out, outLen, outPtr,
+                                           key, hash, mgf, label, labelSz);
+            }
+        #endif
             ret = se050_rsa_private_decrypt(in, inLen, out, outLen, key,
                                             rsa_type, pad_value, pad_type, hash,
                                             mgf, label, labelSz);
@@ -4144,6 +4329,21 @@ static int RsaPrivateDecryptEx(const byte* in, word32 inLen, byte* out,
         }
     #endif /* RSA CRYPTO HW */
 
+    #ifdef WOLFSSL_NO_RSA_SW_PAD
+        /* Hardware only build with no software padding compiled in: whatever
+         * the hardware dispatch above did not take has no provider here, the
+         * same way wc_RsaFunction() has none. Not every hardware arm consumes
+         * the padding arguments, so discard them all here. */
+        (void)pad_type;
+        (void)hash;
+        (void)mgf;
+        (void)label;
+        (void)labelSz;
+        (void)saltLen;
+        (void)rng;
+        ret = NOT_COMPILED_IN;
+        break;
+    #else
 
 #if !defined(WOLFSSL_RSA_VERIFY_ONLY) && !defined(WOLFSSL_RSA_VERIFY_INLINE) && \
     !defined(WOLFSSL_NO_MALLOC)
@@ -4214,11 +4414,21 @@ static int RsaPrivateDecryptEx(const byte* in, word32 inLen, byte* out,
                                                    rsa_type, key, rng,
                                                    pad_type != WC_RSA_OAEP_PAD);
 #else
+        /* The whole decrypted block goes to out, not just the message. */
+        if (outPtr == NULL && outLen < inLen) {
+            ret = RSA_BUFFER_E;
+            break;
+        }
         ret = wc_RsaFunction_ex(in, inLen, out, &key->dataLen, rsa_type, key,
                                               rng, pad_type != WC_RSA_OAEP_PAD);
 #endif
 
-        if (ret >= 0 || ret == WC_NO_ERR_TRACE(WC_PENDING_E)) {
+        if (ret >= 0
+#if defined(WOLFSSL_ASYNC_CRYPT) && (defined(WOLFSSL_ASYNC_CRYPT_SW) || \
+    defined(HAVE_INTEL_QA) || defined(HAVE_CAVIUM))
+            || ret == WC_NO_ERR_TRACE(WC_PENDING_E)
+#endif
+            ) {
             key->state = RSA_STATE_DECRYPT_UNPAD;
         }
         if (ret < 0) {
@@ -4232,51 +4442,95 @@ static int RsaPrivateDecryptEx(const byte* in, word32 inLen, byte* out,
     !defined(WOLFSSL_NO_MALLOC)
         ret = wc_RsaUnPad_ex(key->data,
             key->dataLen, &pad, pad_value, pad_type, hash, mgf,
-            label, labelSz, saltLen, mp_count_bits(&key->n), key->heap);
+            label, labelSz, saltLen, RsaModulusBits(key), key->heap);
 #else
         ret = wc_RsaUnPad_ex(out,
             key->dataLen, &pad, pad_value, pad_type, hash, mgf, label,
-            labelSz, saltLen, mp_count_bits(&key->n), key->heap);
+            labelSz, saltLen, RsaModulusBits(key), key->heap);
 #endif
-        if (rsa_type == RSA_PUBLIC_DECRYPT && ret > (int)outLen) {
+        /* Capped at dataLen so the int compares hold for any outLen. */
+        outMax = (outLen < key->dataLen) ? outLen : key->dataLen;
+        if (rsa_type == RSA_PUBLIC_DECRYPT && ret > (int)outMax) {
             ret = RSA_BUFFER_E;
         }
-        else if (ret >= 0 && pad != NULL) {
+        else if (
+#if !defined(WOLFSSL_RSA_VERIFY_ONLY) && !defined(WOLFSSL_RSA_VERIFY_INLINE) && \
+    !defined(WOLFSSL_NO_MALLOC)
+                 (rsa_type == RSA_PRIVATE_DECRYPT && outPtr == NULL) ||
+#endif
+                 (ret >= 0 && pad != NULL)) {
             /* only copy output if not inline */
             if (outPtr == NULL) {
 #if !defined(WOLFSSL_RSA_VERIFY_ONLY) && !defined(WOLFSSL_RSA_VERIFY_INLINE) && \
     !defined(WOLFSSL_NO_MALLOC)
                 if (rsa_type == RSA_PRIVATE_DECRYPT) {
-                    word32 i = 0;
                     word32 j;
-                    byte last = 0;
-                    int start = (int)((size_t)pad - (size_t)key->data);
+                    word32 s;
+                    word32 step;
+                    word32 base;
+                    word32 padSz = 0;
+                    word32 copyMax;
 
-                    for (j = 0; j < key->dataLen; j++) {
-                        signed char incMask;
-                        signed char maskData;
+                    /* Callers may size out to the longest message the
+                     * padding allows, so store no further than that. */
+                    if (pad_type == WC_RSA_PKCSV15_PAD) {
+                        padSz = RSA_MIN_PAD_SZ;
+                    }
+                #ifndef WC_NO_RSA_OAEP
+                    else if (pad_type == WC_RSA_OAEP_PAD) {
+                        int hLen = wc_HashGetDigestSize(hash);
 
-                        /* When j < start + outLen then out[i] = key->data[j]
-                         *                         else out[i] = last
-                         */
-                        maskData = (signed char)ctMaskLT((int)j,
-                            start + (int)outLen);
-                        out[i] = (byte)(key->data[j] &   maskData ) |
-                                 (byte)(last         & (~maskData));
-                        last = out[i];
+                        if (hLen > 0) {
+                            padSz = 2 * (word32)hLen + 2;
+                        }
+                    }
+                #endif
+                    copyMax = (key->dataLen > padSz) ?
+                              key->dataLen - padSz : 0;
+                    if (copyMax > outMax) {
+                        copyMax = outMax;
+                    }
+                    base = key->dataLen - copyMax;
 
-                        /* Increment i when j is in range:
-                         *   [start..(start + outLen - 1)]. */
-                        incMask  = (signed char)ctMaskGTE((int)j, start);
-                        incMask &= (signed char)ctMaskLT((int)j,
-                            start + (int)outLen - 1);
-                        i += (word32)((byte)(-incMask));
+                    /* outLen is public: no capacity means no store at all. */
+                    if (copyMax > 0) {
+                        int hret = (int)ctHide32((word32)ret);
+                        byte fits = (byte)ctHide32(ctMaskLTE(hret,
+                                                             (int)outMax));
+                        /* The message ends the block, so it starts this far
+                         * into the last copyMax bytes. */
+                        word32 shift = copyMax - (word32)hret;
+
+                        /* Move the message to base one bit of shift at a
+                         * time, so no index depends on where it starts. */
+                        for (s = 0, step = 1; step < copyMax;
+                             s++, step <<= 1) {
+                            byte move = (byte)ctHide32(0U -
+                                            (ctHide32(shift >> s) & 1U));
+                            byte stay = (byte)~move;
+
+                            for (j = base; j + step < key->dataLen; j++) {
+                                key->data[j] = (byte)(
+                                    (key->data[j] & stay) |
+                                    (key->data[j + step] & move));
+                            }
+                        }
+                        for (j = 0; j < copyMax; j++) {
+                            /* Nothing is taken when unpad fails (ret <= 0).
+                             * Hidden so compilers can't rewrite the select. */
+                            byte take = (byte)ctHide32(
+                                (word32)(ctMaskLT((int)j, hret) & fits));
+                            byte keep = (byte)ctHide32((word32)(byte)~take);
+
+                            out[j] = (byte)((out[j] & keep) |
+                                            (key->data[base + j] & take));
+                        }
                     }
                 }
                 else
 #endif
                 {
-                    XMEMCPY(out, pad, (size_t)ret);
+                    XMEMMOVE(out, pad, (size_t)ret);
                 }
             }
             else {
@@ -4284,7 +4538,7 @@ static int RsaPrivateDecryptEx(const byte* in, word32 inLen, byte* out,
             }
 
 #if !defined(WOLFSSL_RSA_VERIFY_ONLY)
-            ret = ctMaskSelInt(ctMaskLTE(ret, (int)outLen), ret,
+            ret = ctMaskSelInt(ctMaskLTE(ret, (int)outMax), ret,
                                WC_NO_ERR_TRACE(RSA_BUFFER_E));
     #ifndef WOLFSSL_RSA_DECRYPT_TO_0_LEN
             ret = ctMaskSelInt(ctMaskNotEq(ret, 0), ret,
@@ -4298,6 +4552,7 @@ static int RsaPrivateDecryptEx(const byte* in, word32 inLen, byte* out,
 
         key->state = RSA_STATE_DECRYPT_RES;
         FALL_THROUGH;
+    #endif /* !WOLFSSL_NO_RSA_SW_PAD */
 
     case RSA_STATE_DECRYPT_RES:
     #if defined(WOLFSSL_ASYNC_CRYPT) && defined(WC_ASYNC_ENABLE_RSA) && \
@@ -4452,7 +4707,6 @@ int wc_RsaPrivateDecrypt_ex(const byte* in, word32 inLen, byte* out,
 #endif /* WC_NO_RSA_OAEP || WC_RSA_NO_PADDING */
 #endif /* WOLFSSL_RSA_PUBLIC_ONLY */
 
-#if !defined(WOLFSSL_CRYPTOCELL)
 int wc_RsaSSL_VerifyInline(byte* in, word32 inLen, byte** out, RsaKey* key)
 {
     WC_RNG* rng;
@@ -4470,8 +4724,6 @@ int wc_RsaSSL_VerifyInline(byte* in, word32 inLen, byte** out, RsaKey* key)
         WC_HASH_TYPE_NONE, WC_MGF1NONE, NULL, 0, 0, rng);
     return ret;
 }
-#endif
-
 #ifndef WOLFSSL_RSA_VERIFY_INLINE
 int wc_RsaSSL_Verify(const byte* in, word32 inLen, byte* out, word32 outLen,
                                                                  RsaKey* key)
@@ -4889,7 +5141,7 @@ int wc_RsaPSS_VerifyCheckInline(byte* in, word32 inLen, byte** out,
             return BAD_FUNC_ARG;
         }
         /* See FIPS 186-4 section 5.5 item (e). */
-        bits = mp_count_bits(&key->n);
+        bits = RsaModulusBits(key);
         if (bits == 1024 && hLen == WC_SHA512_DIGEST_SIZE)
             saltLen = RSA_PSS_SALT_MAX_SZ;
     #endif
@@ -4971,7 +5223,7 @@ int wc_RsaPSS_VerifyCheck(const byte* in, word32 inLen, byte* out, word32 outLen
             return BAD_FUNC_ARG;
         }
         /* See FIPS 186-4 section 5.5 item (e). */
-        bits = mp_count_bits(&key->n);
+        bits = RsaModulusBits(key);
         if (bits == 1024 && hLen == WC_SHA512_DIGEST_SIZE)
             saltLen = RSA_PSS_SALT_MAX_SZ;
     #endif
@@ -5311,6 +5563,7 @@ int wc_RsaExportKey(const RsaKey* key,
 
 #if defined(WOLFSSL_KEY_GEN) && !defined(WOLFSSL_RSA_PUBLIC_ONLY)
 
+#ifndef WOLFSSL_NO_RSA_SW
 /* Check that |p-q| > 2^((size/2)-100) */
 static int wc_CompareDiffPQ(mp_int* p, mp_int* q, int size, int* valid)
 {
@@ -5350,17 +5603,11 @@ static int wc_CompareDiffPQ(mp_int* p, mp_int* q, int size, int* valid)
 
     /* d = |p-q| */
     if (ret == 0)
-        ret = mp_sub(p, q, d);
+        ret = RsaAbsDiffPQ(p, q, d);
 
 #ifdef WOLFSSL_CHECK_MEM_ZERO
     if (ret == 0)
         mp_memzero_add("Compare PQ d", d);
-#endif
-
-#if !defined(WOLFSSL_SP_MATH) && (!defined(WOLFSSL_SP_MATH_ALL) || \
-                                               defined(WOLFSSL_SP_INT_NEGATIVE))
-    if (ret == 0)
-        ret = mp_abs(d, d);
 #endif
 
     /* compare */
@@ -5431,6 +5678,7 @@ static const byte lower_bound[] = {
     0x4D, 0x7C, 0x60, 0xA5, 0xE6, 0x33, 0xE3, 0xE1
 /* 4096 */
 };
+#endif /* !WOLFSSL_NO_RSA_SW */
 
 
 /* returns 1 on key size ok and 0 if not ok */
@@ -5470,6 +5718,7 @@ static WC_INLINE int RsaSizeCheck(int size)
 }
 
 
+#ifndef WOLFSSL_NO_RSA_SW
 static int _CheckProbablePrime(mp_int* p, mp_int* q, mp_int* e, int nlen,
                                     int* isPrime, WC_RNG* rng)
 {
@@ -5522,7 +5771,23 @@ static int _CheckProbablePrime(mp_int* p, mp_int* q, mp_int* e, int nlen,
     /* 4.4,5.5 (186-4) 4.4,5.4 (186-5) -
      * Check that prime >= (2^(1/2))(2^((nlen/2)-1))
      *           This is a comparison against lowerBound */
-    ret = mp_read_unsigned_bin(tmp1, lower_bound, (word32)nlen/16);
+#if RSA_MAX_SIZE > 4096
+    if ((word32)nlen/16 > sizeof(lower_bound)) {
+        ret = mp_read_unsigned_bin(tmp1, lower_bound, sizeof(lower_bound));
+        /* Round up so the scaled bound is not below the true bound. */
+        if (ret == MP_OKAY)
+            ret = mp_add_d(tmp1, 1, tmp1);
+        if (ret == MP_OKAY)
+            ret = mp_2expt(tmp2,
+                (int)(((word32)nlen/16 - sizeof(lower_bound)) * 8));
+        if (ret == MP_OKAY)
+            ret = mp_mul(tmp1, tmp2, tmp1);
+    }
+    else
+#endif
+    {
+        ret = mp_read_unsigned_bin(tmp1, lower_bound, (word32)nlen/16);
+    }
     if (ret != MP_OKAY) goto notOkay;
     ret = mp_cmp(prime, tmp1);
     if (ret == MP_LT) goto exit;
@@ -5686,6 +5951,7 @@ int wc_CheckProbablePrime(const byte* pRaw, word32 pRawSz,
     return wc_CheckProbablePrime_ex(pRaw, pRawSz, qRaw, qRawSz,
                           eRaw, eRawSz, nlen, isPrime, NULL);
 }
+#endif /* !WOLFSSL_NO_RSA_SW */
 
 #if !defined(HAVE_FIPS) || (defined(HAVE_FIPS) && \
         defined(HAVE_FIPS_VERSION) && (HAVE_FIPS_VERSION >= 2))
@@ -5693,8 +5959,7 @@ int wc_CheckProbablePrime(const byte* pRaw, word32 pRawSz,
 int wc_MakeRsaKey(RsaKey* key, int size, long e, WC_RNG* rng)
 {
 #ifndef WC_NO_RNG
-#if !defined(WOLFSSL_CRYPTOCELL) && \
-    (!defined(WOLFSSL_SE050) || defined(WOLFSSL_SE050_NO_RSA) || \
+#if (!defined(WOLFSSL_SE050) || defined(WOLFSSL_SE050_NO_RSA) || \
      defined(WOLFSSL_SE050_ONLY_KEY_ID)) && \
     !defined(WOLF_CRYPTO_CB_ONLY_RSA) && \
     !defined(WOLFSSL_MICROCHIP_TA100)
@@ -5719,11 +5984,14 @@ int wc_MakeRsaKey(RsaKey* key, int size, long e, WC_RNG* rng)
     /* RSA_MAX_SIZE is the size of n in bits. */
     byte buf[RSA_MAX_SIZE/16];
 #endif
-#endif /* !WOLFSSL_CRYPTOCELL && !WOLFSSL_SE050 */
+#ifdef WC_CRYPTOCB_KEYGEN_ID_CHECK
+    int idKey = 0;
+    int idDevId = INVALID_DEVID;
+#endif
+#endif /* !WOLFSSL_SE050 */
     int err;
 
-#if !defined(WOLFSSL_CRYPTOCELL) && \
-    (!defined(WOLFSSL_SE050) || defined(WOLFSSL_SE050_NO_RSA) || \
+#if (!defined(WOLFSSL_SE050) || defined(WOLFSSL_SE050_NO_RSA) || \
      defined(WOLFSSL_SE050_ONLY_KEY_ID)) && \
     !defined(WOLF_CRYPTO_CB_ONLY_RSA) && \
     !defined(WOLFSSL_MICROCHIP_TA100) && \
@@ -5762,10 +6030,7 @@ int wc_MakeRsaKey(RsaKey* key, int size, long e, WC_RNG* rng)
         goto out;
     }
 
-#if defined(WOLFSSL_CRYPTOCELL)
-    err = cc310_RSA_GenerateKeyPair(key, size, e);
-    goto out;
-#elif defined(WOLFSSL_MICROCHIP_TA100)
+#if defined(WOLFSSL_MICROCHIP_TA100)
     err = wc_Microchip_rsa_create_key(key, size, e);
     goto out;
 #elif defined(WOLFSSL_SE050) && !defined(WOLFSSL_SE050_NO_RSA) && \
@@ -5799,6 +6064,10 @@ int wc_MakeRsaKey(RsaKey* key, int size, long e, WC_RNG* rng)
     XMEMSET(tmp3, 0, sizeof(*tmp3));
 #endif
 
+#if defined(WC_CRYPTOCB_KEYGEN_ID_CHECK) && !defined(WOLF_CRYPTO_CB_ONLY_RSA)
+    idKey = WC_CRYPTOCB_HAS_ID(key);
+    idDevId = key->devId;
+#endif
 #ifdef WOLF_CRYPTO_CB
     #ifndef WOLF_CRYPTO_CB_FIND
     if (key->devId != INVALID_DEVID)
@@ -5820,6 +6089,13 @@ int wc_MakeRsaKey(RsaKey* key, int size, long e, WC_RNG* rng)
     #if !defined(WOLF_CRYPTO_CB_FIND) && defined(WOLF_CRYPTO_CB_ONLY_RSA)
     else {
         err = NO_VALID_DEVID;
+    }
+    #endif
+    #if defined(WC_CRYPTOCB_KEYGEN_ID_CHECK) && \
+        !defined(WOLF_CRYPTO_CB_ONLY_RSA)
+    if (idKey && wc_CryptoCb_HasPkDevice(idDevId)) {
+        err = NO_VALID_DEVID;
+        goto out;
     }
     #endif
 #endif
@@ -5852,9 +6128,14 @@ int wc_MakeRsaKey(RsaKey* key, int size, long e, WC_RNG* rng)
     if (err == MP_OKAY)
         err = mp_set_int(tmp3, (unsigned long)e);
 
+#if FIPS_VERSION3_GE(7,0,0)
+    /* FIPS 186-5 A.1.3 step 4.7: 5 * nlen tries for p. */
+    failCount = 5 * size;
+#else
     /* The failCount value comes from NIST FIPS 186-4, section B.3.3,
      * process steps 4.7 and 5.8. */
     failCount = 5 * (size / 2);
+#endif
     primeSz = (word32)size / 16; /* size is the size of n in bits.
                             primeSz is in bytes. */
 
@@ -5919,6 +6200,10 @@ int wc_MakeRsaKey(RsaKey* key, int size, long e, WC_RNG* rng)
 
     /* make q */
     if (err == MP_OKAY) {
+#if FIPS_VERSION3_GE(7,0,0)
+        /* FIPS 186-5 A.1.3 step 5.8: 10 * nlen tries for q. */
+        failCount = 10 * size;
+#endif
         isPrime = 0;
         i = 0;
         do {
@@ -5948,7 +6233,7 @@ int wc_MakeRsaKey(RsaKey* key, int size, long e, WC_RNG* rng)
                  *  ~= 2^(bit count of n)^(1/4) + 32)
                  *   = 2^((bit count of n)/4 + 32)
                  */
-                err = mp_sub(p, q, tmp1);
+                err = RsaAbsDiffPQ(p, q, tmp1);
                 if (err == MP_OKAY && mp_count_bits(tmp1) <= (size / 4) + 32) {
                     isPrime = 0;
                 }
@@ -5962,15 +6247,11 @@ int wc_MakeRsaKey(RsaKey* key, int size, long e, WC_RNG* rng)
             (void)i;
 #endif
 
-#if FIPS_VERSION3_GE(7,0,0)
             /* Check err before WC_CHECK_FOR_INTR_SIGNALS() overwrites it, as
-             * the p loop above does.  Otherwise a DRBG failure is discarded
-             * and resurfaces as PRIME_GEN_E, hiding what actually went wrong.
-             * SP 800-90A Rev1 sec 11.4.2 requires the DRBG's own error
-             * indicator to reach the caller. */
+             * the p loop does; a lost error retries forever without failCount.
+             * SP 800-90A Rev1 sec 11.4.2: DRBG errors must reach the caller. */
             if (err != MP_OKAY || isPrime || i >= failCount)
                 break;
-#endif
 
             err = WC_CHECK_FOR_INTR_SIGNALS();
             if (err != 0)
@@ -5997,10 +6278,16 @@ int wc_MakeRsaKey(RsaKey* key, int size, long e, WC_RNG* rng)
         if (err == MP_OKAY)
             err = mp_copy(q, p);
         if (err == MP_OKAY)
-            mp_copy(tmp1, q);
+            err = mp_copy(tmp1, q);
     }
 
-    /* Setup RsaKey buffers */
+    /* Setup RsaKey buffers: wipe and free what wc_InitRsaKey() or an earlier
+     * decode or generation left, as mp_init_multi() below would drop it. */
+    if (err == MP_OKAY) {
+        RsaForceZeroPriv(key);
+        mp_clear(&key->e);
+        mp_clear(&key->n);
+    }
     if (err == MP_OKAY)
         err = mp_init_multi(&key->n, &key->e, &key->d, &key->p, &key->q, NULL);
     if (err == MP_OKAY)
@@ -6039,30 +6326,33 @@ int wc_MakeRsaKey(RsaKey* key, int size, long e, WC_RNG* rng)
     if (err == MP_OKAY)
         err = mp_mul(&key->p, &key->e, &key->e);
 #endif
-    if (err == MP_OKAY)                /* key->d = 1/e mod lcm(p-1, q-1) */
+    if (err == MP_OKAY)                /* key->d = 1/e mod tmp3 */
         err = mp_invmod(&key->e, tmp3, &key->d);
 #ifdef WC_RSA_BLINDING
     /* Take off blinding from d and reset e */
     if (err == MP_OKAY)
         err = mp_mulmod(&key->d, &key->p, tmp3, &key->d);
+    /* The blind, its gcd and the blinded e were staged in p, q and e. */
+    mp_forcezero(&key->p);
+    mp_forcezero(&key->q);
+    mp_forcezero(&key->e);
     if (err == MP_OKAY)
         err = mp_set_int(&key->e, (unsigned long)e);
 #endif
+    /* FIPS 186-5 A.1.1 step 3: d must exceed 2^(nlen/2); no key otherwise. */
+    if (err == MP_OKAY && mp_count_bits(&key->d) <= size / 2)
+        err = PRIME_GEN_E;
     if (err == MP_OKAY)                /* key->n = pq */
         err = mp_mul(p, q, &key->n);
     if (err == MP_OKAY)                /* key->dP = d mod(p-1) */
         err = mp_mod(&key->d, tmp1, &key->dP);
     if (err == MP_OKAY)                /* key->dQ = d mod(q-1) */
         err = mp_mod(&key->d, tmp2, &key->dQ);
-#ifdef WOLFSSL_MP_INVMOD_CONSTANT_TIME
-    if (err == MP_OKAY)                /* key->u = 1/q mod p */
-        err = mp_invmod(q, p, &key->u);
-#else
+    /* key->u = 1/q mod p = q^(p-2) mod p */
     if (err == MP_OKAY)
         err = mp_sub_d(p, 2, tmp3);
-    if (err == MP_OKAY)                /* key->u = 1/q mod p = q^p-2 mod p */
+    if (err == MP_OKAY)
         err = mp_exptmod(q, tmp3, p, &key->u);
-#endif
     if (err == MP_OKAY)
         err = mp_copy(p, &key->p);
     if (err == MP_OKAY)
@@ -6118,11 +6408,13 @@ int wc_MakeRsaKey(RsaKey* key, int size, long e, WC_RNG* rng)
 #endif
 
     if (err != 0) {
-        wc_FreeRsaKey(key);
+        int free_err = wc_FreeRsaKey(key);
+        if (free_err != 0)
+            err = free_err;
         goto out;
     }
 
-#if defined(WOLFSSL_XILINX_CRYPT) || defined(WOLFSSL_CRYPTOCELL)
+#if defined(WOLFSSL_XILINX_CRYPT)
     if (wc_InitRsaHw(key) != 0) {
         return BAD_STATE_E;
     }
@@ -6130,11 +6422,10 @@ int wc_MakeRsaKey(RsaKey* key, int size, long e, WC_RNG* rng)
 
     err = 0;
 #endif /* WOLF_CRYPTO_CB_ONLY_RSA */
-#endif /* WOLFSSL_CRYPTOCELL / SW only */
+#endif /* hardware / software selection */
   out:
 
-#if !defined(WOLFSSL_CRYPTOCELL) && \
-    (!defined(WOLFSSL_SE050) || defined(WOLFSSL_SE050_ONLY_KEY_ID))
+#if !defined(WOLFSSL_SE050) || defined(WOLFSSL_SE050_ONLY_KEY_ID)
 #ifdef WOLFSSL_SMALL_STACK
     if (key != NULL) {
         XFREE(p, key->heap, DYNAMIC_TYPE_RSA);
@@ -6150,7 +6441,7 @@ int wc_MakeRsaKey(RsaKey* key, int size, long e, WC_RNG* rng)
     mp_memzero_check(tmp2);
     mp_memzero_check(tmp3);
 #endif /* WOLFSSL_SMALL_STACK */
-#endif /* !WOLFSSL_CRYPTOCELL && !WOLFSSL_SE050 */
+#endif /* !WOLFSSL_SE050 */
 
     return err;
 

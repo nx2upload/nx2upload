@@ -43,7 +43,7 @@
 #ifndef NO_HMAC
 
 #if FIPS_VERSION3_GE(2,0,0)
-    #ifdef USE_WINDOWS_API
+    #if defined(USE_WINDOWS_API) && defined(_MSC_VER)
         #pragma code_seg(".fipsA$g")
         #pragma const_seg(".fipsB$g")
     #endif
@@ -53,6 +53,14 @@
 
 #ifdef WOLF_CRYPTO_CB
     #include <wolfssl/wolfcrypt/cryptocb.h>
+
+    /* Is this HMAC a cryptocb candidate? WOLF_CRYPTO_CB_FIND can map any id
+     * (INVALID_DEVID included) to a device, so every HMAC qualifies there. */
+    #ifdef WOLF_CRYPTO_CB_FIND
+        #define WC_HMAC_USE_CRYPTOCB(hmac)  1
+    #else
+        #define WC_HMAC_USE_CRYPTOCB(hmac)  ((hmac)->devId != INVALID_DEVID)
+    #endif
 #endif
 
 #ifdef NO_INLINE
@@ -67,6 +75,7 @@
 
     /* map the _Software calls used by kcapi_hmac.c */
     #define wc_HmacSetKey  wc_HmacSetKey_Software
+    #define wc_HmacSetKey_ex wc_HmacSetKey_ex_Software
     #define wc_HmacUpdate  wc_HmacUpdate_Software
     #define wc_HmacFinal   wc_HmacFinal_Software
 #endif
@@ -464,8 +473,12 @@ int wc_HmacCopy(Hmac* src, Hmac* dst) {
     int ret;
     int hashes_copied = 0;
 
-    if ((src == NULL) || (dst == NULL))
+    if ((src == NULL) || (dst == NULL) || (src == dst))
         return BAD_FUNC_ARG;
+#ifdef WC_CTX_IS_ALIGNED
+    if (!WC_CTX_IS_ALIGNED(dst, Hmac))
+        return BAD_ALIGN_E;
+#endif
 
     XMEMCPY(dst, src, sizeof(*dst));
 
@@ -528,7 +541,7 @@ int wc_HmacCopy(Hmac* src, Hmac* dst) {
         if (hashes_copied >= 3)
             HmacKeyFreeHash(src->macType, &dst->o_hash);
 #endif
-        XMEMSET(dst, 0, sizeof(*dst));
+        ForceZero(dst, sizeof(*dst));
     }
     return ret;
 }
@@ -651,11 +664,9 @@ int _HmacInitIOHashes(Hmac* hmac)
 int wc_HmacSetKey_ex(Hmac* hmac, int type, const byte* key, word32 length,
                      int allowFlag)
 {
-#ifndef WOLFSSL_MAXQ108X
     byte*  ip;
     byte*  op;
     word32 hmac_block_size = 0;
-#endif
     int    ret = 0;
     void*  heap = NULL;
 #if defined(WOLF_CRYPTO_CB) && defined(WOLF_CRYPTO_CB_SETKEY)
@@ -685,6 +696,13 @@ int wc_HmacSetKey_ex(Hmac* hmac, int type, const byte* key, word32 length,
         return BAD_FUNC_ARG;
 #endif
 
+#ifdef WOLF_CRYPTO_CB
+    /* A crypto callback device is given the key length in hmac->keyLen, which
+     * is a word16. */
+    if (length > WOLFSSL_MAX_16BIT)
+        return BAD_FUNC_ARG;
+#endif
+
     heap = hmac->heap;
 #if !defined(HAVE_FIPS) || FIPS_VERSION3_GE(6,0,0)
     /* if set key has already been run then make sure and free existing */
@@ -696,15 +714,33 @@ int wc_HmacSetKey_ex(Hmac* hmac, int type, const byte* key, word32 length,
     #ifdef WOLF_CRYPTO_CB
         int devId = hmac->devId;
     #endif
+    #ifdef WOLF_PRIVATE_KEY_ID
+        byte id[HMAC_MAX_ID_LEN];
+        int idLen = hmac->idLen;
+        char label[HMAC_MAX_LABEL_LEN];
+        int labelLen = hmac->labelLen;
+
+        XMEMCPY(id, hmac->id, sizeof(id));
+        XMEMCPY(label, hmac->label, sizeof(label));
+    #endif
         wc_HmacFree(hmac);
     #ifdef WOLF_CRYPTO_CB
         hmac->devId = devId;
+    #endif
+    #ifdef WOLF_PRIVATE_KEY_ID
+        XMEMCPY(hmac->id, id, sizeof(id));
+        hmac->idLen = idLen;
+        XMEMCPY(hmac->label, label, sizeof(label));
+        hmac->labelLen = labelLen;
     #endif
     }
 #endif
 
     hmac->innerHashKeyed = 0;
     hmac->macType = (byte)type;
+#ifdef WC_HMAC_HAVE_KEY_LOCATION
+    hmac->keyLocation = WC_KEY_SW_STORED;
+#endif
 
     ret = _InitHmac(hmac, type, heap);
     if (ret != 0)
@@ -760,13 +796,9 @@ int wc_HmacSetKey_ex(Hmac* hmac, int type, const byte* key, word32 length,
 
 #ifdef WOLF_CRYPTO_CB
     hmac->keyRaw = key; /* use buffer directly */
+    /* Checked above to fit. */
     hmac->keyLen = (word16)length;
 #endif
-
-#ifdef WOLFSSL_MAXQ108X
-    /* For MAXQ108x, nothing left to do. */
-    return 0;
-#else
 
 #if defined(STM32_HASH) && defined(STM32_HMAC)
     {
@@ -1133,8 +1165,21 @@ int wc_HmacSetKey_ex(Hmac* hmac, int type, const byte* key, word32 length,
     }
 #endif
 
+#if !defined(HAVE_FIPS) || FIPS_VERSION3_GE(6,0,0)
+    if (ret != 0) {
+    #ifdef WOLF_CRYPTO_CB
+        int devId = hmac->devId;
+    #endif
+        /* The key entered the object; clear it (ISO/IEC 19790 7.9.7). */
+        wc_HmacFree(hmac);
+        hmac->heap = heap;
+    #ifdef WOLF_CRYPTO_CB
+        hmac->devId = devId;
+    #endif
+    }
+#endif
+
     return ret;
-#endif /* WOLFSSL_MAXQ108X */
 }
 
 int wc_HmacSetKey(Hmac* hmac, int type, const byte* key, word32 length)
@@ -1148,6 +1193,29 @@ int wc_HmacSetKey(Hmac* hmac, int type, const byte* key, word32 length)
     return wc_HmacSetKey_ex(hmac, type, key, length, allowFlag);
 }
 
+#if defined(WOLF_CRYPTO_CB) && defined(WOLF_PRIVATE_KEY_ID)
+/* A key named by id or label has no key bytes for software to use. */
+static int HmacKeyNotInSoftware(const Hmac* hmac)
+{
+    return ((hmac->idLen > 0) || (hmac->labelLen > 0)) &&
+           (hmac->keyRaw == NULL);
+}
+#endif
+
+#ifdef WC_HMAC_HAVE_KEY_LOCATION
+/* Records where the key is kept, for wc_CryptoCb_SetKeyLocation().
+ * WC_KEY_HW_STORED makes software Update and Final fail with MISSING_KEY.
+ * Returns 0, or BAD_FUNC_ARG for an unknown location. */
+int wc_HmacSetKeyLocation(Hmac* hmac, int location)
+{
+    if (location != WC_KEY_SW_STORED && location != WC_KEY_HW_STORED) {
+        return BAD_FUNC_ARG;
+    }
+    hmac->keyLocation = (byte)location;
+    return 0;
+}
+#endif
+
 int wc_HmacUpdate(Hmac* hmac, const byte* msg, word32 length)
 {
     int ret = 0;
@@ -1160,11 +1228,21 @@ int wc_HmacUpdate(Hmac* hmac, const byte* msg, word32 length)
     }
 
 #ifdef WOLF_CRYPTO_CB
-    if (hmac->devId != INVALID_DEVID) {
-        ret = wc_CryptoCb_Hmac(hmac, hmac->macType, msg, length, NULL);
+    if (WC_HMAC_USE_CRYPTOCB(hmac)) {
+        ret = wc_CryptoCb_Hmac(hmac, hmac->macType, NULL, 0, msg, length, NULL);
         if (ret != WC_NO_ERR_TRACE(CRYPTOCB_UNAVAILABLE))
             return ret;
         /* fall-through when unavailable */
+    }
+#endif
+#if defined(WOLF_CRYPTO_CB) && defined(WOLF_PRIVATE_KEY_ID)
+    if (HmacKeyNotInSoftware(hmac))
+        return MISSING_KEY;
+#endif
+#ifdef WC_HMAC_HAVE_KEY_LOCATION
+    /* The key is on the device only: software has no ipad/opad to use. */
+    if (hmac->keyLocation == WC_KEY_HW_STORED) {
+        return MISSING_KEY;
     }
 #endif
 #if defined(WOLFSSL_ASYNC_CRYPT) && defined(WC_ASYNC_ENABLE_HMAC)
@@ -1296,11 +1374,21 @@ int wc_HmacFinal(Hmac* hmac, byte* hash)
     }
 
 #ifdef WOLF_CRYPTO_CB
-    if (hmac->devId != INVALID_DEVID) {
-        ret = wc_CryptoCb_Hmac(hmac, hmac->macType, NULL, 0, hash);
+    if (WC_HMAC_USE_CRYPTOCB(hmac)) {
+        ret = wc_CryptoCb_Hmac(hmac, hmac->macType, NULL, 0, NULL, 0, hash);
         if (ret != WC_NO_ERR_TRACE(CRYPTOCB_UNAVAILABLE))
             return ret;
         /* fall-through when unavailable */
+    }
+#endif
+#if defined(WOLF_CRYPTO_CB) && defined(WOLF_PRIVATE_KEY_ID)
+    if (HmacKeyNotInSoftware(hmac))
+        return MISSING_KEY;
+#endif
+#ifdef WC_HMAC_HAVE_KEY_LOCATION
+    /* The key is on the device only: software has no ipad/opad to use. */
+    if (hmac->keyLocation == WC_KEY_HW_STORED) {
+        return MISSING_KEY;
     }
 #endif
 #if defined(WOLFSSL_ASYNC_CRYPT) && defined(WC_ASYNC_ENABLE_HMAC)
@@ -1640,6 +1728,7 @@ int wc_HmacFinal(Hmac* hmac, byte* hash)
 
     /* unmap the _Software calls used by kcapi_hmac.c */
     #undef wc_HmacSetKey
+    #undef wc_HmacSetKey_ex
     #undef wc_HmacUpdate
     #undef wc_HmacFinal
 
@@ -1651,6 +1740,10 @@ int wc_HmacInit(Hmac* hmac, void* heap, int devId)
 
     if (hmac == NULL)
         return BAD_FUNC_ARG;
+#ifdef WC_CTX_IS_ALIGNED
+    if (!WC_CTX_IS_ALIGNED(hmac, Hmac))
+        return BAD_ALIGN_E;
+#endif
 
     XMEMSET(hmac, 0, sizeof(Hmac));
     hmac->macType = WC_HASH_TYPE_NONE;
@@ -1724,6 +1817,12 @@ void wc_HmacFree(Hmac* hmac)
 {
     if (hmac == NULL)
         return;
+#ifdef WC_CTX_IS_ALIGNED
+    if (!WC_CTX_IS_ALIGNED(hmac, Hmac)) {
+        ForceZero(hmac, sizeof(*hmac));
+        return;
+    }
+#endif
 
 #if defined(WOLF_CRYPTO_CB) && defined(WOLF_CRYPTO_CB_FREE)
     /* Let a device release any per-context state it hung off devCtx directly. If
@@ -1741,11 +1840,13 @@ void wc_HmacFree(Hmac* hmac)
 #endif
 
 #ifdef WOLF_CRYPTO_CB
-    /* handle cleanup case where final is not called */
-    if (hmac->devId != INVALID_DEVID && hmac->devCtx != NULL) {
+    /* cleanup when final was not called; devCtx is set only by a device, so
+     * under WOLF_CRYPTO_CB_FIND it alone marks an op still owned by one. */
+    if (WC_HMAC_USE_CRYPTOCB(hmac) && hmac->devCtx != NULL) {
         int  ret;
         byte finalHash[WC_HMAC_BLOCK_SIZE];
-        ret = wc_CryptoCb_Hmac(hmac, hmac->macType, NULL, 0, finalHash);
+        ret = wc_CryptoCb_Hmac(hmac, hmac->macType, NULL, 0, NULL, 0,
+                               finalHash);
         (void)ret; /* must ignore return code here */
         (void)finalHash;
     }
@@ -1770,17 +1871,16 @@ int wolfSSL_GetHmacMaxSize(void)
     return WC_MAX_DIGEST_SIZE;
 }
 
-#ifdef HAVE_HKDF
-    /* Wait out an async HMAC sub-op: the HKDF loops cannot resume
-     * mid-chain. QAT/Cavium only (not covered by CI); a crypto callback
-     * pending must instead propagate so the caller can re-invoke. */
+/* Wait out an async HMAC sub-op: the one-shot and HKDF callers cannot resume
+ * mid-chain. QAT/Cavium only (not covered by CI); a crypto callback pending
+ * must instead propagate so the caller can re-invoke. */
 #if defined(WOLFSSL_ASYNC_CRYPT) && defined(WC_ASYNC_ENABLE_HMAC) && \
     (defined(HAVE_INTEL_QA) || defined(HAVE_CAVIUM))
     /* QAT/Cavium only: WOLFSSL_ASYNC_REINVOKE is never defined for these
-     * backends (see internal.h), so an HKDF sub-op can only pend on the
+     * backends (see internal.h), so an HMAC sub-op can only pend on the
      * hardware device, never on a re-invokable crypto callback. Wait
-     * unconditionally: the HKDF loops cannot resume mid-chain. */
-    #define HKDF_HMAC_WAIT(ret, hmac)                                      \
+     * unconditionally: the callers cannot resume mid-chain. */
+    #define HMAC_SUBOP_WAIT(ret, hmac)                                     \
         do {                                                               \
             (ret) = wc_AsyncWait((ret), &(hmac)->asyncDev,                 \
                                  WC_ASYNC_FLAG_NONE);                      \
@@ -1788,8 +1888,220 @@ int wolfSSL_GetHmacMaxSize(void)
 #else
     /* No HMAC device to wait on, or the pending must reach the caller
      * (crypto callback re-invocation); hmac is unevaluated. */
-    #define HKDF_HMAC_WAIT(ret, hmac) WC_DO_NOTHING
+    #define HMAC_SUBOP_WAIT(ret, hmac) WC_DO_NOTHING
 #endif
+
+/* One-shot HMAC for use with a crypto callback device. Without one, use
+ * wc_HmacGenerate().
+ *
+ * The device is offered the whole operation in one call, with the key in the
+ * call. If it declines, the key is set and the device gets the update and
+ * final calls.
+ *
+ * With a NULL key, hmac must be initialized by the caller. A NULL key is only
+ * for a key on the device, which hmac then names, see wc_HmacInit_Id() and
+ * wc_HmacInit_Label(). If no device computes the tag, the call fails with
+ * MISSING_KEY. A NULL key is never used as a key of zero length.
+ *
+ * hmac     Storage for the HMAC context. Initialized and freed here, unless
+ *          key is NULL. Then the caller initializes it and frees it.
+ * type     The hash algorithm type.
+ * out      Buffer to hold the tag.
+ * outSz    On input, the size of out (at least the digest size). On output,
+ *          the digest size.
+ * in       The message.
+ * inSz     The size of the message.
+ * key      The HMAC key, or NULL to use the key on the device. For a key of
+ *          zero length, give a key pointer and a keySz of 0.
+ * keySz    The size of the key.
+ * heap     The heap hint.
+ * devId    The device ID.
+ * returns 0 on success, BUFFER_E when out is too small, otherwise failure.
+ */
+int wc_HmacGenerate_ex(Hmac* hmac, int type, byte* out, word32* outSz,
+                       const byte* in, word32 inSz,
+                       const byte* key, word32 keySz,
+                       void* heap, int devId)
+{
+    int    ret;
+    word32 digestSz;
+    /* With no key, the caller initialized the context. */
+    int    callerCtx = (key == NULL);
+#ifdef WOLF_CRYPTO_CB
+    const byte noInput = 0;
+#endif
+
+    if (hmac == NULL || out == NULL || outSz == NULL ||
+            (in == NULL && inSz != 0) || (key == NULL && keySz != 0)) {
+        return BAD_FUNC_ARG;
+    }
+
+    ret = wc_HmacSizeByType(type);
+    if (ret < 0) {
+        return ret;
+    }
+    digestSz = (word32)ret;
+    if (*outSz < digestSz) {
+        return BUFFER_E;
+    }
+
+#ifdef WOLF_CRYPTO_CB
+    /* The device ID of the call is used, not the one of the context. */
+    hmac->devId = devId;
+    #ifndef WOLF_CRYPTO_CB_FIND
+    if (devId != INVALID_DEVID)
+    #endif
+    {
+        /* Offer the whole operation before the context is set up. The call
+         * always has an input pointer, so that it differs from a final. */
+        ret = wc_CryptoCb_Hmac(hmac, type, key, keySz,
+                               (in != NULL) ? in : &noInput, inSz, out);
+        if (ret != WC_NO_ERR_TRACE(CRYPTOCB_UNAVAILABLE)) {
+            if (ret == 0) {
+                *outSz = digestSz;
+            }
+            return ret;
+        }
+        /* fall-through when unavailable */
+    }
+#endif
+
+    if (callerCtx) {
+        /* No device computed the tag. Without a key named by id or label,
+         * fail here so that an empty key is never set. */
+    #if defined(WOLF_CRYPTO_CB) && defined(WOLF_PRIVATE_KEY_ID)
+        if ((hmac->idLen <= 0) && (hmac->labelLen <= 0))
+    #endif
+        {
+            return MISSING_KEY;
+        }
+    }
+
+    ret = 0;
+    if (!callerCtx) {
+        ret = wc_HmacInit(hmac, heap, devId);
+    }
+    if (ret == 0) {
+        ret = wc_HmacSetKey(hmac, type, key, keySz);
+        if (ret == 0) {
+            ret = wc_HmacUpdate(hmac, in, inSz);
+            HMAC_SUBOP_WAIT(ret, hmac);
+        }
+        if (ret == 0) {
+            ret = wc_HmacFinal(hmac, out);
+            HMAC_SUBOP_WAIT(ret, hmac);
+        }
+        /* The caller frees a context that it initialized. */
+        if (!callerCtx) {
+            wc_HmacFree(hmac);
+        }
+    }
+    if (ret == 0) {
+        *outSz = digestSz;
+    }
+
+    return ret;
+}
+
+int wc_HmacGenerate(int type, byte* out, word32* outSz,
+                    const byte* in, word32 inSz,
+                    const byte* key, word32 keySz)
+{
+    int ret;
+    const byte emptyKey = 0;
+    WC_DECLARE_VAR(hmac, Hmac, 1, 0);
+
+    /* No context from the caller here, so a NULL key is a key of zero
+     * length. */
+    if (key == NULL && keySz == 0) {
+        key = &emptyKey;
+    }
+
+    WC_ALLOC_VAR_EX(hmac, Hmac, 1, NULL, DYNAMIC_TYPE_HMAC,
+        return MEMORY_E);
+
+    ret = wc_HmacGenerate_ex(hmac, type, out, outSz, in, inSz, key, keySz,
+                             NULL, INVALID_DEVID);
+
+    WC_FREE_VAR_EX(hmac, NULL, DYNAMIC_TYPE_HMAC);
+
+    return ret;
+}
+
+/* One-shot HMAC verify for use with a crypto callback device. Without one, use
+ * wc_HmacVerify(). hmac and key are used as in wc_HmacGenerate_ex(): with a
+ * NULL key, hmac must be initialized by the caller.
+ * checkSz must be the digest size of type.
+ *
+ * returns 0 when the tag matches, MAC_CMP_FAILED_E when it does not,
+ * otherwise failure.
+ */
+int wc_HmacVerify_ex(Hmac* hmac, int type, const byte* check, word32 checkSz,
+                     const byte* in, word32 inSz,
+                     const byte* key, word32 keySz,
+                     void* heap, int devId)
+{
+    int    ret;
+    byte   tag[WC_MAX_DIGEST_SIZE];
+    word32 tagSz = sizeof(tag);
+
+    if (check == NULL) {
+        return BAD_FUNC_ARG;
+    }
+
+    ret = wc_HmacSizeByType(type);
+    if (ret < 0) {
+        return ret;
+    }
+    if (checkSz != (word32)ret) {
+        return BAD_FUNC_ARG;
+    }
+
+    XMEMSET(tag, 0, sizeof(tag));
+#ifdef WOLFSSL_CHECK_MEM_ZERO
+    wc_MemZero_Add("wc_HmacVerify_ex tag", tag, sizeof(tag));
+#endif
+
+    ret = wc_HmacGenerate_ex(hmac, type, tag, &tagSz, in, inSz, key, keySz,
+                             heap, devId);
+    if (ret == 0 && ConstantCompare(check, tag, (int)checkSz) != 0) {
+        ret = MAC_CMP_FAILED_E;
+    }
+
+    ForceZero(tag, sizeof(tag));
+#ifdef WOLFSSL_CHECK_MEM_ZERO
+    wc_MemZero_Check(tag, sizeof(tag));
+#endif
+
+    return ret;
+}
+
+int wc_HmacVerify(int type, const byte* check, word32 checkSz,
+                  const byte* in, word32 inSz,
+                  const byte* key, word32 keySz)
+{
+    int ret;
+    const byte emptyKey = 0;
+    WC_DECLARE_VAR(hmac, Hmac, 1, 0);
+
+    /* No context from the caller here, so a NULL key is a key of zero
+     * length. */
+    if (key == NULL && keySz == 0) {
+        key = &emptyKey;
+    }
+
+    WC_ALLOC_VAR_EX(hmac, Hmac, 1, NULL, DYNAMIC_TYPE_HMAC,
+        return MEMORY_E);
+
+    ret = wc_HmacVerify_ex(hmac, type, check, checkSz, in, inSz, key, keySz,
+                           NULL, INVALID_DEVID);
+
+    WC_FREE_VAR_EX(hmac, NULL, DYNAMIC_TYPE_HMAC);
+
+    return ret;
+}
+
+#ifdef HAVE_HKDF
 
     /* HMAC-KDF-Extract.
      * RFC 5869 - HMAC-based Extract-and-Expand Key Derivation Function (HKDF).
@@ -1853,11 +2165,11 @@ int wolfSSL_GetHmacMaxSize(void)
         #endif
             if (ret == 0) {
                 ret = wc_HmacUpdate(myHmac, inKey, inKeySz);
-                HKDF_HMAC_WAIT(ret, myHmac);
+                HMAC_SUBOP_WAIT(ret, myHmac);
             }
             if (ret == 0) {
                 ret = wc_HmacFinal(myHmac,  out);
-                HKDF_HMAC_WAIT(ret, myHmac);
+                HMAC_SUBOP_WAIT(ret, myHmac);
             }
             wc_HmacFree(myHmac);
         }
@@ -1951,19 +2263,19 @@ int wolfSSL_GetHmacMaxSize(void)
             if (ret != 0)
                 break;
             ret = wc_HmacUpdate(myHmac, tmp, tmpSz);
-            HKDF_HMAC_WAIT(ret, myHmac);
+            HMAC_SUBOP_WAIT(ret, myHmac);
             if (ret != 0)
                 break;
             ret = wc_HmacUpdate(myHmac, info, infoSz);
-            HKDF_HMAC_WAIT(ret, myHmac);
+            HMAC_SUBOP_WAIT(ret, myHmac);
             if (ret != 0)
                 break;
             ret = wc_HmacUpdate(myHmac, &n, 1);
-            HKDF_HMAC_WAIT(ret, myHmac);
+            HMAC_SUBOP_WAIT(ret, myHmac);
             if (ret != 0)
                 break;
             ret = wc_HmacFinal(myHmac, tmp);
-            HKDF_HMAC_WAIT(ret, myHmac);
+            HMAC_SUBOP_WAIT(ret, myHmac);
             if (ret != 0)
                 break;
 
@@ -1972,6 +2284,10 @@ int wolfSSL_GetHmacMaxSize(void)
 
             outIdx += left;
             n++;
+        }
+        if (ret != 0) {
+            /* Partial OKM is not released (ISO/IEC 19790 7.9.7). */
+            ForceZero(out, outSz);
         }
 
         ForceZero(tmp, WC_MAX_DIGEST_SIZE);
@@ -2058,8 +2374,8 @@ int wolfSSL_GetHmacMaxSize(void)
                           outSz, NULL, INVALID_DEVID);
     }
 
-#undef HKDF_HMAC_WAIT
-
 #endif /* HAVE_HKDF */
+
+#undef HMAC_SUBOP_WAIT
 
 #endif /* NO_HMAC */

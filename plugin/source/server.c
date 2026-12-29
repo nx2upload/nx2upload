@@ -8,6 +8,7 @@
 //    deleted or moved as a whole;
 //  - no command but HELLO and the two AUTH ones works before the client has proved that it
 //    knows the token; without a token file, nothing does.
+#include "fast.h"
 #include "server.h"
 #include "titles.h"
 #include "saves.h"
@@ -56,7 +57,7 @@
 enum {
     CMD_HELLO = 1, CMD_STAT, CMD_LIST, CMD_MKDIR, CMD_PUT, CMD_GET, CMD_DEL, CMD_HASH, CMD_RENAME, CMD_QUIT,
     CMD_AUTH_BEGIN = 32, CMD_AUTH_PROVE, CMD_SYSINFO, CMD_LOG, CMD_COPY,
-    CMD_PLUGINS, CMD_PLUGIN, CMD_CREATED, CMD_AWAKE, CMD_LANE, CMD_TITLE, CMD_SAVE, CMD_ALBUM, CMD_GAME,
+    CMD_PLUGINS, CMD_PLUGIN, CMD_CREATED, CMD_AWAKE, CMD_LANE, CMD_TITLE, CMD_SAVE, CMD_ALBUM, CMD_GAME, CMD_ROOM,
 };
 #define FLAG_RECURSIVE 1
 enum { SAVE_LIST = 1, SAVE_BACKUP, SAVE_RESTORE, SAVE_APP }; // flags of CMD_SAVE
@@ -735,11 +736,11 @@ static bool cmd_prove(client *c) {
 static bool cmd_sysinfo(client *c) {
     uint64_t f = 0, t = 0;
     plat_space(&f, &t);
-    char s[320];
+    char s[400];
     int n = snprintf(s, sizeof s,
-                     "{\"version\":\"%s\",\"uptimeMs\":%llu,\"freeBytes\":%llu,\"totalBytes\":%llu,\"runningApp\":\"%016llx\",\"sshPort\":%d,\"sshKey\":\"%s\",\"awake\":true,\"lanes\":%d,\"titles\":1,\"saves\":1,\"album\":1,\"games\":1}",
+                     "{\"version\":\"%s\",\"uptimeMs\":%llu,\"freeBytes\":%llu,\"totalBytes\":%llu,\"runningApp\":\"%016llx\",\"sshPort\":%d,\"sshKey\":\"%s\",\"awake\":true,\"lanes\":%d,\"titles\":1,\"saves\":1,\"album\":1,\"games\":1,\"fast\":\"%s\",\"fastPort\":%d}",
                      NX2D_VERSION, (unsigned long long)(plat_now_ms() - g_start), (unsigned long long)f,
-                     (unsigned long long)t, (unsigned long long)plat_running_app(), g_ssh_port, nx2d_ssh_fingerprint(), LANES_MAX);
+                     (unsigned long long)t, (unsigned long long)plat_running_app(), g_ssh_port, nx2d_ssh_fingerprint(), LANES_MAX, nx2d_fast_state(), nx2d_fast_port());
     return respond(c, 0, 0, 0, s, (size_t)n);
 }
 
@@ -784,6 +785,7 @@ static bool cmd_plugin(client *c, size_t plen, int action) {
     if (self && action != PLUGIN_RESTART) return fail(c, EPERM, "the helper cannot stop itself");
     if (self && plat_mutex_try(g_xfer_lock)) plat_mutex_unlock(g_xfer_lock);
     else if (self) return fail(c, EBUSY, "a transfer is running");
+    if (self && nx2d_fast_moving()) return fail(c, EBUSY, "a transfer is running");
     if (self && titles_busy()) return fail(c, EBUSY, "a game is being installed");
     plat_plugin_result r;
     int e = plat_plugin_action(name, action, !self, &r);
@@ -1032,7 +1034,19 @@ static bool handle(client *c, int cmd, int flags, size_t plen, uint64_t a1, uint
 
     int type, e;
     uint64_t size, count = 0;
+    nx2d_fast_let_go();
     switch (cmd) {
+    case CMD_ROOM: { // makes a file a1 bytes long, for a transfer over SW2Transfer's connections
+        if (!writable(c->a)) return fail(c, EPERM, "that folder is protected");
+        for (int i = 0; nx2d_fast_holds(c->a); i++) { // connections that were cut off end within moments
+            if (i == 50) return fail(c, EBUSY, "another connection still writes to this file");
+            plat_sleep_ms(100);
+        }
+        nx2d_fast_let_go();
+        plat_file *f;
+        if ((e = make_dirs(c->a, true)) || (e = plat_open_write(c->a, a1, &f)) || (e = plat_close(f, true))) return fail(c, e, e == ENOSPC ? "the SD card is full" : "cannot make room for the file");
+        return respond(c, 0, a1, 0, NULL, 0);
+    }
     case CMD_STAT:
         if ((e = plat_stat(c->a, &type, &size))) return fail(c, e, "cannot read the path");
         return respond(c, 0, type == PLAT_FILE ? size : 0, (uint64_t)type, NULL, 0);
@@ -1203,10 +1217,11 @@ static void load_token(void) {
     memcpy(g_token, t, 65);
 }
 
+static void fast_main(void *arg) { (void)arg; nx2d_fast_serve(g_quit); }
 static void ssh_main(void *arg) { (void)arg; nx2d_ssh_serve(g_ssh_port, g_quit); }
 
 void nx2d_serve(int port, int ssh_port, volatile bool *quit) {
-    plat_thread *ssh = NULL;
+    plat_thread *ssh = NULL, *fast = NULL;
     g_ssh_port = ssh_port;
     g_quit = quit;
     g_port = port;
@@ -1225,6 +1240,7 @@ void nx2d_serve(int port, int ssh_port, volatile bool *quit) {
     while (!*quit) {
         reap(false);
         if (g_ssh_port && g_healthy && !ssh && !(ssh = plat_thread_start_stack(ssh_main, NULL, 0x20000))) g_ssh_port = 0;
+        if (g_healthy && !fast && nx2d_fast_on() && !(fast = plat_thread_start_stack(fast_main, NULL, 0x40000))) nx2d_fast_refused("no thread for them");
         if (tcp < 0 && (tcp = open_socket(SOCK_STREAM, port)) >= 0) logf_("listening on port %d", port);
         if (udp < 0) udp = open_socket(SOCK_DGRAM, port);
         if (tcp < 0) { plat_sleep_ms(1000); continue; }
@@ -1261,6 +1277,7 @@ void nx2d_serve(int port, int ssh_port, volatile bool *quit) {
     if (tcp >= 0) close(tcp);
     if (udp >= 0) close(udp);
     if (ssh) plat_thread_join(ssh);
+    if (fast) plat_thread_join(fast);
     reap(true);
     logf_("server stopped");
 }

@@ -142,6 +142,9 @@ do.
 - The app puts this computer's public key in that file once for each console: when it installs the
   helper, sets up a card, or first connects through the helper. The install dialog says so. SSH that
   was turned off, here or on the console, is not turned on again by itself.
+- Faster transfers (SW2Transfer's server) are off until the user turns them on, and never run without a password. Every
+  path goes through the helper's own rules. Its views of the firmware, the system storage and game cards are left out. All
+  its files are closed before the helper lets go of the SD card. A mark, `fast.starting`, keeps it off after a start that failed.
 - SSH takes public keys only. Files go through the same path rules as everything else
   (`plugin/source/paths.c`), and the access token and the host key cannot be read through it.
 - Keeping the console awake is a repeated "a user is active" message (`idle:sys`), as from a button

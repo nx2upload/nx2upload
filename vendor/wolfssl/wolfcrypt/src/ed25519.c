@@ -26,6 +26,9 @@
 /* Possible Ed25519 enable options:
  *   WOLFSSL_EDDSA_CHECK_PRIV_ON_SIGN                               Default: OFF
  *     Check that the private key didn't change during the signing operations.
+ *     Enabled by --enable-faultharden. Covers the software signer only: a
+ *     signature made by a device (SE050, crypto callback) uses the key the
+ *     device holds and is that device's responsibility.
  */
 
 #define WC_FIPS_LL_CRYPTO
@@ -35,7 +38,7 @@
 
 #ifdef HAVE_ED25519
 #if FIPS_VERSION3_GE(6,0,0)
-       #ifdef USE_WINDOWS_API
+       #if defined(USE_WINDOWS_API) && defined(_MSC_VER)
                #pragma code_seg(".fipsA$f")
                #pragma const_seg(".fipsB$f")
        #endif
@@ -267,6 +270,35 @@ static int ed25519_is_small_order(const byte p[ED25519_PUB_KEY_SIZE])
     }
     return 0;
 }
+
+/* Top bit of the last encoded byte is the sign of x (RFC 8032 5.1.2). */
+#define ED25519_X_SIGN_BIT 0x80
+
+/* Return 0 when the encoded y is less than p, else PUBLIC_KEY_E
+ * (RFC 8032 5.1.3). */
+static int ed25519_check_pub_y(const byte pub[ED25519_PUB_KEY_SIZE])
+{
+    /* p = 2^255 - 19, little-endian. */
+    static const byte ed25519_p[ED25519_PUB_KEY_SIZE] = {
+        0xed,0xff,0xff,0xff,0xff,0xff,0xff,0xff,
+        0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,
+        0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,
+        0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x7f
+    };
+    byte y[ED25519_PUB_KEY_SIZE];
+    int i;
+
+    XMEMCPY(y, pub, ED25519_PUB_KEY_SIZE);
+    y[ED25519_PUB_KEY_SIZE - 1] =
+        (byte)(y[ED25519_PUB_KEY_SIZE - 1] & ~ED25519_X_SIGN_BIT);
+    /* The most significant byte that differs from p decides. */
+    for (i = ED25519_PUB_KEY_SIZE - 1; i >= 0; i--) {
+        if (y[i] != ed25519_p[i])
+            return (y[i] < ed25519_p[i]) ? 0 : PUBLIC_KEY_E;
+    }
+    /* y == p */
+    return PUBLIC_KEY_E;
+}
 #endif /* !WOLF_CRYPTO_CB_ONLY_ED25519 */
 
 #ifdef HAVE_ED25519_MAKE_KEY
@@ -351,7 +383,11 @@ int wc_ed25519_make_public(ed25519_key* key, unsigned char* pubKey,
     if (key == NULL || pubKey == NULL || pubKeySz != ED25519_PUB_KEY_SIZE)
         ret = BAD_FUNC_ARG;
 
-    if ((ret == 0) && (!key->privKeySet)) {
+    if ((ret == 0) && (!key->privKeySet)
+    #ifdef WOLF_PRIVATE_KEY_ID
+        && (key->idLen == 0) && (key->labelLen == 0)
+    #endif
+        ) {
         ret = ECC_PRIV_KEY_E;
     }
 
@@ -386,12 +422,23 @@ int wc_ed25519_make_public(ed25519_key* key, unsigned char* pubKey,
     }
 #endif
 
+    /* A key named by id or label has no private key for software to use. */
+    if ((ret == 0) && (!key->privKeySet)) {
+        ret = ECC_PRIV_KEY_E;
+    }
+
 #ifdef WOLF_CRYPTO_CB_ONLY_ED25519
     /* software derivation is stripped and no device handled the op;
      * fail closed */
     if (ret == 0)
         ret = NO_VALID_DEVID;
 #else
+#ifdef WOLFSSL_CHECK_MEM_ZERO
+    /* Zero first: the registration call takes const void*, and a pointer to
+     * an uninitialized object trips -Wmaybe-uninitialized under -Werror. */
+    XMEMSET(az, 0, sizeof(az));
+    wc_MemZero_Add("wc_ed25519_make_public az", az, sizeof(az));
+#endif
     if (ret == 0)
         ret = ed25519_hash(key, key->k, ED25519_KEY_SIZE, az);
     if (ret == 0) {
@@ -408,8 +455,16 @@ int wc_ed25519_make_public(ed25519_key* key, unsigned char* pubKey,
             ED25519_KEY_SIZE, &publicKey, kLTC_Ed25519 /* result on Ed25519 */);
         LTC_PKHA_Ed25519_Compress(&publicKey, pubKey);
     #else
+        #ifdef WOLFSSL_CHECK_MEM_ZERO
+        wc_MemZero_Add("wc_ed25519_make_public A", &A, sizeof(A));
+        #endif
         ge_scalarmult_base(&A, az);
         ge_p3_tobytes(pubKey, &A);
+        /* Projective A leaks bits of the private scalar. */
+        ForceZero(&A, sizeof(A));
+        #ifdef WOLFSSL_CHECK_MEM_ZERO
+        wc_MemZero_Check(&A, sizeof(A));
+        #endif
     #endif
 
         if (storePub)
@@ -418,6 +473,14 @@ int wc_ed25519_make_public(ed25519_key* key, unsigned char* pubKey,
     }
 #endif /* WOLF_CRYPTO_CB_ONLY_ED25519 */
 
+#ifndef WOLF_CRYPTO_CB_ONLY_ED25519
+    /* az holds the clamped secret scalar (ISO/IEC 19790:2012 7.9.7). The
+     * crypto-callback return above happens before az is written. */
+    ForceZero(az, sizeof(az));
+#ifdef WOLFSSL_CHECK_MEM_ZERO
+    wc_MemZero_Check(az, sizeof(az));
+#endif
+#endif
     return ret;
 }
 
@@ -427,6 +490,10 @@ int wc_ed25519_make_public(ed25519_key* key, unsigned char* pubKey,
 int wc_ed25519_make_key(WC_RNG* rng, int keySz, ed25519_key* key)
 {
     int ret;
+#ifdef WC_CRYPTOCB_KEYGEN_ID_CHECK
+    int idKey = 0;
+    int idDevId = INVALID_DEVID;
+#endif
 
     if (rng == NULL || key == NULL)
         return BAD_FUNC_ARG;
@@ -438,6 +505,10 @@ int wc_ed25519_make_key(WC_RNG* rng, int keySz, ed25519_key* key)
     key->privKeySet = 0;
     key->pubKeySet = 0;
 
+#ifdef WC_CRYPTOCB_KEYGEN_ID_CHECK
+    idKey = WC_CRYPTOCB_HAS_ID(key);
+    idDevId = key->devId;
+#endif
 #ifdef WOLF_CRYPTO_CB
     #ifndef WOLF_CRYPTO_CB_FIND
     if (key->devId != INVALID_DEVID)
@@ -448,6 +519,10 @@ int wc_ed25519_make_key(WC_RNG* rng, int keySz, ed25519_key* key)
             return ret;
         /* fall-through when unavailable */
     }
+    #ifdef WC_CRYPTOCB_KEYGEN_ID_CHECK
+    if (idKey && wc_CryptoCb_HasPkDevice(idDevId))
+        return NO_VALID_DEVID;
+    #endif
 #endif
 
 #ifdef WOLF_CRYPTO_CB_ONLY_ED25519
@@ -471,6 +546,13 @@ int wc_ed25519_make_key(WC_RNG* rng, int keySz, ed25519_key* key)
     ret = wc_ed25519_check_key(key);
     if (ret == 0) {
         ret = ed25519_pairwise_consistency_test(key, rng);
+    }
+    if (ret != 0) {
+        /* Do not hand back a key that failed its check or PCT. */
+        key->privKeySet = 0;
+        key->pubKeySet = 0;
+        ForceZero(key->k, ED25519_PRV_KEY_SIZE);
+        ForceZero(key->p, ED25519_PUB_KEY_SIZE);
     }
 #endif
 
@@ -499,24 +581,34 @@ int wc_ed25519_sign_msg_ex(const byte* in, word32 inLen, byte* out,
 {
     int    ret;
 #if defined(WOLFSSL_SE050) && !defined(WOLFSSL_SE050_ONLY_KEY_ID)
+    /* This path signs pure Ed25519 only: the SE050 callout takes no type
+     * and no context, so an Ed25519ctx or Ed25519ph request, or any
+     * non-empty context, cannot be honored here -- reject it rather than
+     * producing a signature for the wrong algorithm (cf. the
+     * WOLFSSL_SE050_ONLY_KEY_ID rejection on the software path). */
+    if ((type == Ed25519ctx) || (type == Ed25519ph) || (contextLen != 0)) {
+        return BAD_FUNC_ARG;
+    }
     (void)context;
-    (void)contextLen;
-    (void)type;
     ret = se050_ed25519_sign_msg(in, inLen, out, outLen, key);
 #elif defined(WOLF_CRYPTO_CB_ONLY_ED25519)
     (void)ed25519Ctx;
     ret = WC_NO_ERR_TRACE(CRYPTOCB_UNAVAILABLE);
 
     if (((in == NULL) && (inLen != 0)) || out == NULL || outLen == NULL ||
-            key == NULL || (context == NULL && contextLen != 0)) {
+            key == NULL || (context == NULL && contextLen != 0))
+    {
+        return BAD_FUNC_ARG;
+    }
+    if ((type != Ed25519ctx) && (type != Ed25519ph) && (contextLen != 0)) {
         return BAD_FUNC_ARG;
     }
     /* An empty message may be passed as (NULL, 0); canonicalize it to a
      * readable stand-in so that downstream consumers -- hash updates and
      * crypto callbacks -- never see a NULL pointer. */
     if (in == NULL) {
-        static const byte ed25519_empty_msg = 0;
-        in = &ed25519_empty_msg;
+        static const byte ed25519_empty_msg[] = {0};
+        in = ed25519_empty_msg;
     }
 
     if ((type == Ed25519ph) &&
@@ -554,17 +646,29 @@ int wc_ed25519_sign_msg_ex(const byte* in, word32 inLen, byte* out,
             key == NULL || (context == NULL && contextLen != 0)) {
         return BAD_FUNC_ARG;
     }
+    /* RFC 8032 defines no context for pure Ed25519 -- only Ed25519ctx
+     * and Ed25519ph take one, bound via dom2 -- so a non-empty context
+     * with type Ed25519 cannot be honored.  Reject it rather than
+     * signing without it, which would silently void the caller's
+     * intended domain separation.  The pure path is every type other
+     * than Ed25519ctx/Ed25519ph (the type parameter is a byte, so the
+     * Ed25519 enumerator, -1, is not directly representable in it). */
+    if ((type != Ed25519ctx) && (type != Ed25519ph) && (contextLen != 0)) {
+        return BAD_FUNC_ARG;
+    }
     /* An empty message may be passed as (NULL, 0); canonicalize it to a
      * readable stand-in so that downstream consumers -- hash updates and
      * crypto callbacks -- never see a NULL pointer. */
     if (in == NULL) {
-        static const byte ed25519_empty_msg = 0;
-        in = &ed25519_empty_msg;
+        static const byte ed25519_empty_msg[] = {0};
+        in = ed25519_empty_msg;
     }
 
 #if defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_ONLY_KEY_ID)
     /* Key resident in the SE050: sign in hardware. Software keys fall through
-     * to the wolfCrypt software implementation below. */
+     * to the wolfCrypt software implementation below. The private key never
+     * leaves the SE050 here, so WOLFSSL_EDDSA_CHECK_PRIV_ON_SIGN has no host
+     * copy to compare; protecting it is the secure element's job. */
     if (key->keyIdSet) {
         /* The SE050 performs only PureEdDSA; it cannot apply the Ed25519ctx or
          * Ed25519ph variants, so reject them rather than silently signing with
@@ -587,6 +691,9 @@ int wc_ed25519_sign_msg_ex(const byte* in, word32 inLen, byte* out,
     if (key->devId != INVALID_DEVID)
     #endif
     {
+        /* A device that signs uses the key it holds, so the
+         * WOLFSSL_EDDSA_CHECK_PRIV_ON_SIGN check below, which guards the
+         * software signer's copy of the key, is the device's to provide. */
         ret = wc_CryptoCb_Ed25519Sign(in, inLen, out, outLen, key, type,
             context, contextLen);
         if (ret != WC_NO_ERR_TRACE(CRYPTOCB_UNAVAILABLE))
@@ -664,6 +771,10 @@ int wc_ed25519_sign_msg_ex(const byte* in, word32 inLen, byte* out,
 #ifndef WOLFSSL_ED25519_PERSISTENT_SHA
         ed25519_hash_free(key, sha);
         WC_FREE_VAR_EX(sha, key->heap, DYNAMIC_TYPE_HASHES);
+#else
+        /* On failure the absorbed prefix must not stay in the key's hash. */
+        if (ret != 0)
+            ed25519_hash_free(key, sha);
 #endif
     }
 
@@ -681,8 +792,16 @@ int wc_ed25519_sign_msg_ex(const byte* in, word32 inLen, byte* out,
 
         /* step 2: computing R = rB where rB is the scalar multiplication of
            r and B */
+    #ifdef WOLFSSL_CHECK_MEM_ZERO
+        wc_MemZero_Add("wc_ed25519_sign_msg_ex R", &R, sizeof(R));
+    #endif
         ge_scalarmult_base(&R,nonce);
         ge_p3_tobytes(out,&R);
+        /* Projective R leaks bits of the nonce. */
+        ForceZero(&R, sizeof(R));
+    #ifdef WOLFSSL_CHECK_MEM_ZERO
+        wc_MemZero_Check(&R, sizeof(R));
+    #endif
 #endif
     }
 
@@ -749,7 +868,13 @@ int wc_ed25519_sign_msg_ex(const byte* in, word32 inLen, byte* out,
         for (i = 0; i < ED25519_KEY_SIZE; i++) {
             c |= key->k[i] ^ orig_k[i];
         }
-        ret = ctMaskGT(c, 0) & SIG_VERIFY_E;
+        /* ctMaskGT() gives a byte mask: select the error code with it rather
+         * than AND it into the (negative) error code. */
+        ret = ctMaskSelInt(ctMaskGT(c, 0), SIG_VERIFY_E, 0);
+        if (ret != 0) {
+            /* Do not hand out a signature made while the key changed. */
+            ForceZero(out, ED25519_SIG_SIZE);
+        }
     }
     ForceZero(orig_k, sizeof(orig_k));
 #ifdef WOLFSSL_CHECK_MEM_ZERO
@@ -1018,9 +1143,15 @@ static int ed25519_verify_msg_final_with_sha(const byte* sig, word32 sigLen,
     if (i == -1)
         return BAD_FUNC_ARG;
 
-    /* Defence in depth: also catch small-order keys imported with trusted=1. */
+    /* Defence in depth: also catch small-order and non-canonical keys
+     * imported with trusted=1. */
     if (ed25519_is_small_order(key->p)) {
         WOLFSSL_MSG("Ed25519 small-order public key rejected during "
+                    "signature verification");
+        return BAD_FUNC_ARG;
+    }
+    if (ed25519_check_pub_y(key->p) != 0) {
+        WOLFSSL_MSG("Ed25519 public key with y >= p rejected during "
                     "signature verification");
         return BAD_FUNC_ARG;
     }
@@ -1088,6 +1219,10 @@ int wc_ed25519_verify_msg_init(const byte* sig, word32 sigLen, ed25519_key* key,
                                byte type, const byte* context, byte contextLen) {
     if (key == NULL)
         return BAD_FUNC_ARG;
+    /* see wc_ed25519_sign_msg_ex(): RFC 8032 defines no context for
+     * pure Ed25519. */
+    if ((type != Ed25519ctx) && (type != Ed25519ph) && (contextLen != 0))
+        return BAD_FUNC_ARG;
     return ed25519_verify_msg_init_with_sha(sig, sigLen, key, &key->sha,
                                         type, context, contextLen);
 }
@@ -1126,9 +1261,12 @@ int wc_ed25519_verify_msg_ex(const byte* sig, word32 sigLen, const byte* msg,
 {
     int ret;
 #if defined(WOLFSSL_SE050) && !defined(WOLFSSL_SE050_ONLY_KEY_ID)
-    (void)type;
+    /* see wc_ed25519_sign_msg_ex(): this path verifies pure Ed25519
+     * only. */
+    if ((type == Ed25519ctx) || (type == Ed25519ph) || (contextLen != 0)) {
+        return BAD_FUNC_ARG;
+    }
     (void)context;
-    (void)contextLen;
     (void)ed25519Ctx;
     ret = se050_ed25519_verify_msg(sig, sigLen, msg, msgLen, key, res);
 #elif defined(WOLF_CRYPTO_CB_ONLY_ED25519)
@@ -1138,12 +1276,15 @@ int wc_ed25519_verify_msg_ex(const byte* sig, word32 sigLen, const byte* msg,
     if (sig == NULL || ((msg == NULL) && (msgLen != 0)) || res == NULL ||
             key == NULL || (context == NULL && contextLen != 0))
         return BAD_FUNC_ARG;
+    if ((type != Ed25519ctx) && (type != Ed25519ph) && (contextLen != 0)) {
+        return BAD_FUNC_ARG;
+    }
     /* An empty message may be passed as (NULL, 0); canonicalize it to a
      * readable stand-in so that downstream consumers -- hash updates and
      * crypto callbacks -- never see a NULL pointer. */
     if (msg == NULL) {
-        static const byte ed25519_empty_msg = 0;
-        msg = &ed25519_empty_msg;
+        static const byte ed25519_empty_msg[] = {0};
+        msg = ed25519_empty_msg;
     }
 
     if ((type == Ed25519ph) &&
@@ -1187,12 +1328,18 @@ int wc_ed25519_verify_msg_ex(const byte* sig, word32 sigLen, const byte* msg,
     if (sig == NULL || ((msg == NULL) && (msgLen != 0)) || res == NULL ||
             key == NULL || (context == NULL && contextLen != 0))
         return BAD_FUNC_ARG;
+    /* see wc_ed25519_sign_msg_ex(): RFC 8032 defines no context for
+     * pure Ed25519, so reject a non-empty one rather than silently
+     * verifying without it. */
+    if ((type != Ed25519ctx) && (type != Ed25519ph) && (contextLen != 0)) {
+        return BAD_FUNC_ARG;
+    }
     /* An empty message may be passed as (NULL, 0); canonicalize it to a
      * readable stand-in so that downstream consumers -- hash updates and
      * crypto callbacks -- never see a NULL pointer. */
     if (msg == NULL) {
-        static const byte ed25519_empty_msg = 0;
-        msg = &ed25519_empty_msg;
+        static const byte ed25519_empty_msg[] = {0};
+        msg = ed25519_empty_msg;
     }
 
     if ((type == Ed25519ph) &&
@@ -1363,6 +1510,10 @@ int wc_ed25519_init_ex(ed25519_key* key, void* heap, int devId)
 {
     if (key == NULL)
         return BAD_FUNC_ARG;
+#ifdef WC_CTX_IS_ALIGNED
+    if (!WC_CTX_IS_ALIGNED(key, ed25519_key))
+        return BAD_ALIGN_E;
+#endif
 
     /* for init, ensure the key is zeroed*/
     XMEMSET(key, 0, sizeof(ed25519_key));
@@ -1395,11 +1546,63 @@ int wc_ed25519_init(ed25519_key* key)
     return wc_ed25519_init_ex(key, NULL, INVALID_DEVID);
 }
 
+#ifdef WOLF_PRIVATE_KEY_ID
+/* initialize key that references a device key by id */
+int wc_ed25519_init_id(ed25519_key* key, const unsigned char* id, int len,
+                       void* heap, int devId)
+{
+    int ret = 0;
+
+    if (key == NULL || (id == NULL && len > 0))
+        ret = BAD_FUNC_ARG;
+    if (ret == 0 && (len < 0 || len > ED25519_MAX_ID_LEN))
+        ret = BUFFER_E;
+    if (ret == 0)
+        ret = wc_ed25519_init_ex(key, heap, devId);
+    if (ret == 0 && id != NULL && len != 0) {
+        XMEMCPY(key->id, id, (size_t)len);
+        key->idLen = len;
+    }
+
+    return ret;
+}
+
+/* initialize key that references a device key by label */
+int wc_ed25519_init_label(ed25519_key* key, const char* label, void* heap,
+                          int devId)
+{
+    int ret = 0;
+    int labelLen = 0;
+
+    if (key == NULL || label == NULL)
+        ret = BAD_FUNC_ARG;
+    if (ret == 0) {
+        labelLen = (int)XSTRLEN(label);
+        if (labelLen == 0 || labelLen > ED25519_MAX_LABEL_LEN)
+            ret = BUFFER_E;
+    }
+    if (ret == 0)
+        ret = wc_ed25519_init_ex(key, heap, devId);
+    if (ret == 0) {
+        XMEMCPY(key->label, label, (size_t)labelLen);
+        key->labelLen = labelLen;
+    }
+
+    return ret;
+}
+#endif /* WOLF_PRIVATE_KEY_ID */
+
 /* clear memory of key */
 void wc_ed25519_free(ed25519_key* key)
 {
     if (key == NULL)
         return;
+#ifdef WC_CTX_IS_ALIGNED
+    if (!WC_CTX_IS_ALIGNED(key, ed25519_key)) {
+        ForceZero(key, sizeof(*key));
+        return;
+    }
+#endif
 
 #ifdef WOLFSSL_ED25519_PERSISTENT_SHA
     ed25519_hash_free(key, &key->sha);
@@ -1547,6 +1750,11 @@ int wc_ed25519_import_public_ex(const byte* in, word32 inLen, ed25519_key* key,
         key->pubKeySet = 1;
         if (!trusted) {
             ret = wc_ed25519_check_key(key);
+        }
+        if (ret == 0) {
+            /* Keep the public key copy synchronized. */
+            XMEMCPY(key->k + ED25519_KEY_SIZE,
+                    key->p, ED25519_PUB_KEY_SIZE);
         }
     }
     if (ret != 0) {
@@ -1761,10 +1969,18 @@ int wc_ed25519_export_key(const ed25519_key* key,
     int ret;
 
     /* export 'full' private part */
+    /* Check the public arguments before anything is written to priv. */
+    if ((pub == NULL) || (pubSz == NULL)) {
+        return BAD_FUNC_ARG;
+    }
     ret = wc_ed25519_export_private(key, priv, privSz);
     if (ret == 0) {
         /* export public part */
         ret = wc_ed25519_export_public(key, pub, pubSz);
+        if (ret != 0) {
+            /* Public export failed: do not hand back the private key. */
+            ForceZero(priv, *privSz);
+        }
     }
 
     return ret;
@@ -1849,23 +2065,8 @@ int wc_ed25519_check_key(ed25519_key* key)
 #endif
         ) {
         /* Verify that xQ and yQ are integers in the interval [0, p - 1].
-         * Only have yQ so check that ordinate. p = 2^255 - 19 */
-        if ((key->p[ED25519_PUB_KEY_SIZE - 1] & 0x7f) == 0x7f) {
-            int i;
-
-            ret = PUBLIC_KEY_E;
-            /* Check up to last byte. */
-            for (i = ED25519_PUB_KEY_SIZE - 2; i > 0; i--) {
-                if (key->p[i] != 0xff) {
-                    ret = 0;
-                    break;
-                }
-            }
-            /* Bits are all one up to last byte - check less than -19. */
-            if ((ret == WC_NO_ERR_TRACE(PUBLIC_KEY_E)) && (key->p[0] < 0xed)) {
-                ret = 0;
-            }
-        }
+         * Only have yQ so check that ordinate. */
+        ret = ed25519_check_pub_y(key->p);
 
         if (ret == 0) {
             /* Verify that Q is on the curve.
