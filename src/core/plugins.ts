@@ -296,7 +296,7 @@ export async function rollBackHelper(t: Transport): Promise<string> {
 /** Lets this public key in over SSH, next to those that are there. Its comment, often a name or
  *  an e-mail address, stays on this computer. */
 export async function allowSsh(t: Transport, publicKey: string): Promise<void> {
-  // Turned off on the console: the same keys come back, with this one.
+  // It was turned off. Older versions of Companion kept the keys in that file: they come back, with this one.
   if ((await t.stat(KEYS)).type === EntryType.Missing && (await t.stat(`${KEYS}.off`)).type === EntryType.File) await t.rename(`${KEYS}.off`, KEYS);
   const m = /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256) ([A-Za-z0-9+/]{40,4000}={0,2})(\s|$)/.exec(publicKey.trim());
   if (!m) throw new Error("This is not a public key that the helper can use (Ed25519, ECDSA P-256 or RSA).");
@@ -306,13 +306,17 @@ export async function allowSsh(t: Transport, publicKey: string): Promise<void> {
   if (all.length > 16_384) throw new Error("There are too many keys in /config/nx2upload/authorized_keys.");
   await writeSmall(t, KEYS, Buffer.from(all));
 }
-/** The same without being asked. SSH that was turned off on the console stays off: then false. */
+/** The same without being asked. SSH that was turned off stays off: then false. */
 export async function pairSsh(t: Transport, publicKey: string): Promise<boolean> {
   if ((await t.stat(KEYS)).type === EntryType.Missing && (await t.stat(`${KEYS}.off`)).type === EntryType.File) return false;
   await allowSsh(t, publicKey);
   return true;
 }
-export async function stopSsh(t: Transport): Promise<void> { for (const p of [KEYS, `${KEYS}.off`]) if ((await t.stat(p)).type === EntryType.File) await t.del(p); }
+/** Removes every key. The empty file says that this was wanted: no computer pairs by itself again, whichever way it connects. */
+export async function stopSsh(t: Transport): Promise<void> {
+  await writeSmall(t, `${KEYS}.off`, Buffer.alloc(0));
+  if ((await t.stat(KEYS)).type === EntryType.File) await t.del(KEYS);
+}
 /** Turns SW2Transfer's server in the helper on, with a new password unless there is one, or off. The helper reads this when it starts. */
 export async function setFast(t: Transport, on: boolean): Promise<void> {
   const is = (await t.stat(FAST_FILE)).type === EntryType.File, off = `${FAST_FILE}.off`, kept = (await t.stat(off)).type === EntryType.File;
@@ -327,7 +331,7 @@ export function newPassword(): string { const c = "abcdefghjkmnpqrstuvwxyz234567
 async function fastPassword(t: Transport): Promise<string | null> { return (await t.stat(FAST_FILE)).type === EntryType.File ? (await readSmall(t, FAST_FILE, 200)).toString("latin1").trim() : null; }
 export async function removeHelper(t: Transport): Promise<void> {
   if ((await t.stat(`${ROOT}/${HELPER}`)).type === EntryType.Dir) await t.del(`${ROOT}/${HELPER}`, true);
-  await stopSsh(t);
+  for (const p of [KEYS, `${KEYS}.off`]) if ((await t.stat(p)).type === EntryType.File) await t.del(p); // a new installation pairs again
   for (const p of [FAST_FILE, `${FAST_FILE}.off`, FAST_MARK, STAMP, OLD, OLD_STAMP, APP, LOADER]) if ((await t.stat(p)).type === EntryType.File) await t.del(p);
   if ((await t.stat("/switch/nx2upload")).type === EntryType.Dir && !(await t.list("/switch/nx2upload")).length) await t.del("/switch/nx2upload");
   if (t.kind !== "nx2d" && (await t.stat(TOKEN)).type === EntryType.File) await t.del(TOKEN);

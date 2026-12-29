@@ -16,7 +16,6 @@
 The app "nx2uploader Companion" in the homebrew menu.
 - Shows the console's address, whether a computer is connected, and the running transfer with speed and time left
 - Starts the helper when it opens. Stops and restarts it, and sets whether it starts with kaiHEN. Works in airplane mode
-- Turns SSH off and on again, for keys that the desktop app installed
 - Reloads kaiHEN without a restart of the console
 - Starts, stops and restarts other plugins
 - Lists the homebrew on the card and opens it. Asks first for programs made for Switch 1

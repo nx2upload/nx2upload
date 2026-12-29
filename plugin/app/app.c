@@ -24,8 +24,6 @@
 #define HELPER "nx2upload"
 #define CONFIG "/config/nx2upload"
 #define PLUGINS "/kaihen/plugins"
-#define KEYS CONFIG "/authorized_keys"
-#define KEYS_OFF CONFIG "/authorized_keys.off"
 #define BG RGB(22, 24, 28)
 #define SIDE RGB(16, 18, 20)
 #define CARD RGB(32, 35, 39)
@@ -41,7 +39,7 @@
 
 enum { P_HOME, P_GAMES, P_APPS, P_PLUGINS, P_LOG, PAGES };
 static const char *const TITLES[PAGES] = {"Home", "Games", "Apps", "kaiHEN", "Log"};
-enum { R_HELPER = 1, R_AUTO, R_SSH, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL, R_SAVE };
+enum { R_HELPER = 1, R_AUTO, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL, R_SAVE };
 typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size, id; int64_t when, made; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
 #define ROWS_MAX 256
 static row g_rows[ROWS_MAX];
@@ -66,7 +64,7 @@ static struct { pthread_mutex_t lock; pthread_t t; bool running, done, reload, o
 
 // ---- what the console says ----
 static nx2d_status g_st;
-static bool g_has_st, g_net, g_there, g_auto = true, g_skipped, g_off, g_key, g_key_off;
+static bool g_has_st, g_net, g_there, g_auto = true, g_skipped, g_off;
 static int g_state = PLUG_UNKNOWN;
 static char g_addr[64], g_file[600], g_ver[16];
 static uint64_t g_next, g_rate_at, g_rate_done;
@@ -310,8 +308,6 @@ static void home_files(void) { // read when the page opens and after each action
     g_auto = auto_get(HELPER);
     g_skipped = is_file(CONFIG "/skipped") || is_file(CONFIG "/starting");
     g_off = is_file(CONFIG "/disable");
-    g_key = is_file(KEYS);
-    g_key_off = is_file(KEYS_OFF);
     char *j = slurp(CONFIG "/helper.json", 4096, NULL), *v = j ? strstr(j, "\"version\":\"") : NULL;
     g_ver[0] = '\0';
     if (v) { snprintf(g_ver, sizeof g_ver, "%s", v + 11); g_ver[strcspn(g_ver, "\"")] = '\0'; }
@@ -336,8 +332,6 @@ static void home_rows(void) {
         if (up && !g_has_st) snprintf(t, sizeof t, "Running, but it does not answer this app. It may be an older version.");
         if ((r = add(R_HELPER, -1, "Helper", t))) { if (!up) snprintf(r->button, sizeof r->button, "Start"); r->act = up; r->tone = up ? GOOD : WARN; }
         add(R_AUTO, g_auto, "Start with kaiHEN", g_auto ? "The helper starts each time kaiHEN does" : "Start it here when you need it");
-        if (g_key || g_key_off) add(R_SSH, g_key, "SSH and SFTP", !g_key ? "Off" : g_st.ssh_port ? "On, at port 2022" : "On. It runs once the helper has run for half a minute.");
-        else add(0, -1, "SSH and SFTP", "Off. nx2upload on your computer turns it on when it connects.");
     }
 }
 static int by_title(const void *a, const void *b) { return strcasecmp(((const row *)a)->title, ((const row *)b)->title); }
@@ -1390,13 +1384,6 @@ static void press(row *r) {
         mkdir(full(CONFIG), 0777);
         FILE *f = is_file(OVERLAY) ? NULL : fopen(full(OVERLAY), "wb");
         if (f) fclose(f); else remove(full(OVERLAY));
-        load();
-        break;
-    }
-    case R_SSH: {
-        char from[1400];
-        snprintf(from, sizeof from, "%s", full(g_key ? KEYS : KEYS_OFF));
-        if (rename(from, full(g_key ? KEYS_OFF : KEYS))) tell("This could not be changed", "The key file on the SD card cannot be renamed.");
         load();
         break;
     }
