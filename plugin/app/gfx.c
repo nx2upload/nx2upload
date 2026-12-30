@@ -59,6 +59,17 @@ void gfx_image(int x, int y, int w, int h, const unsigned char *p) {
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++, p += 4) blend(x + i, y + j, RGB(p[0], p[1], p[2]), p[3]);
 }
 void gfx_icon(int x, int y, int size, uint32_t c, const short *l, int count) {
+    enum { KEPT = 24, SIDE = 24 }; // a list shows many of them: each is worked out once
+    static struct { const short *l; int size; uint8_t a[SIDE * SIDE]; } kept[KEPT];
+    static int n_kept;
+    uint8_t *to = NULL;
+    if (size <= SIDE) {
+        for (int i = 0; i < n_kept; i++) if (kept[i].l == l && kept[i].size == size) {
+            for (int j = 0; j < size * size; j++) if (kept[i].a[j]) blend(x + j % size, y + j / size, c, kept[i].a[j]);
+            return;
+        }
+        if (n_kept < KEPT) { kept[n_kept].l = l; kept[n_kept].size = size; to = kept[n_kept++].a; }
+    }
     float k = (float)size / 2400, half = 87.5f * k; // lines are 1.75 px on the 24 px grid
     for (int j = 0; j < size; j++) for (int i = 0; i < size; i++) {
         float best = 1e9f, px = (float)i + .5f, py = (float)j + .5f;
@@ -70,7 +81,9 @@ void gfx_icon(int x, int y, int size, uint32_t c, const short *l, int count) {
             if (d < best) best = d;
         }
         float a = half + .5f - sqrtf(best);
-        blend(x + i, y + j, c, a <= 0 ? 0 : a >= 1 ? 255 : (unsigned)(a * 255));
+        unsigned v = a <= 0 ? 0 : a >= 1 ? 255 : (unsigned)(a * 255);
+        if (to) to[j * size + i] = (uint8_t)v;
+        blend(x + i, y + j, c, v);
     }
 }
 void gfx_shade(unsigned a) { for (int y = 0; y < SCREEN_H; y++) for (int x = 0; x < SCREEN_W; x++) blend(x, y, 0xff000000, a); }

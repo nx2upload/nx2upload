@@ -70,6 +70,7 @@ interface Raw { id: string; title: unknown; author?: unknown; description?: unkn
 export function offer(source: string, r: Raw): Offer | null {
   const u = webUrl(r.url);
   if (!u) return null;
+  const said = (v: unknown, max: number): string => text(v, max).replace(/Pok\?mon/g, "Pokémon"); // one catalog lost its accents
   let file = u.pathname.split("/").pop() ?? "";
   try { file = decodeURIComponent(file); } catch { /* used as it is */ }
   // A project can publish somewhere else, and a mirror can hold other people's files.
@@ -95,7 +96,7 @@ export function offer(source: string, r: Raw): Offer | null {
   }
   const icon = webUrl(r.icon) && /\.(jpe?g|png)$/i.test(webUrl(r.icon)!.pathname) ? String(r.icon) : null;
   return {
-    source, id, title: text(r.title, 80) || id, author: text(r.author, 80), description: text(r.description, 1200), category: CATEGORY[String(r.category).toLowerCase()] ?? "Other",
+    source, id, title: said(r.title, 80) || id, author: text(r.author, 80), description: said(r.description, 1200), category: CATEGORY[String(r.category).toLowerCase()] ?? "Other",
     version: text(r.version, 40), ...project, kind, url: u.href, sha256: sha(r.sha), size: count(r.size),
     member, memberSha: sha(r.memberSha), roots: r.roots ?? [], target, exeSize: count(r.exeSize), icon, published: count(r.published), stars: count(r.stars), downloads: count(r.downloads),
   };

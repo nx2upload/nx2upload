@@ -9,6 +9,7 @@ import { compareVersions, exeName, Link, mergeOffers, Offer, parseCatalog, Parse
 import { readSmall, writeSmall } from "./files.js";
 import { GitHub, Popularity, ReleaseNotes } from "./github.js";
 import { requireAllowed } from "./guard.js";
+import { pictureInside } from "./inside.js";
 import { isSwitch2Nro, NroMeta, scan } from "./library.js";
 import { assertCompleteNso, listPlugins } from "./plugins.js";
 import type { Job, TransferQueue } from "./queue.js";
@@ -17,6 +18,7 @@ import { unzip } from "./unzip.js";
 
 const RECORD = "/switch/nx2upload/data/installed.json";
 /** The list that nx2upload Companion shows when the console is offline, and what the user chose there for this computer to install. */
+const INSIDE = "inside:"; // a picture that is in the program at this address
 export const CARD_LIST = "/switch/nx2upload/data/store.json", WANTED = "/switch/nx2upload/data/wanted.txt";
 const MAX_CATALOG = 8 * 1024 * 1024;
 const MAX_PACKAGE = 1024 ** 3;
@@ -63,6 +65,7 @@ export class Homebrew {
   private pending: Pending[];
   private readonly aborts = new Map<string, AbortController>();
   private icons = new Map<string, Promise<string | null>>();
+  private looking = 0;
   private conf: { disabled: string[]; custom: SourceDef[] };
   private recording: Promise<unknown> = Promise.resolve();
 
@@ -210,6 +213,7 @@ export class Homebrew {
     const listed = new Set(this.lists.flat().map((o) => this.github.canon(o.repo)));
     const linked = await Promise.all(this.links.filter((l) => !listed.has(this.github.canon(l.repo))).map((l) => this.github.offers(l, (u) => this.isSwitch2(u)).catch(() => [])));
     this.apps = mergeOffers([...this.lists.map((l) => l.map((o) => this.ahead(o))), ...linked], this.notes, this.github.canon);
+    for (const a of this.apps) if (!a.icon) { const p = a.packages.find((x) => x.kind === "nro" || (x.kind === "zip" && /\.nro$/i.test(x.member ?? ""))); if (p) a.icon = `${INSIDE}${p.url}#${p.member ?? ""}`; }
     this.heads.save(this.switch2);
   }
   /** Updates stars and downloads in the background. */
@@ -250,12 +254,27 @@ export class Homebrew {
   }
 
   releaseNotes(key: string, since: string): Promise<ReleaseNotes[]> { return key.startsWith("github.com/") ? this.github.notes(key, since) : Promise.resolve([]); }
+  /** The picture of an app: from the catalog's address, or from the program itself, which is then kept on this computer. Empty: it has none. */
+  private async picture(at: string): Promise<Buffer> {
+    if (!at.startsWith(INSIDE)) return this.fetchBytes(at, 1024 * 1024);
+    const cut = at.indexOf("#"), dir = join(this.d.dataDir, "icons"), file = join(dir, `${createHash("sha256").update(at).digest("hex").slice(0, 32)}.jpg`);
+    const kept = await readFile(file).catch(() => null);
+    if (kept) return kept;
+    while (this.looking >= 3) await new Promise((r) => setTimeout(r, 100));
+    this.looking++;
+    try {
+      const b = (await pictureInside(at.slice(INSIDE.length, cut), at.slice(cut + 1) || null, this.fetcher)) ?? Buffer.alloc(0);
+      await mkdir(dir, { recursive: true });
+      await writeFile(file, b);
+      return b;
+    } finally { this.looking--; }
+  }
   icon(key: string): Promise<string | null> {
     const url = this.apps.find((a) => a.key === key)?.icon;
     if (!url) return Promise.resolve(null);
     let p = this.icons.get(url);
     if (!p) {
-      p = this.fetchBytes(url, 1024 * 1024).then((b) => { const t = b[0] === 0xff && b[1] === 0xd8 ? "jpeg" : b.toString("latin1", 1, 4) === "PNG" ? "png" : null; return t && `data:image/${t};base64,${b.toString("base64")}`; }, () => null);
+      p = this.picture(url).then((b) => { const t = b[0] === 0xff && b[1] === 0xd8 ? "jpeg" : b.toString("latin1", 1, 4) === "PNG" ? "png" : null; return t && `data:image/${t};base64,${b.toString("base64")}`; }, () => null);
       this.icons.set(url, p);
     }
     return p;
@@ -265,9 +284,9 @@ export class Homebrew {
 
   private cardList(): string {
     const apps = this.apps.filter((a) => !a.blocked).flatMap((a) => {
-      const downloads = this.github.popularity(a.key).downloads ?? a.downloads ?? 0, about = a.description || (this.github.repo(a.key)?.description ?? "");
+      const downloads = this.github.popularity(a.key).downloads ?? a.downloads ?? 0, stars = this.github.popularity(a.key).stars ?? a.stars ?? 0, about = a.description || (this.github.repo(a.key)?.description ?? "");
       return a.packages.filter((p) => p.kind !== "plugin").map((p) => ({
-        key: p.key, title: p.title, author: a.author, about: about.slice(0, 400), category: a.category, version: p.version, source: p.source, downloads,
+        key: p.key, title: p.title, author: a.author, about: about.slice(0, 400), category: a.category, version: p.version, source: p.source, downloads, stars,
         // Without a checksum, or as an archive, only this computer can install it.
         ...(p.kind === "nro" && p.sha256 && p.size ? { url: p.url, sha256: p.sha256, size: p.size } : { size: p.size ?? 0 }), target: p.kind === "nro" ? p.target : `${p.target}/${exeName(p)}`, icon: (a.icon && this.thumbs[a.icon]) || "",
       }));
@@ -290,8 +309,8 @@ export class Homebrew {
       if (!left.length) return;
       await Promise.all(Array.from({ length: 6 }, async () => {
         for (let u = left.pop(); u; u = left.pop()) {
-          const b = await this.fetchBytes(u, 1024 * 1024).catch(() => null);
-          if (b) { const j = this.d.thumb!(b); this.thumbs[u] = j && j.length < 8192 ? j.toString("base64") : ""; }
+          const b = await this.picture(u).catch(() => null);
+          if (b) { const j = b.length ? this.d.thumb!(b) : null; this.thumbs[u] = j && j.length < 8192 ? j.toString("base64") : ""; }
         }
       }));
       this.thumbStore.save(this.thumbs);

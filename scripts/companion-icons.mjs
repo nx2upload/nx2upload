@@ -1,7 +1,8 @@
 // Makes plugin/app/icons.h, the menu icons of nx2upload Companion, from the desktop app's own (src/ui/icons.tsx).
 // Run it after one of them changes: node scripts/companion-icons.mjs
 import { readFileSync, writeFileSync } from "node:fs";
-const MENU = ["home", "games", "library", "store", "plugins", "log"]; // in the order of the pages in plugin/app/app.c
+const MENU = ["home", "games", "library", "store", "plugins", "log", // in the order of the pages in plugin/app/app.c
+  "play", "files", "trash", "info", "download", "update", "clock"]; // and of the buttons there (I_PLAY and so on)
 const source = readFileSync("src/ui/icons.tsx", "utf8");
 /** The path as lines between points: curves become short lines. */
 function lines(d) {

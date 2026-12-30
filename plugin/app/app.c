@@ -54,6 +54,7 @@ static int g_theme; // 0: the console's theme, 1: light, 2: dark
 #define BAD THEMES[g_light][C_BAD]
 
 enum { P_HOME, P_GAMES, P_APPS, P_STORE, P_PLUGINS, P_LOG, PAGES }; // the icons in icons.h have the same order
+enum { I_PLAY = PAGES, I_FILES, I_TRASH, I_INFO, I_DOWNLOAD, I_UPDATE, I_CLOCK }; // and then the buttons
 static const char *const TITLES[PAGES] = {"Home", "Games", "Apps", "Store", "kaiHEN", "Log"};
 enum { R_HELPER = 1, R_AUTO, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL, R_SAVE, R_STORE, R_THEME };
 typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size, id; int64_t when, made; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
@@ -70,6 +71,7 @@ static char g_dir[512];
 static struct { bool on; uint64_t id; char title[96], path[512]; int was, top; } g_tab;
 // The Store page: which apps, which kind, and the order.
 enum { F_ALL, F_MINE, F_UPDATES, FILTERS };
+enum { O_POPULAR, O_STARS, O_NAME, ORDERS };
 static int g_filter, g_kind, g_order;
 enum { G_ALL, G_GAMES, G_PARTS }; // the filters of the Games page: as many as the Store has
 static int g_games, g_by_size;
@@ -1242,14 +1244,14 @@ static void store_rows(void) {
         row *r = add(R_STORE, -1, a->title, t);
         if (!r) { g_apps_cut = true; break; }
         r->id = (uint64_t)i;
-        r->size = a->downloads;
+        r->size = g_order == O_STARS ? a->stars : a->downloads;
         snprintf(r->ver, sizeof r->ver, "%.16s", a->version);
         snprintf(r->path, sizeof r->path, "%s", a->installed ? a->path : a->key);
         r->act = a->installed ? a->update ? 2 : 1 : 0;
         r->sw = -1;
         if (!a->installed || a->update) r->when = store_waits(a->key);
     }
-    qsort(g_rows, (size_t)g_count, sizeof *g_rows, g_order ? by_title : by_popular);
+    qsort(g_rows, (size_t)g_count, sizeof *g_rows, g_order == O_NAME ? by_title : by_popular);
 }
 static int by_app(const void *a, const void *b) { const row *x = a, *y = b; return x->sw != y->sw ? y->sw - x->sw : by_sort(a, b); }
 static void apps_sift(void) { // what is not found goes behind the others, out of sight
@@ -1782,7 +1784,7 @@ static void press(row *r) {
 #define X0 (NAV_W + 36)
 #define W0 (SCREEN_W - X0 - 36)
 #define ROW_H 74
-static int list_y(void) { return g_page == P_HOME ? 296 : g_tab.on ? 164 : g_page == P_APPS ? g_mode ? 124 : 164 : g_page == P_GAMES ? 164 : g_page == P_STORE ? 138 : 96; }
+static int list_y(void) { return g_page == P_HOME ? 296 : g_tab.on ? 164 : g_page == P_APPS ? g_mode ? 124 : 164 : g_page == P_GAMES ? 164 : g_page == P_STORE ? 164 : 96; }
 #define SORT_RECT ((rect){X0 + W0 - 296, 24, 172, 44})
 #define LOOK_RECT ((rect){X0 + W0 - 480, 24, 172, 44})
 #define KIND_RECT ((rect){X0 + W0 - 330, 24, 178, 44})
@@ -1804,7 +1806,23 @@ static rect row_rect(int i) {
     if (anew(i)) { int h = listed() * ROW_H; return (rect){X0, h ? list_y() + (h < room() ? h : room()) + 16 : 124, W0, 68}; }
     return strip(i) ? (rect){X0, SCREEN_H - 64 - STRIP_H + 6, W0, STRIP_H - 6} : (rect){X0, list_y() + (i - g_top[g_page]) * ROW_H - (int)g_shift, W0, ROW_H - 8};
 }
-static rect ctl_rect(rect b, const control *c) {
+// Apps and Store have icons as buttons; what the chosen one does stands at the bottom of the screen. 0: a button with words.
+static int ctl_icon(const row *r, const control *c) {
+    if (r->what != R_APP && r->what != R_STORE) return 0;
+    switch (c->act) {
+    case D_LAUNCH: return I_PLAY;
+    case D_FILES: return I_FILES;
+    case D_DELETE: return I_TRASH;
+    case D_ABOUT: return I_INFO;
+    case D_GET: return I_UPDATE;
+    case D_SHOP: return c->label[0] == 'W' ? I_CLOCK : c->label[0] == 'U' ? I_UPDATE : I_DOWNLOAD;
+    }
+    return 0;
+}
+#define CTL_W 52
+#define CTLS_W(n) ((n) * CTL_W + ((n) - 1) * 8) // so many icons beside each other
+static rect ctl_rect(rect b, const row *r, const control *c) {
+    if (ctl_icon(r, c)) return (rect){b.x + b.w - 22 - CTLS_W(c->slot + 1), b.y + 10, CTL_W, b.h - 20};
     int right = b.x + b.w - 22 - 124 * (c->slot > 1 ? 2 : c->slot);
     return c->act == D_AUTO ? (rect){right - 12 - 170, b.y, 170, b.h} : (rect){right - 112, b.y + 14, 112, b.h - 28};
 }
@@ -2090,7 +2108,7 @@ bool app_step(sys_input in) {
     }
     if (g_page == P_GAMES && !g_tab.on && (in.keys & KEY_X || (tap && in_rect(ORDER_RECT, in.x, in.y)))) { g_by_size = !g_by_size; store_again(); return true; }
     if (g_page == P_STORE) {
-        if (in.keys & KEY_X || (tap && in_rect(ORDER_RECT, in.x, in.y))) { g_order = !g_order; store_again(); return true; }
+        if (in.keys & KEY_X || (tap && in_rect(ORDER_RECT, in.x, in.y))) { g_order = (g_order + 1) % ORDERS; store_again(); return true; }
         if (in.keys & KEY_MINUS || (tap && in_rect(KIND_RECT, in.x, in.y))) { g_kind = (g_kind + 1) % (int)(sizeof KINDS / sizeof *KINDS); store_again(); return true; }
     }
     if (in.keys & KEY_L) open_page(g_page - 1);
@@ -2118,7 +2136,7 @@ bool app_step(sys_input in) {
         g_focus = 0;
         int m = controls(&g_rows[i], c);
         if (!m) in.keys |= KEY_A;
-        for (int j = 0; j < m; j++) { rect k = ctl_rect(row_rect(i), &c[j]); if (in.x >= k.x - 6 && in.x < k.x + k.w + 6) { was = g_page * ROWS_MAX + i; g_ctl = j; in.keys |= KEY_A; } }
+        for (int j = 0; j < m; j++) { rect k = ctl_rect(row_rect(i), &g_rows[i], &c[j]); if (in.x >= k.x - 4 && in.x < k.x + k.w + 4) { was = g_page * ROWS_MAX + i; g_ctl = j; in.keys |= KEY_A; } }
     }
     if (was != g_page * ROWS_MAX + sel) g_ctl = -1;
     float pos = list_pos(), to = pos; // the chosen row is seen whole
@@ -2205,6 +2223,11 @@ static void draw_home(void) {
     gfx_text((float)c.x + 26, c.y + 90, head == g_addr ? 50 : 34, INK, c.w - 52, head);
     gfx_text((float)c.x + 26, c.y + 142, 19, DIM, c.w - 52, more);
 }
+static void many(uint64_t n, char *o, size_t cap) { // 950, 1.4K, 52K, 1.2M. Not known: a dash
+    if (!n) snprintf(o, cap, "\xe2\x80\x93");
+    else if (n < 1000) snprintf(o, cap, "%d", (int)n);
+    else { bool m = n >= 999500; double v = (double)n / (m ? 1e6 : 1e3); snprintf(o, cap, v < 9.95 ? "%.1f%c" : "%.0f%c", v, m ? 'M' : 'K'); }
+}
 static void draw_rows(void) {
     int all = listed();
     bool more = list_end() > 0;
@@ -2219,11 +2242,13 @@ static void draw_rows(void) {
         control c[3];
         int m = controls(r, c), pick = on ? chosen(r) : -1;
         for (int j = 0; j < m; j++) {
-            rect k = ctl_rect(b, &c[j]);
+            rect k = ctl_rect(b, r, &c[j]);
             int mid = k.y + k.h / 2;
             if (c[j].act != D_AUTO) {
                 gfx_round(k, 8, j == pick ? ACCENT : LINE);
-                gfx_center(k.x + k.w / 2, mid, 19, j == pick ? ON : INK, 0, c[j].label);
+                int icon = ctl_icon(r, &c[j]);
+                if (icon) gfx_icon(k.x + k.w / 2 - 12, mid - 12, 24, j == pick ? ON : icon == I_UPDATE ? ACCENT_INK : INK, ICONS[icon].at, ICONS[icon].count);
+                else gfx_center(k.x + k.w / 2, mid, 19, j == pick ? ON : INK, 0, c[j].label);
             } else {
                 if (j == pick) { gfx_round((rect){k.x + k.w - 58, mid - 19, 62, 38}, 19, INK); gfx_round((rect){k.x + k.w - 56, mid - 17, 58, 34}, 17, LIT); }
                 gfx_round((rect){k.x + k.w - 54, mid - 15, 54, 30}, 15, r->sw ? ACCENT : LINE);
@@ -2244,6 +2269,7 @@ static void draw_rows(void) {
             right -= 70;
         }
         int x = b.x + 22;
+        const char *mark = "";
         if (r->what == R_APP || r->what == R_STORE || r->what == R_GAME) { // name, version and size in columns
             char s[32];
             x = b.x + 12;
@@ -2257,10 +2283,14 @@ static void draw_rows(void) {
             }
             x += ICON + 14;
             if (r->what == R_STORE) {
-                const char *mark = r->act == 2 ? "Update" : r->act ? "Installed" : "";
-                gfx_text((float)right - 96, b.y + b.h / 2, 17, r->act == 2 ? ACCENT_INK : GOOD, 96, mark);
-                gfx_text((float)right - 206, b.y + b.h / 2, 18, r->act == 2 ? ACCENT_INK : DIM, 100, r->ver);
-                right -= 218;
+                const store_app *a = &g_store[r->id];
+                mark = r->act == 2 ? "Update" : r->act ? "Installed" : "";
+                many(a->stars, s, sizeof s);
+                gfx_text((float)right - gfx_width(s, 18), b.y + b.h / 2, 18, DIM, 0, s);
+                many(a->downloads, s, sizeof s);
+                gfx_text((float)right - 88 - gfx_width(s, 18), b.y + b.h / 2, 18, DIM, 0, s);
+                gfx_text((float)right - 292, b.y + b.h / 2, 18, r->act == 2 ? ACCENT_INK : DIM, 108, r->ver);
+                right -= 304;
             } else if (r->what == R_APP) {
             size_text(r->size, s, sizeof s);
             gfx_text((float)right - gfx_width(s, 18), b.y + b.h / 2, 18, DIM, 0, s);
@@ -2284,7 +2314,14 @@ static void draw_rows(void) {
             gfx_text((float)e - 336, b.y + b.h / 2, 16, DIM, 86, r->ver);
             right = e - 344;
         }
-        gfx_text((float)x, b.y + 21, 22, INK, right - x, r->title);
+        int badge = mark[0] ? (int)gfx_width(mark, 15) + 18 : 0, room_for = right - x - (badge ? badge + 10 : 0);
+        gfx_text((float)x, b.y + 21, 22, INK, room_for, r->title);
+        if (badge) { // beside the name, as on the computer
+            int w = (int)gfx_width(r->title, 22);
+            rect p = {x + (w < room_for ? w : room_for) + 10, b.y + 10, badge, 22};
+            gfx_round(p, 11, LINE);
+            gfx_center(p.x + p.w / 2, p.y + p.h / 2, 15, r->act == 2 ? ACCENT_INK : GOOD, 0, mark);
+        }
         gfx_text((float)x, b.y + 47, 17, r->tone, right - x, r->text);
     }
     gfx_clip(0, SCREEN_H);
@@ -2296,7 +2333,7 @@ static void draw_rows(void) {
         bool on = !g_focus && !g_unseen && all == g_sel[g_page];
         control c[3];
         controls(r, c);
-        rect k = ctl_rect(b, &c[0]);
+        rect k = ctl_rect(b, r, &c[0]);
         int mid = b.y + b.h / 2;
         gfx_round(b, 10, on ? ACCENT : LINE);
         gfx_round((rect){b.x + 2, b.y + 2, b.w - 4, b.h - 4}, 8, on ? LIT : BG);
@@ -2382,7 +2419,7 @@ void app_draw(uint32_t *px, size_t stride) {
             gfx_center(SORT_RECT.x + SORT_RECT.w / 2, SORT_RECT.y + SORT_RECT.h / 2, 18, INK, 0, SORTS[g_sort]);
             gfx_round(LOOK_RECT, 9, LINE);
             gfx_center(LOOK_RECT.x + LOOK_RECT.w / 2, LOOK_RECT.y + LOOK_RECT.h / 2, 18, INK, 0, "Look for updates");
-            if (g_count) { int e = X0 + W0 - 22 - 372 - 4; gfx_text(X0 + 76, 146, 16, DIM, 0, "App"); gfx_text((float)e - 194, 146, 16, DIM, 0, "Version"); gfx_text((float)e - gfx_width("Size", 16), 146, 16, DIM, 0, "Size"); }
+            if (g_count) { int e = X0 + W0 - 22 - CTLS_W(3) - 16; gfx_text(X0 + 76, 146, 16, DIM, 0, "App"); gfx_text((float)e - 194, 146, 16, DIM, 0, "Version"); gfx_text((float)e - gfx_width("Size", 16), 146, 16, DIM, 0, "Size"); }
         } else gfx_text(X0, 98, 17, DIM, W0, g_mode == A_FILES ? g_dir : "Deleted apps. Other deleted files are in the trash on your computer.");
         gfx_round(TRASH_RECT, 9, LINE);
         gfx_center(TRASH_RECT.x + TRASH_RECT.w / 2, TRASH_RECT.y + TRASH_RECT.h / 2, 18, INK, 0, g_mode ? "Back" : "Trash");
@@ -2413,7 +2450,14 @@ void app_draw(uint32_t *px, size_t stride) {
         gfx_round(KIND_RECT, 9, LINE);
         gfx_center(KIND_RECT.x + KIND_RECT.w / 2, KIND_RECT.y + KIND_RECT.h / 2, 18, INK, 0, KINDS[g_kind]);
         gfx_round(ORDER_RECT, 9, LINE);
-        gfx_center(ORDER_RECT.x + ORDER_RECT.w / 2, ORDER_RECT.y + ORDER_RECT.h / 2, 18, INK, 0, g_order ? "Sort: name" : "Sort: popular");
+        gfx_center(ORDER_RECT.x + ORDER_RECT.w / 2, ORDER_RECT.y + ORDER_RECT.h / 2, 18, INK, 0, g_order == O_NAME ? "Sort: name" : g_order == O_STARS ? "Sort: stars" : "Sort: popular");
+        if (g_count) {
+            int e = X0 + W0 - 22 - CTLS_W(2) - 16;
+            gfx_text(X0 + 76, 146, 16, DIM, 0, "App");
+            gfx_text((float)e - 292, 146, 16, DIM, 0, "Version");
+            gfx_text((float)e - 88 - gfx_width("Downloads", 16), 146, 16, DIM, 0, "Downloads");
+            gfx_text((float)e - gfx_width("Stars", 16), 146, 16, DIM, 0, "Stars");
+        }
         if (g_stores) {
             day(g_store_at, false, d, sizeof d);
             snprintf(t, sizeof t, "%d app%s.  %s%s", g_count, g_count == 1 ? "" : "s", g_live.running ? "Loading the newest list" : g_net && g_live.at && !g_live.why ? "Newest list" : "Saved list, ", g_live.running || (g_net && g_live.at && !g_live.why) ? "" : d);
@@ -2425,7 +2469,12 @@ void app_draw(uint32_t *px, size_t stride) {
     if (g_typing) draw_keys();
     float x = X0;
     if (g_typing) x = hint(hint(hint(x, "A", "Type"), "B", "Delete"), "Y", "Done");
-    else if (g_page != P_LOG && g_count) x = hint(x, "A", "Choose");
+    else if (g_page != P_LOG && g_count) {
+        const row *r = &g_rows[g_sel[g_page]];
+        control c[3];
+        int m = g_focus || g_unseen ? 0 : controls(r, c), k = m ? chosen(r) : 0;
+        x = hint(x, "A", m && ctl_icon(r, &c[k]) ? c[k].label : "Choose");
+    }
     if (bar() && !g_typing) {
         x = hint(hint(x, "Y", "Search"), "X", "Sort");
         if (g_page == P_APPS) x = hint(hint(x, "-", "Updates"), "RS", "Trash"); else if (g_page == P_STORE) x = hint(x, "-", "Category");

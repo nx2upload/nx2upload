@@ -8,6 +8,8 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const RESERVE = 8; // requests left for installs and new sources
 const SWITCH2 = /switch[\s_-]?2|nx2|ns2|sw2|kaihen|ounce|(^|[^a-z0-9])s2([^a-z0-9]|$)/i;
+/** A whole SD card (sdout.zip, sdout-ounce.zip): libraries, overlays and settings, not an app. */
+const CARD = /^sd[-_]?out([^a-z]|$)/i;
 const OTHER = /switch[\s_-]?1([^\d]|$)|nx1|ns1|windows|win(32|64)|macos|darwin|linux|android|(^|[^a-z])pc([^a-z]|$)|debug|symbols|source/i;
 
 export interface Asset { url: string; name: string; sha256: string | null; size: number; downloads: number }
@@ -157,7 +159,7 @@ export class GitHub {
     if (!r?.downloadsAt || !r.assets.length) return [];
     const name = l.link.split("/").pop()!;
     const about = SWITCH2.test(`${name} ${r.description} ${l.description}`);
-    let list = r.assets.filter((a) => !OTHER.test(a.name) && (/\.nro$/i.test(a.name) || SWITCH2.test(a.name) || about));
+    let list = r.assets.filter((a) => !CARD.test(a.name) && !OTHER.test(a.name) && (/\.nro$/i.test(a.name) || SWITCH2.test(a.name) || about));
     if (list.some((a) => SWITCH2.test(a.name))) list = list.filter((a) => SWITCH2.test(a.name));
     if (list.some((a) => /\.nro$/i.test(a.name))) list = list.filter((a) => /\.nro$/i.test(a.name));
     const out: Offer[] = [];

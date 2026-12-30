@@ -8,7 +8,7 @@ typedef struct {
     char key[256], title[96], author[64], about[404], category[12], version[40], url[500], sha[65], target[300], source[40];
     char path[512], have[40];                    // of the copy that is on the card
     const char *pic;                             // a small JPEG as base64, in the list's text; NULL: none
-    uint64_t size, downloads;
+    uint64_t size, downloads, stars;             // 0: not known
     bool direct, installed, update;              // direct: this app can install it. Else the computer has to
 } store_app;
 extern store_app *g_store;

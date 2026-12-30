@@ -43,6 +43,7 @@ static void of_computer(void) {
     store_app *a;
     while (at && (v = member(&at, NULL, 0)) && (a = room())) {
         if (!text_of(find(v, "key"), a->key, sizeof a->key) || !text_of(find(v, "target"), a->target, sizeof a->target) || !fine_path(a->target)) continue;
+        if (strstr(a->key, "#sdout")) continue; // a whole SD card, not an app: older versions of the computer's app list them
         text_or_cut(find(v, "title"), a->title, sizeof a->title, true);
         text_or_cut(find(v, "author"), a->author, sizeof a->author, true);
         text_or_cut(find(v, "about"), a->about, sizeof a->about, true);
@@ -53,6 +54,7 @@ static void of_computer(void) {
         text_of(find(v, "sha256"), a->sha, sizeof a->sha);
         a->size = number(find(v, "size"));
         a->downloads = number(find(v, "downloads"));
+        a->stars = number(find(v, "stars"));
         a->direct = may_get(a);
         const char *pic = find(v, "icon");
         a->pic = pic && pic[0] == '"' && pic[1] != '"' ? pic + 1 : NULL;
@@ -136,11 +138,14 @@ static void of_public(const char *text) {
         if (text_of(find(v, "category"), t, sizeof t)) for (size_t i = 0; i < sizeof KINDS / sizeof *KINDS; i++) if (!strcasecmp(t, KINDS[i][0])) strcpy(a->category, KINDS[i][1]);
         strcpy(a->source, LIVE_SOURCE);
         a->downloads = number(find(v, "downloads"));
+        a->stars = number(find(v, "stars"));
         if (!inside) { a->size = number(find(v, "size")); text_of(find(v, "sha256"), a->sha, sizeof a->sha); }
         a->direct = !inside && may_get(a);
         store_app *old = NULL;
         for (int i = 0; i < before && !old; i++) if (!strcmp(g_store[i].key, a->key) || !strcasecmp(g_store[i].target, a->target)) old = &g_store[i];
         if (!old) { g_stores++; continue; }
+        if (!old->downloads) old->downloads = a->downloads;
+        if (!old->stars) old->stars = a->stars;
         if (!newer(a->version, old->version) && !(a->direct && !old->direct && !newer(old->version, a->version))) continue; // the computer's list has more sources and better texts
         strcpy(old->version, a->version); strcpy(old->url, a->url); strcpy(old->sha, a->sha); strcpy(old->source, a->source);
         old->size = a->size;
