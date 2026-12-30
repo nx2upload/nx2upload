@@ -1,25 +1,26 @@
 ## New features
 
-- **Update apps without a computer:** in nx2upload Companion, open Apps and choose **Look for updates**. This needs the console online, so it asks first.
-- **Store in Companion:** search, install and update apps on the console. **Apps** is now its Installed view, here and on the computer. Online it loads the newest list, offline it uses the one from your computer. Both Stores now have the filters **All**, **Installed** and **Updates Pending**.
-- **Automatic save backups:** while the console is connected, every save that changed is copied to your computer, also those of nx2-flow and BreRun. The newest 10 automatic copies of each save stay.
-- **Storage page:** see what fills your SD card as rings and as a list, go into folders, and clean up.
-- **Preview in Files:** pictures and text files show beside the columns when you select them.
-- **Companion in light or dark:** it follows the theme in the console's System Settings, or what you choose under **Theme** on its Home page.
-- **Home** shows the games you played last, your latest captures, and whether every save is backed up.
+- **Desktop: automatic save backups.** While the console is connected, every save that changed is copied to your computer, also those of nx2-flow and BreRun. The newest 10 automatic copies of each save stay.
+- **Desktop: Storage page.** See what fills your SD card as rings and as a list, go into folders, and clean up.
+- **Desktop: preview in Files.** Pictures and text files show beside the columns when you select them.
+- **Desktop: Apps and Store in one page**, with the filters **All**, **Installed** and **Updates Pending**. Apps opens it at Installed.
+- **Desktop: a fuller Home**, with the games you played last, your latest captures, and whether every save is backed up.
+- **Companion: update apps without a computer.** Open Apps and choose **Look for updates**. This needs the console online, so it asks first.
+- **Companion: Store.** Search, install and update apps on the console, with the same filters. Online it loads the newest list, offline it uses the one from your computer, which then installs what you chose when it connects.
+- **Companion: light or dark.** It follows the theme in the console's System Settings, or what you choose under **Theme** on its Home page.
 
 ## Changes and clean-up
 
-- The app no longer copies the exports of JKSV and Checkpoint. It has its own save backups. Exports that were copied before stay on your computer.
-- **One folder on your computer:** `nx2upload` in your home folder now holds `Downloads` and `Backups`. The app moves the old folders there by itself. A folder that you chose stays where it is.
-- **Saves** shows where each save is from, and leaves out games that have saved nothing yet.
-- Companion shows only the version number in releases.
+- **Desktop: one folder on your computer.** `nx2upload` in your home folder now holds `Downloads` and `Backups`. The app moves the old folders there by itself. A folder that you chose stays where it is.
+- **Desktop: Saves** shows where each save is from, and leaves out games that have saved nothing yet.
+- **Desktop: exports of JKSV and Checkpoint** are no longer copied, because the app has its own save backups. Exports that were copied before stay on your computer.
+- **Companion: only the version number** shows in releases, without a build ID.
 
 ## Bug fixes
 
-- Companion no longer marks rows in red while you scroll with a finger.
-- Programs that you give access to the app (off by default) can no longer read the app's own folder on the console, as was meant. In 0.1.3 they could, including the password for SW2Transfer.
-- The app's own keys are left out of downloads again.
+- **Desktop:** programs that you give access to the app (off by default) can no longer read the app's own folder on the console, as was meant. In 0.1.3 they could, including the password for SW2Transfer.
+- **Desktop:** the app's own keys are left out of downloads again.
+- **Companion:** rows no longer turn red while you scroll with a finger.
 
 ## Good to know
 
