@@ -3,6 +3,11 @@
 <p align="center"><b>Manage your Switch 2 from your computer.</b><br>Files, homebrew, games, saves, mods, cheats and screenshots, over your home Wi-Fi or a USB cable.<br>For Windows, macOS and Linux.</p>
 <p align="center"><a href="https://github.com/nx2upload/nx2upload/releases"><b>Download</b></a> · <a href="#getting-started">Getting started</a> · <a href="#help">Help</a> · <a href="#credits"><b>Credits</b></a></p>
 
+<p align="center">
+<img src="docs/images/desktop.png" width="49%" alt="nx2upload on a computer: the Home page with the state of the console, recently played games and the latest captures">
+<img src="docs/images/companion.png" width="49%" alt="nx2upload Companion on the Switch 2: the list of installed apps">
+<br><sub>On your computer, and nx2upload Companion on the console</sub></p>
+
 > **You need a Switch 2 that already runs [kaiHEN](https://github.com/ouncebrew/kaihen).** nx2upload does not jailbreak a console.
 
 ## Standing on the shoulders of others
