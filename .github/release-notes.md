@@ -6,7 +6,7 @@
 - [DESKTOP] The Store also reads the two Ouncebrew lists of hpak.
 - [DESKTOP] The Games page has a column for the version.
 - [COMPANION] **The Store shows downloads and GitHub stars,** and can be sorted by both.
-- [COMPANION] **Games look like Apps and Store:** filters, search, sort, and columns for version and size. The version comes from the game file itself (NUP).
+- [COMPANION] **Games look like Apps and Store:** filters, search, sort, and columns for last played, version and size. The version comes from the game file itself (NUP).
 
 ## Changes and clean-up
 
@@ -20,6 +20,7 @@
 - [DESKTOP] The window opens at once on the first start after 0.1.3, also while macOS asks about the Documents folder.
 - [DESKTOP] Apps in the Store without a picture show the one from the program itself or from its GitHub project, in Companion too.
 - [DESKTOP] The Store no longer lists whole SD cards (`sdout.zip`) as apps.
+- [COMPANION] A tap on a page or a filter no longer marks an app or a game that you did not choose.
 - [COMPANION] Lists fill the page to the bottom. A gap there looked like the end of the list.
 
 ## Good to know

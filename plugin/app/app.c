@@ -57,9 +57,10 @@ enum { P_HOME, P_GAMES, P_APPS, P_STORE, P_PLUGINS, P_LOG, PAGES }; // the icons
 enum { I_PLAY = PAGES, I_TRASH, I_INFO, I_DOWNLOAD, I_UPDATE, I_CLOCK }; // and then the buttons
 static const char *const TITLES[PAGES] = {"Home", "Games", "Apps", "Store", "kaiHEN", "Log"};
 enum { R_HELPER = 1, R_AUTO, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_TRASHED, R_INSTALL, R_SAVE, R_STORE, R_THEME };
-typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size, id; int64_t when, made; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
+typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size, id; int64_t when, made, played; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
 #define ROWS_MAX 1024
 static row g_rows[ROWS_MAX];
+static bool g_tapped; // the last thing that was done was a tap
 static bool g_unseen; // a finger moved the list: no row is marked until a button is pressed or something is tapped
 static int g_count, g_page, g_sel[PAGES], g_top[PAGES], g_focus; // g_focus 1: the page list has the cursor
 enum { A_LIST, A_TRASH }; // the Apps page also shows what is in the trash
@@ -72,7 +73,8 @@ enum { F_ALL, F_MINE, F_UPDATES, FILTERS };
 enum { O_POPULAR, O_STARS, O_NAME, ORDERS };
 static int g_filter, g_kind, g_order;
 enum { G_ALL, G_GAMES, G_PARTS }; // the filters of the Games page: as many as the Store has
-static int g_games, g_by_size;
+enum { G_NAME, G_SIZE, G_PLAYED, G_ORDERS };
+static int g_games, g_games_by;
 static const char *const KINDS[] = {"All categories", "Games", "Emulators", "Media", "Tools", "System", "Network", "Other"};
 static int g_fresh; // updates in the store's list
 // The search of Store and Apps, with a keyboard of its own: it needs nothing from the console.
@@ -913,6 +915,47 @@ static void key_dir(const char *key, char *o, size_t n) { // key: "/save", "/sav
     if (strncmp(key, "brerun:", 7)) folder_of(g_tab.id, key, o, n);
     else snprintf(o, n, "%s%s/%016llX/saves/direct/slot-%c", sys_root(), BRERUN[key[7] == '1'], (unsigned long long)g_tab.id, key[9]);
 }
+// When a game was played last: Companion notes each start, and a game that was started in another way has written its save.
+#define PLAYED CONFIG "/played.txt" // lines of "0400000000030000 1791000000"
+static void mark_played(void) {
+    char *b = slurp(PLAYED, 256 * 1024, NULL);
+    for (int i = 0; i < g_count; i++) {
+        row *r = &g_rows[i];
+        if (r->what != R_GAME || r->act == 3 || !r->when) continue;
+        char p[700];
+        tree t = {0};
+        folder_of((uint64_t)r->when, "/save", p, sizeof p);
+        measure(p, 6, &t);
+        for (size_t k = 0; k < sizeof BRERUN / sizeof *BRERUN; k++) {
+            snprintf(p, sizeof p, "%s%s/%016llX/saves/direct", sys_root(), BRERUN[k], (unsigned long long)r->when);
+            measure(p, 6, &t);
+        }
+        r->played = t.saved;
+        for (const char *l = b; l && *l; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : NULL) {
+            char *e;
+            if (strtoull(l, &e, 16) == (uint64_t)r->when && *e == ' ' && strtoll(e, NULL, 10) > r->played) r->played = strtoll(e, NULL, 10);
+        }
+    }
+    free(b);
+}
+static void note_played(uint64_t id) {
+    time_t now = time(NULL);
+    if (!id || now < 1000000000) return;
+    char *b = slurp(PLAYED, 256 * 1024, NULL);
+    make_home();
+    FILE *f = fopen(full(PLAYED), "wb");
+    if (f) {
+        fprintf(f, "%016llX %lld\n", (unsigned long long)id, (long long)now);
+        for (char *l = b; l && *l;) { // the other games stay
+            char *end = strchr(l, '\n');
+            if (end) *end = '\0';
+            if (*l && strtoull(l, NULL, 16) != id) fprintf(f, "%s\n", l);
+            l = end ? end + 1 : NULL;
+        }
+        fclose(f);
+    }
+    free(b);
+}
 static void flow_row(const char *key, bool used) {
     char dir[600], who[64];
     tree t = {0};
@@ -1239,7 +1282,7 @@ static void apps_sift(void) { // what is not found goes behind the others, out o
     qsort(g_rows, (size_t)g_scanned, sizeof *g_rows, by_app);
     for (g_count = 0; g_count < g_scanned && g_rows[g_count].sw == -1;) g_count++;
 }
-static int by_shown(const void *a, const void *b) { const row *x = a, *y = b; return x->sw != y->sw ? y->sw - x->sw : g_by_size && x->size != y->size ? (x->size < y->size ? 1 : -1) : by_game(a, b); }
+static int by_shown(const void *a, const void *b) { const row *x = a, *y = b; return x->sw != y->sw ? y->sw - x->sw : g_games_by == G_PLAYED && x->played != y->played ? (x->played < y->played ? 1 : -1) : g_games_by == G_SIZE && x->size != y->size ? (x->size < y->size ? 1 : -1) : by_game(a, b); }
 // The same for the games. The overlay's switch is the last row of the page: it waits behind all games while they are sorted.
 static void games_sift(void) {
     static row spare;
@@ -1252,12 +1295,12 @@ static void games_sift(void) {
     g_count++;
 }
 static void store_again(void) { // after a change of the filter
-    if (g_page == P_GAMES) { g_sel[P_GAMES] = g_top[P_GAMES] = 0; g_ctl = -1; g_unseen = false; g_dirty = true; games_sift(); return; }
-    if (g_page == P_APPS) { g_sel[P_APPS] = g_top[P_APPS] = 0; g_ctl = -1; g_unseen = false; g_dirty = true; apps_sift(); return; }
+    if (g_page == P_GAMES) { g_sel[P_GAMES] = g_top[P_GAMES] = 0; g_ctl = -1; g_unseen = g_tapped; g_dirty = true; games_sift(); return; }
+    if (g_page == P_APPS) { g_sel[P_APPS] = g_top[P_APPS] = 0; g_ctl = -1; g_unseen = g_tapped; g_dirty = true; apps_sift(); return; }
     for (int i = 0; i < ROWS_MAX; i++) { free(g_rows[i].icon); g_rows[i].icon = NULL; }
     g_sel[P_STORE] = g_top[P_STORE] = 0;
     g_ctl = -1;
-    g_unseen = false;
+    g_unseen = g_tapped;
     g_dirty = true;
     store_rows();
 }
@@ -1354,6 +1397,7 @@ static void load(void) { // the rows of a page
         covers_again();
         scan_all();
         mark_updates();
+        mark_played();
         g_scanned = g_count;
         if (g_count) add(R_OVERLAY, is_file(OVERLAY), "Overlay in games", "+ and - for two seconds: speed, frame rate, CPU boost. Uses 13 MB of memory"); // always the last row
         games_sift();
@@ -1388,7 +1432,7 @@ static void load(void) { // the rows of a page
     if (g_sel[g_page] >= g_count) g_sel[g_page] = g_count ? g_count - 1 : 0;
 }
 static float g_shift; // how many pixels of its first row a list that moves is past
-static void open_page(int p) { if (p >= 0 && p < PAGES && p != g_page) { g_shift = 0; g_unseen = false; if (!g_hop) { g_find[0] = '\0'; g_typing = false; } if (g_tab.on) { g_tab.on = false; g_sel[g_page] = g_tab.was; g_top[g_page] = g_tab.top; } g_page = p; if (g_mode) g_sel[P_APPS] = g_was; g_mode = A_LIST; load(); } }
+static void open_page(int p) { if (p >= 0 && p < PAGES && p != g_page) { g_shift = 0; if (!g_hop) { g_find[0] = '\0'; g_typing = false; } if (g_tab.on) { g_tab.on = false; g_sel[g_page] = g_tab.was; g_top[g_page] = g_tab.top; } g_page = p; if (g_mode) g_sel[P_APPS] = g_was; g_mode = A_LIST; if (g_tapped) g_sel[p] = g_top[p] = 0; g_unseen = g_tapped && p != P_LOG; load(); } }
 static bool shelf(void) { return g_page == P_STORE || (g_page == P_APPS && !g_mode); } // the two pages with filters and a search
 static bool bar(void) { return shelf() || (g_page == P_GAMES && !g_tab.on); } // and the games, which look the same
 static int filter_now(void) { return g_page == P_GAMES ? g_games : g_page == P_APPS ? F_MINE : g_filter; }
@@ -1601,7 +1645,7 @@ static void act(int a, const char *arg) {
         folder_of(id_of(arg), "/game.cfg", cfg, sizeof cfg);
         if (on || !stat(cfg, &s)) cfg_set(id_of(arg), "overlay", on ? "on" : "off");
     }
-    if (a == D_PLAY) { if (sys_play(arg)) g_over = true; else tell("It cannot be started from here", "Open this app from the homebrew menu to play a game with it."); }
+    if (a == D_PLAY) { if (sys_play(arg)) { note_played(id_of(arg)); g_over = true; } else tell("It cannot be started from here", "Open this app from the homebrew menu to play a game with it."); }
     if (a == D_DELETE) {
         char p[512], dir[512], t[512];
         snprintf(p, sizeof p, "%s", arg);
@@ -2014,6 +2058,7 @@ bool app_step(sys_input in) {
     }
     if (!g_job.running && !g_dead) store_step();
     bool tap = touch(&in);
+    if (tap || in.keys) g_tapped = tap;
     if (in.keys || tap) g_dirty = true;
     if (g_job.running) {
         if (g_job.web && (in.keys & KEY_B || (tap && in_rect(STOP_RECT, in.x, in.y)))) g_up_job.stop = true;
@@ -2061,7 +2106,7 @@ bool app_step(sys_input in) {
     }
     if (in.keys & KEY_PLUS && !g_typing) return false;
     if (g_tab.on && (in.keys & KEY_B || (tap && in_rect(TRASH_RECT, in.x, in.y)))) { table_close(); return true; }
-    if (g_typing) { type(&in, tap); return true; }
+    if (g_typing) { type(&in, tap); if (!g_typing) g_unseen = g_tapped; return true; }
     if (bar()) {
         int f = in.keys & KEY_ZR ? (filter_now() + 1) % FILTERS : in.keys & KEY_ZL ? (filter_now() + FILTERS - 1) % FILTERS : -1;
         for (int i = 0; tap && i < FILTERS; i++) if (in_rect(filter_rect(i), in.x, in.y)) f = i;
@@ -2083,14 +2128,14 @@ bool app_step(sys_input in) {
             return true;
         }
     }
-    if (g_page == P_GAMES && !g_tab.on && (in.keys & KEY_X || (tap && in_rect(ORDER_RECT, in.x, in.y)))) { g_by_size = !g_by_size; store_again(); return true; }
+    if (g_page == P_GAMES && !g_tab.on && (in.keys & KEY_X || (tap && in_rect(ORDER_RECT, in.x, in.y)))) { g_games_by = (g_games_by + 1) % G_ORDERS; store_again(); return true; }
     if (g_page == P_STORE) {
         if (in.keys & KEY_X || (tap && in_rect(ORDER_RECT, in.x, in.y))) { g_order = (g_order + 1) % ORDERS; store_again(); return true; }
         if (in.keys & KEY_MINUS || (tap && in_rect(KIND_RECT, in.x, in.y))) { g_kind = (g_kind + 1) % (int)(sizeof KINDS / sizeof *KINDS); store_again(); return true; }
     }
     if (in.keys & KEY_L) open_page(g_page - 1);
     if (in.keys & KEY_R) open_page(g_page + 1);
-    if (tap) g_unseen = false;
+    if (tap) g_unseen = g_page != P_LOG; // until it hits a row, below
     if (g_unseen && in.keys & (KEY_A | KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT)) { // the first press only shows where the buttons are
         g_unseen = false;
         in.keys &= ~(unsigned)(KEY_A | KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT);
@@ -2111,6 +2156,7 @@ bool app_step(sys_input in) {
     for (int i = 0; tap && i < g_count; i++) if ((strip(i) || (i >= g_top[g_page] && i < below() && in.y >= list_y() && in.y < list_y() + room())) && in_rect(row_rect(i), in.x, in.y)) {
         g_sel[g_page] = sel = i;
         g_focus = 0;
+        g_unseen = false;
         int m = controls(&g_rows[i], c);
         if (!m) in.keys |= KEY_A;
         for (int j = 0; j < m; j++) { rect k = ctl_rect(row_rect(i), &g_rows[i], &c[j]); if (in.x >= k.x - 4 && in.x < k.x + k.w + 4) { was = g_page * ROWS_MAX + i; g_ctl = j; in.keys |= KEY_A; } }
@@ -2279,7 +2325,9 @@ static void draw_rows(void) {
                 size_text(r->size, s, sizeof s);
                 gfx_text((float)right - gfx_width(s, 18), b.y + b.h / 2, 18, DIM, 0, s);
                 gfx_text((float)right - 194, b.y + b.h / 2, 18, DIM, 96, r->ver);
-                right -= 206;
+                if (r->played) day(r->played, true, s, sizeof s); else snprintf(s, sizeof s, "\xe2\x80\x93");
+                gfx_text((float)right - 334, b.y + b.h / 2, 18, DIM, 130, s);
+                right -= 346;
             }
         }
         if (r->what == R_SAVE && r->ver[0]) { // user and size, origin, created, last saved
@@ -2404,8 +2452,8 @@ void app_draw(uint32_t *px, size_t stride) {
     }
     if (g_page == P_GAMES && !g_tab.on) {
         gfx_round(ORDER_RECT, 9, LINE);
-        gfx_center(ORDER_RECT.x + ORDER_RECT.w / 2, ORDER_RECT.y + ORDER_RECT.h / 2, 18, INK, 0, g_by_size ? "Sort: size" : "Sort: name");
-        if (listed()) { int e = X0 + W0 - 22 - 112 - 16; gfx_text(X0 + 76, 146, 16, DIM, 0, "Game"); gfx_text((float)e - 194, 146, 16, DIM, 0, "Version"); gfx_text((float)e - gfx_width("Size", 16), 146, 16, DIM, 0, "Size"); }
+        gfx_center(ORDER_RECT.x + ORDER_RECT.w / 2, ORDER_RECT.y + ORDER_RECT.h / 2, 18, INK, 0, g_games_by == G_PLAYED ? "Sort: played" : g_games_by == G_SIZE ? "Sort: size" : "Sort: name");
+        if (listed()) { int e = X0 + W0 - 22 - 112 - 16; gfx_text(X0 + 76, 146, 16, DIM, 0, "Game"); gfx_text((float)e - 334, 146, 16, DIM, 0, "Last played"); gfx_text((float)e - 194, 146, 16, DIM, 0, "Version"); gfx_text((float)e - gfx_width("Size", 16), 146, 16, DIM, 0, "Size"); }
     }
     if (bar()) {
         static const char *const SHELF[FILTERS] = {"All", "Installed", "Updates Pending"}, *const GAMES[FILTERS] = {"All", "Games", "Updates and add-ons"};
