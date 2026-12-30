@@ -1,4 +1,4 @@
-// Makes the pictures in the README, docs/images/desktop-light.png, desktop-dark.png and companion.png, with invented games and apps.
+// Makes the pictures in the README, docs/images/desktop-light.png, desktop-dark.png, companion-light.png and companion-dark.png, with invented games and apps.
 // electron --no-sandbox scripts/screenshots.mjs [folder], after "make -C plugin host" and "npm run build". FONT: any .ttf file.
 import { app, BrowserWindow, nativeImage } from "electron";
 import { spawn } from "node:child_process";
@@ -86,12 +86,13 @@ app.whenReady().then(async () => {
       fs.writeFileSync(`${OUT}/desktop-${theme}.png`, (await w.webContents.capturePage()).resize({ width: 1600, quality: "best" }).toPNG());
     }
     h.kill("SIGKILL");
-    const c = host("wdd....r..s", HP + 5, UP + 5);
+    const c = host("wdd....r..scs", HP + 5, UP + 5); // c: the console's theme changes from black to white
     await new Promise((r) => c.on("exit", r));
-    const ppm = fs.readdirSync(U + "/out").filter((f) => f.endsWith(".ppm")).sort().pop(), raw = fs.readFileSync(`${U}/out/${ppm}`);
-    const m = /^P6\s+(\d+)\s+(\d+)\s+255\s/.exec(raw.toString("latin1", 0, 40)), px = raw.subarray(m[0].length), bmp = Buffer.alloc(m[1] * m[2] * 4, 255);
-    for (let i = 0; i < m[1] * m[2]; i++) { bmp[i * 4] = px[i * 3 + 2]; bmp[i * 4 + 1] = px[i * 3 + 1]; bmp[i * 4 + 2] = px[i * 3]; }
-    fs.writeFileSync(OUT + "/companion.png", nativeImage.createFromBitmap(bmp, { width: +m[1], height: +m[2] }).toPNG());
+    fs.readdirSync(U + "/out").filter((f) => f.endsWith(".ppm")).sort().slice(-2).forEach((f, n) => {
+      const raw = fs.readFileSync(`${U}/out/${f}`), m = /^P6\s+(\d+)\s+(\d+)\s+255\s/.exec(raw.toString("latin1", 0, 40)), px = raw.subarray(m[0].length), bmp = Buffer.alloc(m[1] * m[2] * 4, 255);
+      for (let i = 0; i < m[1] * m[2]; i++) { bmp[i * 4] = px[i * 3 + 2]; bmp[i * 4 + 1] = px[i * 3 + 1]; bmp[i * 4 + 2] = px[i * 3]; }
+      fs.writeFileSync(`${OUT}/companion-${n ? "light" : "dark"}.png`, nativeImage.createFromBitmap(bmp, { width: +m[1], height: +m[2] }).toPNG());
+    });
     console.log("made", OUT);
     app.exit(0);
   } catch (e) { console.log("FAIL", e.stack); for (const x of BrowserWindow.getAllWindows()) console.log(await x.webContents.executeJavaScript("document.body.innerText").catch(() => "")); h.kill("SIGKILL"); app.exit(1); }

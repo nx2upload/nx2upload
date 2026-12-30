@@ -27,18 +27,28 @@
 #define HELPER "nx2upload"
 #define CONFIG "/switch/nx2upload/data"
 #define PLUGINS "/kaihen/plugins"
-#define BG RGB(22, 24, 28)
-#define SIDE RGB(16, 18, 20)
-#define CARD RGB(32, 35, 39)
-#define LIT RGB(59, 36, 32)
-#define LINE RGB(50, 54, 60)
-#define INK RGB(233, 236, 239)
-#define DIM RGB(156, 163, 171)
-#define ACCENT RGB(191, 70, 50)
-#define ACCENT_INK RGB(240, 144, 124) // the same as text
-#define GOOD RGB(134, 209, 143)
-#define WARN RGB(226, 178, 86)
-#define BAD RGB(255, 143, 171)
+// The colours of the desktop app. ON: text on ACCENT.
+enum { C_BG, C_SIDE, C_CARD, C_LIT, C_LINE, C_INK, C_DIM, C_ACCENT, C_ACCENT_INK, C_ON, C_GOOD, C_WARN, C_BAD, COLORS };
+static const uint32_t THEMES[2][COLORS] = {
+    {RGB(22, 24, 28), RGB(16, 18, 20), RGB(32, 35, 39), RGB(59, 36, 32), RGB(50, 54, 60), RGB(233, 236, 239), RGB(156, 163, 171),
+     RGB(191, 70, 50), RGB(240, 144, 124), RGB(233, 236, 239), RGB(134, 209, 143), RGB(226, 178, 86), RGB(255, 143, 171)},
+    {RGB(244, 245, 246), RGB(236, 238, 240), RGB(255, 255, 255), RGB(246, 227, 223), RGB(217, 220, 223), RGB(27, 30, 33), RGB(93, 101, 109),
+     RGB(191, 70, 50), RGB(166, 58, 40), RGB(255, 255, 255), RGB(28, 110, 58), RGB(133, 83, 0), RGB(168, 18, 63)},
+};
+static int g_light; // 1: the console's theme is the white one
+#define BG THEMES[g_light][C_BG]
+#define SIDE THEMES[g_light][C_SIDE]
+#define CARD THEMES[g_light][C_CARD]
+#define LIT THEMES[g_light][C_LIT]
+#define LINE THEMES[g_light][C_LINE]
+#define INK THEMES[g_light][C_INK]
+#define DIM THEMES[g_light][C_DIM]
+#define ACCENT THEMES[g_light][C_ACCENT]
+#define ACCENT_INK THEMES[g_light][C_ACCENT_INK] // the same as text
+#define ON THEMES[g_light][C_ON]
+#define GOOD THEMES[g_light][C_GOOD]
+#define WARN THEMES[g_light][C_WARN]
+#define BAD THEMES[g_light][C_BAD]
 
 enum { P_HOME, P_GAMES, P_APPS, P_PLUGINS, P_LOG, PAGES }; // the icons in icons.h have the same order
 static const char *const TITLES[PAGES] = {"Home", "Games", "Apps", "kaiHEN", "Log"};
@@ -1649,7 +1659,16 @@ static bool own_changed(void) {
     struct stat s;
     return g_own.st_size && !stat(full(OWN), &s) && s.st_size && (s.st_size != g_own.st_size || s.st_mtime != g_own.st_mtime);
 }
+// Follows the console's theme, also when it changes while this app is open. The rows keep the colour of their mark.
+static void theme(void) {
+    int now = sys_light();
+    if (now == g_light) return;
+    for (int i = 0; i < g_count; i++) for (int c = 0; c < COLORS; c++) if (g_rows[i].tone == THEMES[g_light][c]) { g_rows[i].tone = THEMES[now][c]; break; }
+    g_light = now;
+    g_dirty = true;
+}
 void app_start(void) {
+    theme();
     updates_repair();
     if (stat(full(OWN), &g_own)) memset(&g_own, 0, sizeof g_own);
     requested(true);
@@ -1673,6 +1692,7 @@ bool app_ends_home(void) { return g_dead; }
 bool app_dirty(void) { return g_dirty; }
 
 bool app_step(sys_input in) {
+    theme();
     job_check();
     if (!g_dead) usb_log();
     if (!g_job.running && !g_dead && sys_ms() >= g_next) {
@@ -1859,7 +1879,7 @@ static void draw_rows(void) {
             int mid = k.y + k.h / 2;
             if (c[j].act != D_AUTO) {
                 gfx_round(k, 8, j == pick ? ACCENT : LINE);
-                gfx_center(k.x + k.w / 2, mid, 19, INK, 0, c[j].label);
+                gfx_center(k.x + k.w / 2, mid, 19, j == pick ? ON : INK, 0, c[j].label);
             } else {
                 if (j == pick) { gfx_round((rect){k.x + k.w - 58, mid - 19, 62, 38}, 19, INK); gfx_round((rect){k.x + k.w - 56, mid - 17, 58, 34}, 17, LIT); }
                 gfx_round((rect){k.x + k.w - 54, mid - 15, 54, 30}, 15, r->sw ? ACCENT : LINE);
@@ -1871,7 +1891,7 @@ static void draw_rows(void) {
         if (r->button[0]) {
             int w = (int)gfx_width(r->button, 19) + 36;
             gfx_round((rect){right - w, b.y + 14, w, b.h - 28}, 8, on ? ACCENT : LINE);
-            gfx_center(right - w / 2, b.y + b.h / 2, 19, INK, 0, r->button);
+            gfx_center(right - w / 2, b.y + b.h / 2, 19, on ? ON : INK, 0, r->button);
             right -= w + 16;
         }
         if (r->sw >= 0 && !m) {
@@ -1924,12 +1944,12 @@ static void draw_rows(void) {
         gfx_round(b, 10, on ? ACCENT : LINE);
         gfx_round((rect){b.x + 2, b.y + 2, b.w - 4, b.h - 4}, 8, on ? LIT : BG);
         gfx_round((rect){b.x + 20, mid - 18, 36, 36}, 18, on ? ACCENT : LINE);
-        gfx_fill((rect){b.x + 30, mid - 1, 16, 2}, INK);
-        gfx_fill((rect){b.x + 37, mid - 8, 2, 16}, INK);
+        gfx_fill((rect){b.x + 30, mid - 1, 16, 2}, on ? ON : INK);
+        gfx_fill((rect){b.x + 37, mid - 8, 2, 16}, on ? ON : INK);
         gfx_text((float)b.x + 72, b.y + 22, 21, INK, k.x - b.x - 88, r->title);
         gfx_text((float)b.x + 72, b.y + 47, 17, DIM, k.x - b.x - 88, r->text);
         gfx_round(k, 8, on ? ACCENT : LINE);
-        gfx_center(k.x + k.w / 2, k.y + k.h / 2, 19, INK, 0, c[0].label);
+        gfx_center(k.x + k.w / 2, k.y + k.h / 2, 19, on ? ON : INK, 0, c[0].label);
     } else if (all < g_count) {
         row *r = &g_rows[all];
         rect b = row_rect(all);
@@ -2018,7 +2038,7 @@ void app_draw(uint32_t *px, size_t stride) {
     if ((g_page == P_APPS && g_mode) || g_tab.on) x = hint(x, "B", "Back");
     if (g_page == P_LOG) {
         gfx_round(EXPORT_RECT, 9, ACCENT);
-        gfx_center(EXPORT_RECT.x + EXPORT_RECT.w / 2, EXPORT_RECT.y + EXPORT_RECT.h / 2, 20, INK, EXPORT_RECT.w - 16, "Export logs");
+        gfx_center(EXPORT_RECT.x + EXPORT_RECT.w / 2, EXPORT_RECT.y + EXPORT_RECT.h / 2, 20, ON, EXPORT_RECT.w - 16, "Export logs");
         x = hint(hint(x, "A", "Export logs"), "Up / Down", "Scroll");
     }
     x = hint(x, "L", "");
@@ -2055,7 +2075,7 @@ void app_draw(uint32_t *px, size_t stride) {
         for (int i = 0; i < g_dlg.count; i++) {
             rect b = btn_rect(i);
             gfx_round(b, 10, i == g_dlg.sel ? ACCENT : LINE);
-            gfx_center(b.x + b.w / 2, b.y + b.h / 2, 21, INK, b.w - 20, g_dlg.b[i]);
+            gfx_center(b.x + b.w / 2, b.y + b.h / 2, 21, i == g_dlg.sel ? ON : INK, b.w - 20, g_dlg.b[i]);
         }
     }
 }

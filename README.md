@@ -8,8 +8,9 @@
 <img src="docs/images/desktop-dark.png" width="49%" alt="nx2upload on a computer, in the dark theme: the Home page with the state of the console, recently played games and the latest captures">
 <br><sub>On your computer, in light or dark</sub></p>
 <p align="center">
-<img src="docs/images/companion.png" width="70%" alt="nx2upload Companion on the Switch 2: the list of installed apps">
-<br><sub>nx2upload Companion on the console</sub></p>
+<img src="docs/images/companion-light.png" width="49%" alt="nx2upload Companion on the Switch 2, in the light theme: the list of installed apps">
+<img src="docs/images/companion-dark.png" width="49%" alt="nx2upload Companion on the Switch 2, in the dark theme: the list of installed apps">
+<br><sub>nx2upload Companion on the console, in the theme of the console</sub></p>
 
 > **You need a Switch 2 that already runs [kaiHEN](https://github.com/ouncebrew/kaihen).** nx2upload does not jailbreak a console.
 

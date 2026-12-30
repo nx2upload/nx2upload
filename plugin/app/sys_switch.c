@@ -21,6 +21,17 @@ void sys_random(void *o, size_t n) { randomGet(o, n); }
 const char *sys_version(void) { return NX2D_VERSION; }
 static char g_self[700];
 const char *sys_self(void) { return g_self; }
+// Only read. Without an answer the app stays dark.
+static bool g_has_set;
+bool sys_light(void) {
+    static bool light;
+    static uint64_t next;
+    ColorSetId id;
+    if (!g_has_set || sys_ms() < next) return light;
+    next = sys_ms() + 1000;
+    if (R_SUCCEEDED(setsysGetColorSetId(&id))) light = id == ColorSetId_Light;
+    return light;
+}
 uint64_t sys_ms(void) { return armTicksToNs(armGetSystemTick()) / 1000000; }
 bool sys_local_time(int64_t *o) {
     u64 t = 0;
@@ -294,6 +305,7 @@ int main(int argc, char **argv) {
     PlFontData font = {0};
     // Everything is opened before anything runs: a reload ends the service manager's session.
     g_has_hen = R_SUCCEEDED(kaihenGetRoSession(&ro)) && R_SUCCEEDED(kaihenOpenHomebrewSession(&ro, &g_hen));
+    g_has_set = R_SUCCEEDED(setsysInitialize());
     g_nifm = R_SUCCEEDED(nifmInitialize(NifmServiceType_User));
     if (R_SUCCEEDED(plInitialize(PlServiceType_User))) {
         if (R_SUCCEEDED(plGetSharedFontByType(&font, PlSharedFontType_Standard)) && gfx_font(font.address) &&
@@ -305,6 +317,7 @@ int main(int argc, char **argv) {
         plExit();
     }
     helper_close();
+    if (g_has_set) setsysExit();
     if (g_nifm) nifmExit();
     if (g_has_hen) serviceClose(&g_hen);
     return 0;

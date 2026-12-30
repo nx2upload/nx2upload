@@ -36,6 +36,8 @@ void sys_random(void *out, size_t n); // fit for keys
 int sys_web_port(void);           // tests: GitHub is played on this port of the computer. 0 on the console
 const char *sys_web_root(void);   // tests: the certificate of that one, as PEM. NULL on the console
 
+bool sys_light(void);             // the console's own theme is the white one
+
 // ---- kaiHEN ----
 bool sys_hen(void); // false: kaiHEN does not answer this program
 enum { PLUG_STOPPED, PLUG_RUNNING, PLUG_CLOSING, PLUG_UNKNOWN };

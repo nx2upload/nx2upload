@@ -2,7 +2,7 @@
 // nx2app-host <folder> <font.ttf> <out folder> <script>: the console app on a computer. It runs
 // the real helper in the same program, so that its status is the real one. The script has one
 // letter per step: u d l r a b x y L R + - are buttons, . waits 100 ms, w waits for the end of a job,
-// t<x>,<y>; taps, s saves the screen as a numbered .ppm, = prints what the program did.
+// c changes the console's theme, t<x>,<y>; taps, s saves the screen as a numbered .ppm, = prints what the program did.
 #ifndef __SWITCH__
 #include "../source/fast.h"
 #include "../source/platform.h"
@@ -39,6 +39,8 @@ int sys_users(char (*o)[33], int max) { if (max < 2) return 0; strcpy(o[0], "Ann
 bool sys_address(char *o, size_t n) { if (getenv("NO_NET")) return false; snprintf(o, n, "192.168.1.20"); return true; }
 const char *sys_self(void) { return getenv("SELF") ? getenv("SELF") : ""; }
 const char *sys_plugin_step(void) { return "reading the plugin's file"; }
+static bool g_light;
+bool sys_light(void) { return g_light; }
 bool sys_hen(void) { return !getenv("NO_HEN"); }
 static void serve(void *a) { (void)a; if (nx2d_guard_begin()) { nx2d_guard_ok(); nx2d_fast_wanted(); nx2d_serve(g_port, 0, &g_quit); } }
 int sys_plugin_state(const char *n) { char k[80]; snprintf(k, sizeof k, "|%s|", n); return strstr(g_running, k) ? PLUG_RUNNING : PLUG_STOPPED; }
@@ -151,6 +153,7 @@ int main(int argc, char **argv) {
     void *font = malloc((size_t)n);
     if (fread(font, 1, (size_t)n, f) != (size_t)n || !gfx_font(font)) return 4;
     fclose(f);
+    g_light = getenv("LIGHT") != NULL;
     app_start();
     int shot = 0;
     bool on = true;
@@ -180,6 +183,7 @@ int main(int argc, char **argv) {
             for (int i = 0; i < 90; i++) { on = app_step(in) && on; frame(); }
             break;
         }
+        case 'c': g_light = !g_light; break;
         case '.': rest(); break;
         case 'w': for (int i = 0; i < 14; i++) { rest(); on = app_step(in) && on; } break;
         default: break;
