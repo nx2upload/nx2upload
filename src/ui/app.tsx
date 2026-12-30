@@ -657,7 +657,7 @@ function AppIcon({ a }: { a: { key: string; title: string; icon: string | null }
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!a.icon || icons.has(a.key)) return;
-    const o = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { o.disconnect(); call("storeIcon", a.key).then((v) => { icons.set(a.key, v); setSrc(v); }, () => {}); } });
+    const o = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { o.disconnect(); call("storeIcon", a.key).then((v) => { if (v) icons.set(a.key, v); setSrc(v); }, () => {}); } });
     o.observe(ref.current!);
     return () => o.disconnect();
   }, [a]);

@@ -54,19 +54,17 @@ static int g_theme; // 0: the console's theme, 1: light, 2: dark
 #define BAD THEMES[g_light][C_BAD]
 
 enum { P_HOME, P_GAMES, P_APPS, P_STORE, P_PLUGINS, P_LOG, PAGES }; // the icons in icons.h have the same order
-enum { I_PLAY = PAGES, I_FILES, I_TRASH, I_INFO, I_DOWNLOAD, I_UPDATE, I_CLOCK }; // and then the buttons
+enum { I_PLAY = PAGES, I_TRASH, I_INFO, I_DOWNLOAD, I_UPDATE, I_CLOCK }; // and then the buttons
 static const char *const TITLES[PAGES] = {"Home", "Games", "Apps", "Store", "kaiHEN", "Log"};
-enum { R_HELPER = 1, R_AUTO, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL, R_SAVE, R_STORE, R_THEME };
+enum { R_HELPER = 1, R_AUTO, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_TRASHED, R_INSTALL, R_SAVE, R_STORE, R_THEME };
 typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size, id; int64_t when, made; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
 #define ROWS_MAX 1024
 static row g_rows[ROWS_MAX];
 static bool g_unseen; // a finger moved the list: no row is marked until a button is pressed or something is tapped
 static int g_count, g_page, g_sel[PAGES], g_top[PAGES], g_focus; // g_focus 1: the page list has the cursor
-// The Apps page also shows the files of an app, and what is in the trash.
-enum { A_LIST, A_FILES, A_TRASH };
+enum { A_LIST, A_TRASH }; // the Apps page also shows what is in the trash
 static int g_ctl = -1; // the chosen button in the selected row, -1: the first one
 static int g_mode, g_sort, g_was; // g_was: the row to come back to
-static char g_dir[512];
 // The saves of one game, on the page Games (before it starts) or Saves.
 static struct { bool on; uint64_t id; char title[96], path[512]; int was, top; } g_tab;
 // The Store page: which apps, which kind, and the order.
@@ -89,7 +87,7 @@ static bool g_dirty = true, g_over, g_dead, g_apps_cut;
 // ---- a question, or the result of something ----
 typedef struct { bool open; char title[96], text[512], b[5][24]; int count, sel, act[5]; char arg[512]; } dialog;
 static dialog g_dlg;
-enum { D_CLOSE, D_START, D_RESTART, D_STOP, D_AUTO, D_RELOAD, D_LAUNCH, D_PLAY, D_ASK, D_USE, D_TABLE, D_DROP, D_DROP2, D_HOME, D_HOME0, D_HOME1, D_HOME2, D_HOME3, D_FILES, D_DELETE, D_ONE, D_FOLDER, D_TRASH, D_GONE, D_BACK, D_INSTALL, D_LOOK, D_GET, D_GETALL, D_SHOP, D_ABOUT, D_END };
+enum { D_CLOSE, D_START, D_RESTART, D_STOP, D_AUTO, D_RELOAD, D_LAUNCH, D_PLAY, D_ASK, D_USE, D_TABLE, D_DROP, D_DROP2, D_HOME, D_HOME0, D_HOME1, D_HOME2, D_HOME3, D_DELETE, D_ONE, D_FOLDER, D_TRASH, D_GONE, D_BACK, D_INSTALL, D_LOOK, D_GET, D_GETALL, D_SHOP, D_ABOUT, D_END };
 
 // ---- one job at a time, on a thread of its own ----
 static struct { pthread_mutex_t lock; pthread_t t; bool running, done, reload, ok, dead, still; int act; uint64_t save; int web; char name[512], text[512]; uint64_t t0; uint32_t rc; } g_job = {.lock = PTHREAD_MUTEX_INITIALIZER};
@@ -1150,24 +1148,6 @@ static void scan_trash(void) {
     }
     if (d) closedir(d);
 }
-static void scan_files(void) {
-    DIR *d = opendir(full(g_dir));
-    struct dirent *e;
-    while (d && (e = readdir(d))) {
-        char p[512], t[200] = "Folder";
-        struct stat s;
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || snprintf(p, sizeof p, "%s/%s", g_dir, e->d_name) >= (int)sizeof p || stat(full(p), &s)) continue;
-        bool dir = S_ISDIR(s.st_mode);
-        if (!dir) size_text((uint64_t)s.st_size, t, sizeof t);
-        row *r = add(R_FILE, -1, e->d_name, t);
-        if (!r) { g_apps_cut = true; break; }
-        snprintf(r->path, sizeof r->path, "%s", p);
-        r->act = dir;
-        if (dir) snprintf(r->button, sizeof r->button, "Open");
-    }
-    if (d) closedir(d);
-}
-static int by_file(const void *a, const void *b) { const row *x = a, *y = b; return x->act != y->act ? y->act - x->act : by_title(a, b); }
 static int by_age(const void *a, const void *b) { const row *x = a, *y = b; return x->when < y->when ? 1 : x->when > y->when ? -1 : by_title(a, b); }
 // Does the folder hold another program or a game? Then it does not go as a whole.
 static bool holds_other(const char *dir, const char *mine, int depth) {
@@ -1379,8 +1359,8 @@ static void load(void) { // the rows of a page
         games_sift();
     }
     if (g_page == P_APPS) {
-        if (g_mode == A_FILES) scan_files(); else if (g_mode == A_TRASH) scan_trash(); else { store_card(true); g_scanned = g_count; apps_sift(); }
-        if (g_mode) qsort(g_rows, (size_t)g_count, sizeof *g_rows, g_mode == A_FILES ? by_file : by_age);
+        if (g_mode == A_TRASH) scan_trash(); else { store_card(true); g_scanned = g_count; apps_sift(); }
+        if (g_mode) qsort(g_rows, (size_t)g_count, sizeof *g_rows, by_age);
     }
     if (g_page == P_STORE) { store_card(false); store_rows(); }
     if (g_page == P_PLUGINS) {
@@ -1425,11 +1405,6 @@ static void filter_to(int f) { // Installed is the Apps page
     g_ctl = -1;
 }
 static void apps_mode(int m) { g_typing = false;  g_ctl = -1; if (!g_mode) g_was = g_sel[P_APPS]; g_mode = m; g_sel[P_APPS] = m ? 0 : g_was; g_top[P_APPS] = 0; load(); }
-static void apps_back(void) { // one folder up, or to the list
-    char *c = g_mode == A_FILES ? strrchr(g_dir, '/') : NULL;
-    if (c && c != g_dir) *c = '\0';
-    if (c && in_switch(g_dir)) { g_sel[P_APPS] = 0; load(); } else apps_mode(A_LIST);
-}
 
 // ---- setting the console up from this one file ----
 #define SELF_AT "/switch/" HELPER "/" HELPER ".nro"
@@ -1627,7 +1602,6 @@ static void act(int a, const char *arg) {
         if (on || !stat(cfg, &s)) cfg_set(id_of(arg), "overlay", on ? "on" : "off");
     }
     if (a == D_PLAY) { if (sys_play(arg)) g_over = true; else tell("It cannot be started from here", "Open this app from the homebrew menu to play a game with it."); }
-    if (a == D_FILES) { char p[512]; snprintf(p, sizeof p, "%s", arg); snprintf(g_dir, sizeof g_dir, "%s", p); *strrchr(g_dir, '/') = '\0'; apps_mode(A_FILES); }
     if (a == D_DELETE) {
         char p[512], dir[512], t[512];
         snprintf(p, sizeof p, "%s", arg);
@@ -1659,7 +1633,12 @@ static int controls(const row *r, control *c) {
     int n = 0;
     bool self = !strcasecmp(r->path, HELPER);
     if (r->what == R_HELPER && r->act) { c[n++] = (control){"Restart", D_RESTART, 1}; c[n++] = (control){"Stop", D_STOP, 0}; }
-    if (r->what == R_APP) { c[n++] = (control){"Launch", D_LAUNCH, 2}; c[n++] = r->act == 2 ? (control){r->made ? "Waiting" : "Update", D_SHOP, 1} : update_of(r->path) ? (control){"Update", D_GET, 1} : (control){"Files", D_FILES, 1}; c[n++] = (control){"Delete", D_DELETE, 0}; }
+    if (r->what == R_APP) { // an update stands before the two that are always there
+        if (r->act == 2) c[n++] = (control){r->made ? "Waiting" : "Update", D_SHOP, 2};
+        else if (update_of(r->path)) c[n++] = (control){"Update", D_GET, 2};
+        c[n++] = (control){"Launch", D_LAUNCH, 1};
+        c[n++] = (control){"Delete", D_DELETE, 0};
+    }
     if (r->what == R_STORE) { c[n++] = r->act == 1 ? (control){"Open", D_LAUNCH, 0} : (control){r->when ? "Waiting" : r->act ? "Update" : "Install", D_SHOP, 0}; c[n++] = (control){"About", D_ABOUT, 1}; }
     if (r->what == R_SAVE) {
         bool none = !strcmp(r->path, "none"), home = !strncmp(r->path, "home:", 5);
@@ -1679,7 +1658,7 @@ static int controls(const row *r, control *c) {
 }
 static int chosen(const row *r) {
     control c[3];
-    int n = controls(r, c), k = g_ctl < 0 ? n && c[0].act == D_AUTO : g_ctl;
+    int n = controls(r, c), k = g_ctl < 0 ? n && (c[0].act == D_AUTO || (r->what == R_APP && n == 3)) : g_ctl; // not the switch, and not the update
     return k < n ? k : n - 1;
 }
 static void press(row *r) {
@@ -1757,7 +1736,6 @@ static void press(row *r) {
         g_dlg.sel = 1;
         snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", r->path);
         break;
-    case R_FILE: if (r->act) { snprintf(g_dir, sizeof g_dir, "%s", r->path); g_sel[P_APPS] = g_top[P_APPS] = 0; load(); } break;
     case R_GAME: {
         unsigned mb = sys_memory_mb();
         if (r->act == 3) { tell("This is not the game itself", "It is an update or an add-on. Keep it in the same folder as the game, and choose Play next to the game."); break; }
@@ -1811,7 +1789,6 @@ static int ctl_icon(const row *r, const control *c) {
     if (r->what != R_APP && r->what != R_STORE) return 0;
     switch (c->act) {
     case D_LAUNCH: return I_PLAY;
-    case D_FILES: return I_FILES;
     case D_DELETE: return I_TRASH;
     case D_ABOUT: return I_INFO;
     case D_GET: return I_UPDATE;
@@ -2094,7 +2071,7 @@ bool app_step(sys_input in) {
     }
     if (g_page == P_APPS) {
         bool x = in.keys & KEY_X || (tap && in_rect(SORT_RECT, in.x, in.y)), y = in.keys & (g_mode ? KEY_Y : KEY_STICK) || (tap && in_rect(TRASH_RECT, in.x, in.y));
-        if (g_mode && (in.keys & KEY_B || y)) { apps_back(); return true; }
+        if (g_mode && (in.keys & KEY_B || y)) { apps_mode(A_LIST); return true; }
         if (!g_mode && x) { g_sort = (g_sort + 1) % 3; g_sel[P_APPS] = g_top[P_APPS] = 0; load(); return true; }
         if (!g_mode && y) { apps_mode(A_TRASH); return true; }
         if (!g_mode && (in.keys & KEY_MINUS || (tap && in_rect(LOOK_RECT, in.x, in.y)))) {
@@ -2257,6 +2234,7 @@ static void draw_rows(void) {
             }
             if (k.x - 16 < right) right = k.x - 16;
         }
+        if (r->what == R_APP) right = b.x + b.w - 22 - CTLS_W(3) - 16; // the columns stay in line without an update
         if (r->button[0]) {
             int w = r->what == R_GAME ? 112 : (int)gfx_width(r->button, 19) + 36; // games: one width, for the columns
             gfx_round((rect){right - w, b.y + 14, w, b.h - 28}, 8, on ? ACCENT : LINE);
@@ -2420,7 +2398,7 @@ void app_draw(uint32_t *px, size_t stride) {
             gfx_round(LOOK_RECT, 9, LINE);
             gfx_center(LOOK_RECT.x + LOOK_RECT.w / 2, LOOK_RECT.y + LOOK_RECT.h / 2, 18, INK, 0, "Look for updates");
             if (g_count) { int e = X0 + W0 - 22 - CTLS_W(3) - 16; gfx_text(X0 + 76, 146, 16, DIM, 0, "App"); gfx_text((float)e - 194, 146, 16, DIM, 0, "Version"); gfx_text((float)e - gfx_width("Size", 16), 146, 16, DIM, 0, "Size"); }
-        } else gfx_text(X0, 98, 17, DIM, W0, g_mode == A_FILES ? g_dir : "Deleted apps. Other deleted files are in the trash on your computer.");
+        } else gfx_text(X0, 98, 17, DIM, W0, "Deleted apps. Other deleted files are in the trash on your computer.");
         gfx_round(TRASH_RECT, 9, LINE);
         gfx_center(TRASH_RECT.x + TRASH_RECT.w / 2, TRASH_RECT.y + TRASH_RECT.h / 2, 18, INK, 0, g_mode ? "Back" : "Trash");
     }

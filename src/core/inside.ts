@@ -59,3 +59,9 @@ export async function pictureInside(url: string, member: string | null, fetcher:
   try { return member ? await zip(read, size, member) : await nro(async (o, k) => (o === 0 && k <= first.length ? first : read(o, k)), size); }
   catch (e) { if (e instanceof RangeError || (e as { code?: string }).code?.startsWith("Z_") || (e as { code?: string }).code === "ERR_OUT_OF_RANGE") return null; throw e; } // a damaged file
 }
+
+/** The app's own picture among the files of its project: near the top, for this console first. Tiny ones belong to something else. */
+export function projectPicture(files: Array<{ path: string; size?: number }>): string | null {
+  const rank = (p: string): number => p.split("/").length * 2 - (/switch|ounce|nx/i.test(p) ? 10 : 0) + (/png$/i.test(p) ? 1 : 0);
+  return files.filter((f) => /(^|\/)icon\.(jpe?g|png)$/i.test(f.path) && f.path.split("/").length <= 3 && (f.size ?? 0) >= 2000 && (f.size ?? 0) <= PICTURE_MAX).map((f) => f.path).sort((a, b) => rank(a) - rank(b))[0] ?? null;
+}

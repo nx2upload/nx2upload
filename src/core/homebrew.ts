@@ -9,7 +9,7 @@ import { compareVersions, exeName, Link, mergeOffers, Offer, parseCatalog, Parse
 import { readSmall, writeSmall } from "./files.js";
 import { GitHub, Popularity, ReleaseNotes } from "./github.js";
 import { requireAllowed } from "./guard.js";
-import { pictureInside } from "./inside.js";
+import { pictureInside, projectPicture } from "./inside.js";
 import { isSwitch2Nro, NroMeta, scan } from "./library.js";
 import { assertCompleteNso, listPlugins } from "./plugins.js";
 import type { Job, TransferQueue } from "./queue.js";
@@ -66,6 +66,7 @@ export class Homebrew {
   private readonly aborts = new Map<string, AbortController>();
   private icons = new Map<string, Promise<string | null>>();
   private looking = 0;
+  private readonly homes = new Map<string, string>(); // a picture that is looked for: the project
   private conf: { disabled: string[]; custom: SourceDef[] };
   private recording: Promise<unknown> = Promise.resolve();
 
@@ -213,7 +214,7 @@ export class Homebrew {
     const listed = new Set(this.lists.flat().map((o) => this.github.canon(o.repo)));
     const linked = await Promise.all(this.links.filter((l) => !listed.has(this.github.canon(l.repo))).map((l) => this.github.offers(l, (u) => this.isSwitch2(u)).catch(() => [])));
     this.apps = mergeOffers([...this.lists.map((l) => l.map((o) => this.ahead(o))), ...linked], this.notes, this.github.canon);
-    for (const a of this.apps) if (!a.icon) { const p = a.packages.find((x) => x.kind === "nro" || (x.kind === "zip" && /\.nro$/i.test(x.member ?? ""))); if (p) a.icon = `${INSIDE}${p.url}#${p.member ?? ""}`; }
+    for (const a of this.apps) if (!a.icon) { const p = a.packages.find((x) => x.kind === "nro" || (x.kind === "zip" && /\.nro$/i.test(x.member ?? ""))); if (p || a.key.startsWith("github.com/")) this.homes.set((a.icon = `${INSIDE}${p?.url ?? a.key}#${p?.member ?? ""}`), a.key); }
     this.heads.save(this.switch2);
   }
   /** Updates stars and downloads in the background. */
@@ -254,16 +255,26 @@ export class Homebrew {
   }
 
   releaseNotes(key: string, since: string): Promise<ReleaseNotes[]> { return key.startsWith("github.com/") ? this.github.notes(key, since) : Promise.resolve([]); }
-  /** The picture of an app: from the catalog's address, or from the program itself, which is then kept on this computer. Empty: it has none. */
+  /** The picture of an app: from the catalog's address, else from the program itself, its project, or the project's owner. Those are kept on this computer. Empty: there is none. */
   private async picture(at: string): Promise<Buffer> {
     if (!at.startsWith(INSIDE)) return this.fetchBytes(at, 1024 * 1024);
     const cut = at.indexOf("#"), dir = join(this.d.dataDir, "icons"), file = join(dir, `${createHash("sha256").update(at).digest("hex").slice(0, 32)}.jpg`);
     const kept = await readFile(file).catch(() => null);
-    if (kept) return kept;
+    if (kept?.length) return kept;
     while (this.looking >= 3) await new Promise((r) => setTimeout(r, 100));
     this.looking++;
     try {
-      const b = (await pictureInside(at.slice(INSIDE.length, cut), at.slice(cut + 1) || null, this.fetcher)) ?? Buffer.alloc(0);
+      const url = at.slice(INSIDE.length, cut), home = /^github\.com\/([\w.-]+)\/([\w.-]+)$/.exec(this.homes.get(at) ?? "");
+      let b = url.startsWith("https://") ? await pictureInside(url, at.slice(cut + 1) || null, this.fetcher) : null, sure = true;
+      if (!b && home) {
+        try {
+          const l = (await this.github.api(`repos/${home[1]}/${home[2]}/git/trees/HEAD?recursive=1`, 8)) as { tree?: Array<{ path: string; size?: number }> }, p = projectPicture(l.tree ?? []);
+          if (p) b = await this.fetchBytes(`https://raw.githubusercontent.com/${home[1]}/${home[2]}/HEAD/${p.split("/").map(encodeURIComponent).join("/")}`, 1024 * 1024);
+        } catch { sure = false; } // GitHub allows few questions an hour: asked again at the next start
+        b ??= await this.fetchBytes(`https://github.com/${home[1]}.png?size=128`, 1024 * 1024);
+      }
+      b ??= Buffer.alloc(0);
+      if (!sure) return b;
       await mkdir(dir, { recursive: true });
       await writeFile(file, b);
       return b;
@@ -274,7 +285,7 @@ export class Homebrew {
     if (!url) return Promise.resolve(null);
     let p = this.icons.get(url);
     if (!p) {
-      p = this.picture(url).then((b) => { const t = b[0] === 0xff && b[1] === 0xd8 ? "jpeg" : b.toString("latin1", 1, 4) === "PNG" ? "png" : null; return t && `data:image/${t};base64,${b.toString("base64")}`; }, () => null);
+      p = this.picture(url).then((b) => { const t = b[0] === 0xff && b[1] === 0xd8 ? "jpeg" : b.toString("latin1", 1, 4) === "PNG" ? "png" : null; return t && `data:image/${t};base64,${b.toString("base64")}`; }, () => { this.icons.delete(url); return null; });
       this.icons.set(url, p);
     }
     return p;

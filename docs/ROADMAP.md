@@ -32,6 +32,7 @@ There are no dates: this is made in spare time, and plans change. Is something m
 | **Small updates** for macOS, Windows and the Linux AppImage | 0.1.5 |
 | **kaiHEN 1.0.0:** starting plugins with kaiHEN | 0.1.5 |
 | **Filters, search and sort** for the games in Companion | 0.1.5 |
+| Downloads and GitHub stars in Companion's Store | 0.1.5 |
 | **Update apps on the console without a computer**, from nx2upload Companion | 0.1.4 |
 | **Store in nx2upload Companion**, online and offline, and the filters All, Installed and Updates Pending | 0.1.4 |
 | **Automatic backups of saves**: every save that changed is copied to the computer | 0.1.4 |

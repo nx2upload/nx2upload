@@ -12,12 +12,13 @@
 
 - [DESKTOP] "Start with kaiHEN" works with kaiHEN 1.0.0, which keeps this setting in another place. Plugins that you turned off stay off when nx2upload updates kaiHEN.
 - [COMPANION] Apps and Store have icons as buttons, and "Installed" stands beside the name, as in the desktop app. The bottom of the screen says what the chosen button does.
+- [COMPANION] The Files button in Apps is gone.
 - [COMPANION] The "With kaiHEN" switch works with kaiHEN 1.0.0 too.
 
 ## Bug fixes
 
 - [DESKTOP] The window opens at once on the first start after 0.1.3, also while macOS asks about the Documents folder.
-- [DESKTOP] Apps in the Store without a picture show the one from the program itself, in Companion too.
+- [DESKTOP] Apps in the Store without a picture show the one from the program itself or from its GitHub project, in Companion too.
 - [DESKTOP] The Store no longer lists whole SD cards (`sdout.zip`) as apps.
 - [COMPANION] Lists fill the page to the bottom. A gap there looked like the end of the list.
 
