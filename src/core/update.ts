@@ -12,7 +12,7 @@ import { promisify } from "node:util";
 import { join as joinBlocks, plan, readBlocks } from "./blocks.js";
 import { errorOf, log } from "./log.js";
 import { compareVersions } from "./plugins.js";
-import { readSmall, smallMac, smallName, smallWindows } from "./small.js";
+import { afterwards, readSmall, smallMac, smallName, smallWindows } from "./small.js";
 
 const REPO = "nx2upload/nx2upload", BUNDLE = "org.nx2upload.app", EVERY = 6 * 3_600_000, WORK = ".nx2upload-update-";
 const run = promisify(execFile);
@@ -266,8 +266,7 @@ async function swap(target: string, fresh: string, old: string): Promise<void> {
 async function reopen(kind: "mac" | "portable" | "appimage", target: string, dir: string): Promise<void> {
   const pid = String(process.pid);
   if (kind === "portable") {
-    const env = { ...process.env, NX2_PID: pid, NX2_EXE: target };
-    await started(spawn("powershell.exe", ["-NoProfile", "-WindowStyle", "Hidden", "-Command", "Wait-Process -Id $env:NX2_PID -ErrorAction SilentlyContinue; Start-Process -FilePath $env:NX2_EXE"], { detached: true, stdio: "ignore", windowsHide: true, env }));
+    await afterwards("Wait-Process -Id $env:NX2_PID -ErrorAction SilentlyContinue; Start-Process -FilePath $env:NX2_EXE", { NX2_PID: pid, NX2_EXE: target }, dirname(target));
     return;
   }
   const open = kind === "mac" ? '/usr/bin/open "$1"' : '"$1"';

@@ -22,12 +22,16 @@ export interface Offer {
 /** A project that a source only links to. GitHub's release list tells what it offers. */
 export interface Link { source: string; repo: string; link: string; title: string; description: string }
 export interface SourceDef { id: string; name: string; url: string; extra?: string; /** Where the data of a repository or user address was found. */ raw?: string }
+/** The list names no pictures. They are beside it in the project, as .png or .jpg. */
+const HPAK_FILES = "https://api.github.com/repos/ouncebrew/hpak-repo/git/trees/main?recursive=1";
 export const SOURCES: SourceDef[] = [
   { id: "sw2store", name: "SW2 Store (All NRO)", url: "https://raw.githubusercontent.com/theeteempire/allnrostore-catalog/refs/heads/main/catalog.json" },
   { id: "dadadush", name: "dadadush (Cheese)", url: "https://raw.githubusercontent.com/dadadush/switch2-homebrew-catalog/main/catalog/catalog-v4.tsv" },
   { id: "mariomasta", name: "MarioMasta64 (Cheese)", url: "https://raw.githubusercontent.com/MarioMasta64/switch2-homebrew-catalog/main/catalog/catalog-v4.tsv" },
   { id: "switch2homebrew", name: "Switch2Homebrew", url: "https://raw.githubusercontent.com/coldbreathAI/Switch2Homebrew-Store/main/source/catalog-reviewed.json", extra: "https://raw.githubusercontent.com/coldbreathAI/Switch2Homebrew-Store/main/source/catalog-en.json" },
   { id: "kaiupdater", name: "KaiUpdater", url: "https://raw.githubusercontent.com/thedavidweng/KaiUpdater/main/catalog/v1/catalog.json" },
+  { id: "ouncebrew", name: "Ouncebrew (hpak)", url: "https://hpak.ouncebrew.org/core/repo.json", extra: HPAK_FILES },
+  { id: "ouncebrew-community", name: "Ouncebrew Community (hpak)", url: "https://hpak.ouncebrew.org/community/repo.json", extra: HPAK_FILES },
 ];
 
 type Obj = Record<string, unknown>;
@@ -115,14 +119,18 @@ export function parseCatalog(source: string, body: string, extra?: string): Pars
         parseKaiUpdater(source, j.packages, out);
         if (Array.isArray(j.manual_updates)) for (const m of j.manual_updates) if (isObj(m)) notes.set(`github.com/${text(m.repo_slug)}`.toLowerCase(), text(m.reason, 300));
       } else if (isObj(j) && Array.isArray(j.packages) && j.packages.some((p) => isObj(p) && "download_url" in p)) parseSw2(source, j.packages, out);
+      else if (isObj(j) && Array.isArray(j.packages) && j.packages.some((p) => isObj(p) && "direct_url" in p && "source" in p)) { parseHpak(source, j.packages, extra, out, links); return finish(); }
       if (!out.some(Boolean)) walk(source, j, out, links, 0);
     }
   }
-  const offers = out.filter((o): o is Offer => !!o).slice(0, MAX_ENTRIES);
-  const have = new Set(offers.map((o) => o.repo));
-  const uniq = new Map(links.filter((l) => !have.has(l.repo)).map((l) => [l.repo, l]));
-  if (!offers.length && !uniq.size) throw new Error("no apps or GitHub projects found there");
-  return { offers, links: [...uniq.values()].slice(0, MAX_ENTRIES), notes };
+  return finish();
+  function finish(): Parsed {
+    const offers = out.filter((o): o is Offer => !!o).slice(0, MAX_ENTRIES);
+    const have = new Set(offers.map((o) => o.repo));
+    const uniq = new Map(links.filter((l) => !have.has(l.repo)).map((l) => [l.repo, l]));
+    if (!offers.length && !uniq.size) throw new Error("no apps or GitHub projects found there");
+    return { offers, links: [...uniq.values()].slice(0, MAX_ENTRIES), notes };
+  }
 }
 const MAX_ENTRIES = 5000;
 const PACKAGE = /\.(nro|zip)$/i;
@@ -198,6 +206,18 @@ function parseSwitch2Homebrew(source: string, list: unknown[], extra: string | u
 function parseKaiUpdater(source: string, list: unknown[], out: Array<Offer | null>): void {
   for (const p of list) if (isObj(p) && isObj(p.asset) && p.platform === "switch2" && p.install_type === "nro") {
     out.push(offer(source, { id: String(p.package_id), title: p.title, author: p.author, version: p.nacp_version, url: p.asset.download_url, sha: p.asset.sha256, size: p.asset.size, exeSize: p.asset.size, target: p.default_target_rel, project: p.canonical_repo_url, published: Date.parse(String(p.published_at)) / 1000 }));
+  }
+}
+/** hpak's lists. Its libraries are no apps, and what it would delete with a package is not used: nx2upload has its own rules. */
+function parseHpak(source: string, list: unknown[], extra: string | undefined, out: Array<Offer | null>, links: Link[]): void {
+  const icons = new Map<string, string>();
+  try { const t: unknown = extra ? JSON.parse(extra) : null; if (isObj(t) && Array.isArray(t.tree)) for (const f of t.tree) { const m = isObj(f) ? /^((?:core|community)\/icons\/([\w.-]+)\.(?:png|jpe?g))$/.exec(String(f.path)) : null; if (m) icons.set(m[2], `https://raw.githubusercontent.com/ouncebrew/hpak-repo/main/${m[1]}`); } } catch { /* without pictures */ }
+  for (const p of list) {
+    if (!isObj(p) || typeof p.name !== "string" || /^librar(y|ies)$/i.test(text(p.category))) continue;
+    const day = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d)$/.exec(text(p.UpdateDateTime));
+    const o = offer(source, { id: p.name, title: p.title, author: p.author, description: p.description, category: p.category, version: p.version, url: p.source, sha: p.sha256, size: p.size, exeSize: /\.nro$/i.test(text(p.file)) ? p.size : null, target: p.path, project: p.url, icon: icons.get(p.name), published: day ? Date.UTC(+day[3], +day[2] - 1, +day[1], +day[4], +day[5]) / 1000 : null });
+    const r = repoOf(p.url);
+    if (o) out.push(o); else if (r && !/\.pem$/i.test(text(p.file))) links.push({ source, ...r, title: text(p.title, 80), description: text(p.description, 1200) });
   }
 }
 /** IZ2S Cheese feeds. IZA packages need the IZ2S system, so only nro and nro-zip entries count. */

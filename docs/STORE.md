@@ -5,7 +5,8 @@ One store made from many sources. `src/core/catalog.ts` reads and merges them,
 
 ## Sources
 
-Built in: SW2 Store (All NRO), dadadush, MarioMasta64, Switch2Homebrew and KaiUpdater. Each can be
+Built in: SW2 Store (All NRO), dadadush, MarioMasta64, Switch2Homebrew, KaiUpdater and the two
+Ouncebrew lists of hpak. Each can be
 turned off. Added sources can be:
 
 - any https address that returns JSON, a table, Markdown, a web page or text

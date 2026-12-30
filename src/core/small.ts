@@ -63,6 +63,14 @@ export async function smallMac(app: string, s: Small, dir: string): Promise<stri
   return fresh;
 }
 
+/** Windows: runs a PowerShell script that goes on when this program ends. PowerShell ends at once without a console, which is what
+ *  "detached" gives it, and a normal child is closed together with this app. So a short-lived one starts the real one in a hidden window. */
+export async function afterwards(script: string, vars: Record<string, string>, cwd: string): Promise<void> {
+  const start = "$ErrorActionPreference = 'Stop'; Start-Process -FilePath powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"Invoke-Expression $env:NX2_SCRIPT\"'";
+  const p = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(start, "utf16le").toString("base64")], { stdio: "ignore", windowsHide: true, cwd, env: { ...process.env, ...vars, NX2_SCRIPT: script } });
+  await new Promise<void>((ok, bad) => { p.once("error", bad); p.once("exit", (code) => { if (code === 0) ok(); else bad(new Error("Windows did not start the program that puts the update in place.")); }); });
+}
+
 // Windows keeps the files of a running program locked, so this runs after it has closed. What cannot be finished is put back.
 // The old version then opens again, and the file "failed" makes it use the whole download from then on.
 const SWAP = `
@@ -91,7 +99,5 @@ export async function smallWindows(exe: string, s: Small, dir: string, pid = pro
   const res = join(dirname(exe), "resources");
   if (!existsSync(join(res, "app.asar")) || !existsSync(join(res, "plugin"))) throw new Error("This copy has other files than expected.");
   await put(s, join(dir, "new"));
-  const env = { ...process.env, NX2_PID: String(pid), NX2_EXE: exe, NX2_RES: res, NX2_DIR: dir, NX2_VERSION: s.head.version, NX2_OPEN: reopen ? "1" : "0" };
-  const p = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(SWAP, "utf16le").toString("base64")], { detached: true, stdio: "ignore", windowsHide: true, cwd: dirname(dirname(dir)), env });
-  await new Promise<void>((ok, bad) => { p.once("error", bad); p.once("spawn", () => { p.unref(); ok(); }); });
+  await afterwards(SWAP, { NX2_PID: String(pid), NX2_EXE: exe, NX2_RES: res, NX2_DIR: dir, NX2_VERSION: s.head.version, NX2_OPEN: reopen ? "1" : "0" }, dirname(dirname(dir)));
 }

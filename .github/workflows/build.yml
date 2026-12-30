@@ -107,6 +107,8 @@ jobs:
       - run: npm run test:updates
         if: ${{ !cancelled() }}
         env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf, SHOTS: "${{ github.workspace }}/shots" }
+      - run: npm run test:catalog
+        if: ${{ !cancelled() }}
       - run: npm run test:blocks
         if: ${{ !cancelled() }}
       - run: npm run test:fast
@@ -144,7 +146,7 @@ jobs:
         if: matrix.os != 'ubuntu-latest'
         run: node test/small.mjs ${{ matrix.os == 'macos-latest' && 'release/mac-arm64/nx2upload.app' || 'release/win-unpacked' }}
       - name: Small updates of the copies that are one file, from the last release
-        if: matrix.os != 'macos-latest'
+        if: ${{ !cancelled() && matrix.os != 'macos-latest' }}
         shell: bash
         run: |
           gh release download -R "$GITHUB_REPOSITORY" -D last -p '*.AppImage' -p '*-portable.exe'

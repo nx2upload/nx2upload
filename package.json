@@ -17,6 +17,7 @@
   "scripts": {
     "test:usb": "node test/usb.mjs",
     "test:first": "electron --no-sandbox test/first.mjs",
+    "test:catalog": "node test/catalog.mjs",
     "test:blocks": "node test/blocks.mjs",
     "test:small": "node test/small.mjs",
     "test:storage": "electron --no-sandbox test/storage.mjs",
