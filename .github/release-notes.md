@@ -8,7 +8,7 @@
 ## Changes and clean-up
 
 - [DESKTOP] "Start with kaiHEN" works with kaiHEN 1.0.0, which keeps this setting in another place. Plugins that you turned off stay off when nx2upload updates kaiHEN.
-- [COMPANION] The same for the switch on the kaiHEN page.
+- [COMPANION] The "With kaiHEN" switch works with kaiHEN 1.0.0 too.
 
 ## Bug fixes
 
@@ -54,6 +54,7 @@ New here? Follow the [three steps in the README](https://github.com/nx2upload/nx
 | `…-linux-arm64.AppImage`, `…-linux-arm64.deb` | Linux on ARM computers |
 | `…-mac-arm64.zip`, `…-mac-x64.zip` | You don't need these. The Mac app uses them to update itself |
 | `…-small-….br`, `….blocks` | You don't need these. The app uses them for small updates |
+| `nx2upload.nro`, `package.json`, `icon.jpg` | For hpak, a package manager on the console. `nx2upload.nro` is the same file as `…-switch2-companion.nro` |
 | `SHA256SUMS.txt` | Checksums, to check a download |
 | Source code | For developers |
 

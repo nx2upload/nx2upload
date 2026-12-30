@@ -154,7 +154,9 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
       - name: The console's one file
         if: matrix.os == 'ubuntu-latest'
-        run: cp plugin/nx2upload.nro "release/nx2upload-$(cat plugin/VERSION)-switch2-companion.nro"
+        run: |
+          cp plugin/nx2upload.nro "release/nx2upload-$(cat plugin/VERSION)-switch2-companion.nro"
+          node scripts/hpak.mjs release
       - uses: actions/upload-artifact@v4
         with:
           name: nx2upload-${{ matrix.os }}
@@ -168,6 +170,8 @@ jobs:
             release/*.AppImage
             release/*.deb
             release/*.nro
+            release/package.json
+            release/icon.jpg
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [app, test]
