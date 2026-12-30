@@ -23,6 +23,7 @@
 #include <unistd.h>
 
 #include "logo.h"
+#include "covers.h"
 #include "icons.h"
 
 #define HELPER "nx2upload"
@@ -997,6 +998,18 @@ static void read_icon(row *r) {
     fclose(f);
     if (r->icon) g_dirty = true;
 }
+// A game's icon: from the dump, else from the console. The rest show the first letter of their name.
+static void game_icon(row *r) {
+    uint64_t id = (uint64_t)r->when & ~0x1fffull; // the game's own ID, also for its updates
+    bool nup = ends(r->path, ".nup");
+    if (nup && !r->looked && !r->made) {
+        FILE *f = fopen(full(r->path), "rb");
+        if (f) { r->icon = nup_icon(f, ICON); fclose(f); }
+        r->made = 1; // read once
+    }
+    r->looked = r->icon || !id || !cover_get(id, ICON, g_state == PLUG_RUNNING, &r->icon);
+    if (r->icon) g_dirty = true;
+}
 // ---- the trash: the same folders and records as on the computer (src/core/trash.ts), so both can put things back ----
 #define TRASH CONFIG "/trash"
 static bool in_switch(const char *p) { return !strncasecmp(p, "/switch/", 8) && p[8] && !strstr(p, "/../") && strcasecmp(p, "/switch/" HELPER) && strncasecmp(p, "/switch/" HELPER "/", sizeof "/switch/" HELPER "/" - 1); }
@@ -1322,6 +1335,7 @@ static void load(void) { // the rows of a page
     else if (g_page == P_GAMES) {
         g_keys = is_file("/switch/prod.keys");
         g_compat = is_file("/nx2-flow/compat/compat0.nso.zst");
+        covers_again();
         scan_all();
         mark_updates();
         qsort(g_rows, (size_t)g_count, sizeof *g_rows, by_game);
@@ -1944,6 +1958,7 @@ void app_start(void) {
 }
 void app_end(void) { // an update on its way is given up; what is on the card stays
     live_end();
+    covers_end();
     if (!g_job.running || !g_job.web) return;
     g_up_job.stop = true;
     pthread_join(g_job.t, NULL);
@@ -2076,6 +2091,12 @@ bool app_step(sys_input in) {
         else if (r->what == R_APP || r->act) read_icon(r); else r->looked = true;
         break;
     }
+    if (g_page == P_GAMES && !g_tab.on && !g_dlg.open && !(in.keys & KEY_A) && !g_finger.held && !g_finger.glide) for (int i = *top; i < g_count && i < *top + n; i++) if (g_rows[i].what == R_GAME && !g_rows[i].looked) {
+        bool first = !g_rows[i].made;
+        game_icon(&g_rows[i]);
+        g_rows[i].made = 1;
+        if (first) break; // one file between two frames; the console's answers cost nothing
+    }
     return !g_over;
 }
 
@@ -2180,7 +2201,7 @@ static void draw_rows(void) {
             right -= 70;
         }
         int x = b.x + 22;
-        if (r->what == R_APP || r->what == R_STORE) { // name, version and size in columns
+        if (r->what == R_APP || r->what == R_STORE || r->what == R_GAME) { // name, version and size in columns
             char s[32];
             x = b.x + 12;
             if (r->icon) gfx_image(x, b.y + (b.h - ICON) / 2, ICON, ICON, r->icon);
@@ -2197,7 +2218,7 @@ static void draw_rows(void) {
                 gfx_text((float)right - 96, b.y + b.h / 2, 17, r->act == 2 ? ACCENT_INK : GOOD, 96, mark);
                 gfx_text((float)right - 206, b.y + b.h / 2, 18, r->act == 2 ? ACCENT_INK : DIM, 100, r->ver);
                 right -= 218;
-            } else {
+            } else if (r->what == R_APP) {
             size_text(r->size, s, sizeof s);
             gfx_text((float)right - gfx_width(s, 18), b.y + b.h / 2, 18, DIM, 0, s);
             const update *u = update_of(r->path);

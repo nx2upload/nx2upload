@@ -5,6 +5,7 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -34,33 +35,53 @@ static long talk(int fd, int cmd, int flags, uint64_t a1, const char *text, char
     out[len] = '\0';
     return (long)bad;
 }
-const char *ask_helper(int port, int what, uint64_t save, const char *folder) {
-    static char why[300];
+// A connection that the helper trusts, or -1. seconds: how long to wait for an answer.
+static int open_helper(int port, int seconds, const char **why) {
     char path[600], token[80] = "", msg[400], hex[65];
     uint8_t mac[32];
     home_path(path, sizeof path, "/token");
     FILE *f = fopen(path, "rb");
     if (f) { token[fread(token, 1, sizeof token - 1, f)] = '\0'; fclose(f); }
     token[strspn(token, "0123456789abcdef")] = '\0';
-    if (strlen(token) != 64) return "The helper has no access token yet. Open this app again.";
+    if (strlen(token) != 64) { *why = "The helper has no access token yet. Open this app again."; return -1; }
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons((uint16_t)port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
-    struct timeval t = {.tv_sec = 180}; // a large save takes a while
+    struct timeval t = {.tv_sec = seconds};
     if (fd >= 0) { setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t); setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t); }
-    snprintf(why, sizeof why, "The helper does not answer. Start it on the Home page, then try again.");
+    *why = "The helper does not answer. Start it on the Home page, then try again.";
     if (fd < 0 || connect(fd, (struct sockaddr *)&to, sizeof to) < 0) goto end;
     if (talk(fd, 32, 0, 0, "", msg, sizeof msg) || strlen(msg) != 64) goto end;
     snprintf(path, sizeof path, "nx2d-auth-1:%s", msg);
     hmac_sha256((const uint8_t *)token, 64, path, strlen(path), mac);
     hex_encode(mac, 32, hex);
-    if (talk(fd, 33, 0, 0, hex, msg, sizeof msg)) goto end;
+    if (!talk(fd, 33, 0, 0, hex, msg, sizeof msg)) return fd;
+end:
+    if (fd >= 0) close(fd);
+    return -1;
+}
+const char *ask_helper(int port, int what, uint64_t save, const char *folder) {
+    static char why[300];
+    char msg[400];
+    const char *no;
+    int fd = open_helper(port, 180, &no); // a large save takes a while
+    if (fd < 0) return no;
     long r = talk(fd, 43, what, save, folder, msg, sizeof msg);
     close(fd);
     if (!r) return NULL;
     if (r < 0) snprintf(why, sizeof why, "The helper did not finish. Look at the Log page before you play.");
     else snprintf(why, sizeof why, "%c%.280s.", msg[0] >= 'a' && msg[0] <= 'z' ? msg[0] - 32 : msg[0], msg + 1);
     return why;
-end:
+}
+uint8_t *helper_icon(int port, uint64_t app, size_t *n, bool *up) {
+    enum { NACP = 0x4000, MOST = NACP + (1 << 20) }; // the record with the names comes before the picture
+    const char *no;
+    int fd = open_helper(port, 5, &no);
+    char *b = fd >= 0 ? calloc(1, MOST + 1) : NULL;
+    long r = b ? talk(fd, 43, 4, app, "", b, MOST + 1) : -1;
     if (fd >= 0) close(fd);
-    return why;
+    if (r < 0) *up = false;
+    *n = MOST - NACP;
+    if (!r) { memmove(b, b + NACP, *n); return (uint8_t *)b; }
+    free(b);
+    return NULL;
 }

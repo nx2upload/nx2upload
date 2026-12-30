@@ -67,6 +67,7 @@ The app "nx2upload Companion" in the homebrew menu.
 - Refuses Switch 1 builds, and downloads whose checksum is wrong
 
 ### Games, mods, cheats
+- The Games page of the console app shows the icon of each game: from the NUP file, or from the console when it knows the game
 - Plays NUP, NSP and XCI files from the console app without installing them, with the game loader of
   [nx2-flow](https://github.com/Olmectron/nx2-flow) (MIT, unchanged)
 - Installs NSP files to the HOME Menu through the helper, lists and removes what it installed

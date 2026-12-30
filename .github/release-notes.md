@@ -8,6 +8,7 @@
 - **Companion: update apps without a computer.** Open Apps and choose **Look for updates**. This needs the console online, so it asks first.
 - **Companion: Store.** Search, install and update apps on the console, with the same filters. Online it loads the newest list, offline it uses the one from your computer, which then installs what you chose when it connects.
 - **Companion: light or dark.** It follows the theme in the console's System Settings, or what you choose under **Theme** on its Home page.
+- **Companion: icons on the Games page.** They come from the NUP file, or from the console when it knows the game.
 
 ## Changes and clean-up
 
