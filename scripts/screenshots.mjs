@@ -80,9 +80,10 @@ app.whenReady().then(async () => {
     // The stand-in's console memory holds a capture that is no picture, and the name of a USB console is a placeholder.
     await js(`[...document.querySelectorAll(".shots.few img")].filter(i=>!i.naturalWidth).forEach(i=>i.closest(".shots.few > *").remove());for(const e of document.querySelectorAll(".side *"))if(!e.children.length&&e.textContent==="Switch 2 by USB")e.textContent="Switch 2"`);
     fs.mkdirSync(OUT, { recursive: true });
+    await w.webContents.insertCSS("* { transition: none !important; }"); // a colour that still fades would be in the picture
     for (const theme of ["light", "dark"]) {
       await js(`document.documentElement.dataset.theme="${theme}"`);
-      await sleep(400);
+      for (let i = 0; i < 3; i++) { w.webContents.invalidate(); await w.webContents.capturePage(); await sleep(300); } // a window behind others draws anew only when asked
       fs.writeFileSync(`${OUT}/desktop-${theme}.png`, (await w.webContents.capturePage()).resize({ width: 1600, quality: "best" }).toPNG());
     }
     h.kill("SIGKILL");
