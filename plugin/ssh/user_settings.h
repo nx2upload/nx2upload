@@ -3,8 +3,26 @@
 #ifndef SSHD_USER_SETTINGS_H
 #define SSHD_USER_SETTINGS_H
 
-/* wolfCrypt only: SSH needs no TLS. */
+#ifndef NX2_TLS
+/* The helper has wolfCrypt only: SSH needs no TLS. */
 #define WOLFCRYPT_ONLY
+#define NO_ASN_TIME                /* no certificates, so no clock checks */
+#else
+/* nx2upload Companion asks GitHub for updates (app/https.c): a TLS client that checks certificates. */
+#define WOLFSSL_TLS13
+#define HAVE_TLS_EXTENSIONS
+#define HAVE_SUPPORTED_CURVES
+#define HAVE_EXTENDED_MASTER
+#define HAVE_SNI
+#define HAVE_HKDF
+#define WC_RSA_PSS
+#define HAVE_ECC384
+#define HAVE_FFDHE_2048
+#define NO_WOLFSSL_SERVER
+#define NO_SESSION_CACHE
+#define WOLFSSL_USER_IO
+#define NO_WRITEV
+#endif
 #define WOLFSSL_WOLFSSH
 #define NO_WOLFSSL_DIR
 #define WOLFSSL_NO_ASM             /* ponytail: plain C crypto; WOLFSSL_ARMASM if SFTP throughput matters */
@@ -55,7 +73,6 @@ int nx2d_rand_seed(unsigned char* out, unsigned int sz);
 #define NO_PSK
 #define NO_OLD_TLS
 #define NO_PWDBASED
-#define NO_ASN_TIME                /* no certificates, so no clock checks */
 
 /* wolfSSH */
 #define WOLFSSH_TERM               /* accept pty-req, so `ssh host` gets the shell */

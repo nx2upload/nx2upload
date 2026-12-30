@@ -10,7 +10,7 @@
 #define SCREEN_W 1280
 #define SCREEN_H 720
 
-enum { KEY_UP = 1, KEY_DOWN = 2, KEY_A = 4, KEY_B = 8, KEY_L = 16, KEY_R = 32, KEY_PLUS = 64, KEY_LEFT = 128, KEY_RIGHT = 256, KEY_X = 512, KEY_Y = 1024 };
+enum { KEY_UP = 1, KEY_DOWN = 2, KEY_A = 4, KEY_B = 8, KEY_L = 16, KEY_R = 32, KEY_PLUS = 64, KEY_LEFT = 128, KEY_RIGHT = 256, KEY_X = 512, KEY_Y = 1024, KEY_MINUS = 2048 };
 // A file of the helper and this app: CONFIG in app.c, or its folder before 0.1.3 until the helper has moved that.
 void home_path(char *out, size_t cap, const char *name);
 typedef struct { unsigned keys; bool touch; int x, y; } sys_input; // touch: a finger is on the screen, at x, y
@@ -33,6 +33,8 @@ const uint8_t *sys_pack(int which, size_t *n); // a file that this app carries; 
 const char *sys_version(void); // of this running app, whatever is on the card by now
 bool sys_address(char *out, size_t cap); // false: no network
 void sys_random(void *out, size_t n); // fit for keys
+int sys_web_port(void);           // tests: GitHub is played on this port of the computer. 0 on the console
+const char *sys_web_root(void);   // tests: the certificate of that one, as PEM. NULL on the console
 
 // ---- kaiHEN ----
 bool sys_hen(void); // false: kaiHEN does not answer this program

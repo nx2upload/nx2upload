@@ -2,7 +2,7 @@
 // A backup on this computer is a plain ZIP of the save's files, as other save managers write it.
 import { createHash } from "node:crypto";
 import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import yauzl from "yauzl";
@@ -73,7 +73,7 @@ export function writeZip(items: Item[], now = new Date()): Buffer {
   e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(items.length, 8); e.writeUInt16LE(items.length, 10); e.writeUInt32LE(dir.length, 12); e.writeUInt32LE(at, 16);
   return Buffer.concat([...out, dir, e]);
 }
-/** Reads a ZIP by this app, JKSV or Checkpoint. Their own description files are left out. */
+/** Reads a ZIP of a save. The description files that other save managers add are left out. */
 export async function readZip(file: string): Promise<Item[]> {
   const zip = await yauzl.openPromise(file, { validateEntrySizes: true });
   const out: Item[] = [], seen = new Set<string>();
@@ -145,16 +145,12 @@ const asked = new Set<string>();
 const lacks = (app: string): boolean => { const i = info.get(app); return !i?.title || (!i.icon && !asked.has(app)); };
 const keep = (): void => { try { kept?.save(Object.fromEntries([...info].filter(([, v]) => v.title))); } catch (e) { log("names of games could not be kept", errorOf(e)); } };
 /**
- * Names the card already knows, for games the console will not name: save managers name their folders after the
- * game ("0x0100F28011892000 Overcooked  All You Can Eat" in Checkpoint, "Overcooked [0100F28011892000]" in JKSV),
- * and KaiCheat notes each game it has seen in /kaihen/kaicheat/games/<ID>.name. Read once a refresh.
+ * Names the card already knows, for games the console will not name: KaiCheat notes each game it has seen in
+ * /kaihen/kaicheat/games/<ID>.name. Read once a refresh.
  */
 async function cardNames(t: Nx2dClient, apps: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>(), want = new Set(apps.map((a) => a.toUpperCase()));
-  const add = (id: string, name: string): void => { const k = id.toUpperCase(), n = name.replace(/\s+/g, " ").trim().slice(0, 100); if (want.has(k) && n && !/^(0x)?[0-9a-f]{16}$/i.test(n) && !out.has(k)) out.set(k, n); };   // (a manager that could not name the game either uses its ID)
-  const dirs = async (p: string): Promise<string[]> => { try { return (await t.stat(p)).type === EntryType.Dir ? (await t.list(p)).filter((e) => e.type === EntryType.Dir).map((e) => e.name) : []; } catch { return []; } };
-  for (const d of await dirs("/switch/checkpoint/saves")) { const m = /^0x([0-9a-f]{16})\s+(.+)$/i.exec(d); if (m) add(m[1], m[2]); }
-  for (const d of await dirs("/JKSV")) { const m = /^(.+?)\s*\[([0-9a-f]{16})\]$/i.exec(d); if (m) add(m[2], m[1]); }
+  const add = (id: string, name: string): void => { const k = id.toUpperCase(), n = name.replace(/\s+/g, " ").trim().slice(0, 100); if (want.has(k) && n && !/^(0x)?[0-9a-f]{16}$/i.test(n) && !out.has(k)) out.set(k, n); };
   for (const id of want) {
     if (out.has(id)) continue;
     const p = `/kaihen/kaicheat/games/${id}.name`;
@@ -238,8 +234,9 @@ async function readFolder(t: Nx2dClient, root: string, dir = "", out: Item[] = [
   return out;
 }
 export async function backupFlow(t: Nx2dClient, root: string, s: Pick<FlowSave, "app" | "title" | "user" | "path" | "origin">, now = new Date()): Promise<string> {
-  return keepZip(root, s, `${s.user ? `${s.user} ` : ""}${s.origin}${/\d+$/.exec(s.path) ? ` ${/\d+$/.exec(s.path)![0]}` : ""}`, await readFolder(t, s.path), now);
+  return keepZip(root, s, flowName(s), await readFolder(t, s.path), now);
 }
+const flowName = (s: Pick<FlowSave, "user" | "path" | "origin">): string => `${s.user ? `${s.user} ` : ""}${s.origin}${/\d+$/.exec(s.path) ? ` ${/\d+$/.exec(s.path)![0]}` : ""}`;
 /** Takes a save of nx2-flow out of use, as Companion does: into the game's save-backups, under the next free number. */
 export async function dropFlow(t: Nx2dClient, s: Pick<FlowSave, "path" | "app" | "origin">): Promise<string> {
   const m = /^(\/nx2-flow\/[0-9a-f]{16})\/save(-slots\/\d{4})?$/i.exec(s.path);
@@ -259,12 +256,12 @@ async function fetchArchive(t: Nx2dClient, path: string): Promise<Buffer> {
   await t.get(path, sink);
   return Buffer.concat(c);
 }
-export async function backupSave(t: Nx2dClient, root: string, s: Pick<GameSave, "id" | "app" | "title" | "user">, now = new Date()): Promise<string> {
-  const tmp = `${DIR}/${s.id}.nxs`;
+export async function backupSave(t: Nx2dClient, root: string, s: Pick<GameSave, "id" | "app" | "title" | "user">, now = new Date()): Promise<string> { return keepZip(root, s, s.user || "shared", await readSave(t, s.id), now); }
+async function readSave(t: Nx2dClient, id: string): Promise<Item[]> {
+  const tmp = `${DIR}/${id}.nxs`;
   try {
-    await t.saveBackup(s.id, tmp);
-    const items = readArchive(await fetchArchive(t, tmp));
-    return await keepZip(root, s, s.user || "shared", items, now);
+    await t.saveBackup(id, tmp);
+    return readArchive(await fetchArchive(t, tmp));
   } finally { if (t.alive) await t.del(tmp).catch(() => {}); }
 }
 async function keepZip(root: string, s: { title: string; app: string }, who: string, items: Item[], now: Date): Promise<string> {
@@ -288,3 +285,40 @@ export async function restoreSave(t: Nx2dClient, id: string, file: string): Prom
 }
 /** Puts back what a save was before the last restore. */
 export const undoRestore = (t: Nx2dClient, id: string): Promise<void> => t.saveRestore(id, `${DIR}/before-${id}.nxs`);
+
+// ---- automatic backups ----
+
+/** What was last copied of each save: when it was changed and its size, its content, and the ZIPs that were made by itself. */
+export type SeenSaves = Record<string, { mark: string; hash: string; files: string[] }>;
+export interface AutoSaves { /** Saves with a copy of what they are now. */ safe: number; total: number; copied: number; /** Games whose save could not be copied. */ failed: string[] }
+const KEEP = 10;
+/**
+ * Copies every save that changed since the last time, those on the card too. One that is the same as its last copy makes
+ * no new one. Of the copies that this made, the newest ten of each save stay. Those that the user made always stay.
+ */
+export async function autoSaves(t: Nx2dClient, root: string, store: Pick<JsonStore<SeenSaves>, "load" | "save">, go: () => boolean, say: (title: string) => void, now = (): Date => new Date()): Promise<AutoSaves> {
+  const seen = store.load(), home = (await gameSaves(t, root)).filter((s) => !s.broken && s.bytes > 0), card = await flowSaves(t, root), out: AutoSaves = { safe: 0, total: home.length + card.length, copied: 0, failed: [] };
+  const running = (await t.sysinfo()).runningApp.toLowerCase(), there = (f: string | undefined): Promise<boolean> => (f ? stat(f).then(() => true, () => false) : Promise.resolve(false));
+  for (const s of [...home, ...card]) {
+    const own = "id" in s, key = own ? `home:${s.app}:${s.id}` : `card:${s.path.toLowerCase()}`, had = seen[key];
+    const mark = `${s.saved || `day ${now().toISOString().slice(0, 10)}`}:${s.bytes}`; // without a time, its content is compared once a day
+    if (had?.mark === mark && (await there(had.files[0]))) { out.safe++; continue; }
+    if (!go()) continue; // the user has something to do: the rest comes the next time
+    if (s.app.toLowerCase() === running) continue; // it is being played, and changes
+    say(s.title);
+    try {
+      const items = own ? await readSave(t, s.id) : await readFolder(t, s.path);
+      if (!items.some((i) => i.data)) { out.total--; continue; } // nothing was saved yet
+      const h = createHash("sha256");
+      for (const i of [...items].sort((a, b) => (a.path < b.path ? -1 : 1))) h.update(`${i.path}\0${i.data?.length ?? "folder"}\0`).update(i.data ?? "");
+      const hash = h.digest("hex"), same = had?.hash === hash && (await there(had.files[0]));
+      const files = same ? had.files : [await keepZip(root, s, own ? s.user || "shared" : flowName(s), items, now()), ...(had?.files ?? [])];
+      if (!same) out.copied++;
+      for (const f of files.splice(KEEP)) if (resolve(f).startsWith(resolve(root) + sep)) await rm(f, { force: true });
+      seen[key] = { mark, hash, files };
+      store.save(seen);
+      out.safe++;
+    } catch (e) { if (!t.alive) throw e; out.failed.push(s.title); log("a save was not copied", { app: s.app, ...errorOf(e) }); }
+  }
+  return out;
+}

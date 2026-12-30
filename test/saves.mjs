@@ -1,7 +1,7 @@
 // The table of saves: before a game starts and the same through the helper as
 // the computer uses it. npm run test:saves, after "make -C plugin host" and "npm run build". FONT: any .ttf file.
 import { randomBytes } from "node:crypto"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
-import { Nx2dClient } from "../dist/transport/frame.js"; import { backupFlow, dropFlow, flowSaves, readZip, undoRestore } from "../dist/core/saves.js";
+import { Nx2dClient } from "../dist/transport/frame.js"; import { autoSaves, backupFlow, dropFlow, flowSaves, readZip, undoRestore } from "../dist/core/saves.js";
 const D = fileURLToPath(new URL("../", import.meta.url)); process.chdir(fs.mkdtempSync(path.join(os.tmpdir(), "nx2saves-")));
 let bad = 0; const ok = (n, c, x = "") => { console.log(c ? "ok  " : "FAIL", n, c ? "" : x); if (!c) bad++; }, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const limit = setTimeout(() => { console.log("FAIL took too long"); process.exit(1); }, 100_000);
@@ -50,6 +50,20 @@ await t.saveFrom(HOME, br.path); ok("BreRun's save goes to HOME", data("main.sav
 ok("no other folder", (await no(t.saveFrom(HOME, "/games"))) && (await no(t.saveFrom(HOME, `/nx2-flow/${ID}/save/../../../games`))) && (await no(t.saveFrom(HOME, "/nx2-flow/0100c3601518c000/save"))) && data("main.sav") === "home");
 await t.saveClear(HOME); ok("deleted", data("main.sav") === null); ok("not twice: the copy stays", await no(t.saveClear(HOME))); await undoRestore(t, HOME); ok("and it comes back", data("main.sav") === "home");
 ok("Civilization VII's save is never changed", (await no(t.saveClear(civ))) && (await no(t.saveFrom(civ, "/nx2-flow/0100c3601518c000/save"))) && read(`${R}/.saves/${civ}/data/x`) === "civ");
+// Automatic backups: only what changed, no copy twice, ten at most, and never one of the user's own.
+{ let kept = {}, day = 0; const store = { load: () => structuredClone(kept), save: (v) => { kept = structuredClone(v); } }, zips = () => fs.readdirSync("auto", { recursive: true }).filter((f) => f.endsWith(".zip")).map((f) => path.join("auto", f));
+  const go = (yes = () => true) => autoSaves(t, "auto", store, yes, () => {}, () => new Date(2026, 0, 1, 0, 0, day++));
+  const FLOW = `${R}/nx2-flow/${ID}/save/sub/main.sav`, change = (text, at) => put(FLOW, text, at), all = await go();
+  ok("every save is backed up by itself", all.copied === all.total && all.safe === all.total && !all.failed.length && zips().length === all.total, JSON.stringify(all));
+  ok("nothing changed: no new copy", (await go()).copied === 0 && zips().length === all.total);
+  change("flow", 1791000100); ok("saved again with the same content: no new copy", (await go()).copied === 0 && zips().length === all.total);
+  change("flow2", 1791000200); const idle = await go(() => false); ok("the user is busy: it waits", idle.copied === 0 && idle.safe === all.total - 1, JSON.stringify(idle));
+  const next = await go(); ok("a changed save gets one new copy", next.copied === 1 && zips().length === all.total + 1, JSON.stringify(next));
+  const own = path.join(path.dirname(Object.values(kept).find((k) => k.files.length === 2).files[0]), "mine.zip"); put(own, "mine");
+  for (let i = 0; i < 12; i++) { change(`flow ${i}`, 1791000300 + i); await go(); }
+  const files = Object.values(kept).find((k) => k.files.length > 2).files; ok("the newest ten stay, and the user's own", files.length === 10 && files.every((f) => fs.existsSync(f)) && zips().length === all.total - 1 + 10 + 1 && read(own) === "mine", String(zips().length));
+  ok("the newest has what was saved last", (await readZip(files[0])).some((i) => String(i.data) === "flow 11"));
+  fs.rmSync(files[0]); ok("a copy that is gone is made again", (await go()).copied === 1); ok("the console's saves are as before", data("main.sav") === "home" && read(FLOW) === "flow 11"); change("flow", 1791000000); }
 await dropFlow(t, mine); ok("the computer deletes to the same place", flow(R, "save-backups/0001/sub/main.sav") === "flow" && !fs.existsSync(`${R}/nx2-flow/${ID}/save`)); ok("not BreRun's", await no(dropFlow(t, br)));
 await t.close(); h.kill("SIGTERM"); const code = await new Promise((r) => h.on("exit", r)); ok("the helper ends well", code === 0, err.slice(0, 4000));
 clearTimeout(limit); console.log(bad ? "BAD " + bad : "saves ALL OK"); process.exit(bad ? 1 : 0);

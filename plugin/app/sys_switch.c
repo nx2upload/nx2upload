@@ -243,10 +243,14 @@ void sys_usb(bool on, void (*say)(const char *)) {
     if (sockets) usb_start(28290, say); else say("USB: no memory for connections to the helper");
 }
 
+int nx2d_rand_seed(unsigned char *out, unsigned n) { randomGet(out, n); return 0; } // for wolfSSL
+int sys_web_port(void) { return 0; }
+const char *sys_web_root(void) { return NULL; }
+
 static unsigned keys_of(u64 d) {
     return (d & HidNpadButton_AnyUp ? KEY_UP : 0) | (d & HidNpadButton_AnyDown ? KEY_DOWN : 0) | (d & HidNpadButton_AnyLeft ? KEY_LEFT : 0) |
            (d & HidNpadButton_AnyRight ? KEY_RIGHT : 0) | (d & HidNpadButton_A ? KEY_A : 0) | (d & HidNpadButton_B ? KEY_B : 0) |
-           (d & HidNpadButton_L ? KEY_L : 0) | (d & HidNpadButton_R ? KEY_R : 0) | (d & HidNpadButton_Plus ? KEY_PLUS : 0) | (d & HidNpadButton_X ? KEY_X : 0) | (d & HidNpadButton_Y ? KEY_Y : 0);
+           (d & HidNpadButton_L ? KEY_L : 0) | (d & HidNpadButton_R ? KEY_R : 0) | (d & HidNpadButton_Plus ? KEY_PLUS : 0) | (d & HidNpadButton_X ? KEY_X : 0) | (d & HidNpadButton_Y ? KEY_Y : 0) | (d & HidNpadButton_Minus ? KEY_MINUS : 0);
 }
 static void run(Framebuffer *fb) {
     PadState pad;
@@ -277,6 +281,7 @@ static void run(Framebuffer *fb) {
         app_draw(px, stride / sizeof *px);
         framebufferEnd(fb);
     }
+    app_end();
     if (blocked) appletEndBlockingHomeButton();
     if (awake) appletSetAutoSleepDisabled(false);
     sys_usb(false, NULL);

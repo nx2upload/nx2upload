@@ -18,7 +18,7 @@ import { downloadFile, isClosed, readSmall, safeLocalName, writeSmall } from "..
 import { checkChange, requireAllowed, Verdict } from "../core/guard.js";
 import { connectKaiDump, DumpShelf, findKaiDump, giveToSeedswap, LiveDump, shelf } from "../core/dumps.js";
 import { InstallResult, installTitle, planInstall } from "../core/titles.js";
-import { backupFlow, backupSave, dropFlow, FlowSave, flowSaves, GameSave, gameSaves, homeGames, HomeGame, keepNames, restoreSave, savesRoot, undoRestore, type Face, faces } from "../core/saves.js";
+import { autoSaves, type AutoSaves, backupFlow, backupSave, dropFlow, FlowSave, flowSaves, GameSave, gameSaves, homeGames, HomeGame, keepNames, restoreSave, savesRoot, type SeenSaves, undoRestore, type Face, faces } from "../core/saves.js";
 import { OwnTitle, STORE } from "../transport/frame.js";
 import { Dump, dumpFolder, gamesState, GamesState, inspect, verify, verifyTar } from "../core/games.js";
 import { Homebrew, Installed, InstallState, SourceState, Storefront } from "../core/homebrew.js";
@@ -66,6 +66,7 @@ export interface AppState {
   jobs: Job[]; queuePaused: boolean; helperBundled: boolean; /** Ask whether to install the helper on this console. */ helperOffer: boolean; /** A newer helper is in this app. from null: unknown. */ helperUpdate: { from: string | null; to: string } | null;
   /** on: kept awake now. old: needs a newer helper. link: needs the helper. */ awake: "on" | "off" | "old" | "link" | "failed" | null;
   installs: Record<string, InstallState>; /** Grows when the store has news. */ storeTick: number; /** Apps with an update, as last seen on this console. */ updates: number; /** Grows when the helper on the card changed. */ helperTick: number; /** It was restarted and does not answer yet. */ helperRestarting: boolean;
+  /** The automatic copies of saves. at: when the console was last looked at. now: the game being copied. null: not yet. */ autoSaves: (AutoSaves & { at: number; now: string | null }) | null;
   kaihenJob: KaihenJob | null; modJob: ModJob | null; /** Why the last restore of a backup did not happen. */ restoreError: string | null;
   /** The card is being searched, or an archive unpacked. */ task: { what: string; detail: string } | null;
   /** Dumps copied to this computer since the app started. */ dumpChecks: DumpCheck[];
@@ -221,17 +222,29 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
   const unpacked = new Map<string, string>(); // transfer group to its folder on this computer
   const sweep = (): void => { for (const [g, d] of unpacked) if (!queue.jobs.some((j) => j.group === g && !["done", "skipped"].includes(j.state))) { unpacked.delete(g); void rm(d, { recursive: true, force: true }); } };
   let savesAt = 0;
-  const saves = async (force: boolean): Promise<number> => {
-    if (!session || (!force && (!settings.autoSaves || !queue.idle || kaihen.job || mods.job || Date.now() - savesAt < 30 * 60_000))) return 0;
+  let copies: AppState["autoSaves"] = null, copying: Promise<AutoSaves | null> | null = null;
+  const seenSaves = new JsonStore<SeenSaves>(shell.dataDir, "saves.json", {});
+  const saves = async (force: boolean): Promise<AutoSaves | null> => {
+    if (copying) return copying;
+    if (!session || session.kind !== "nx2d" || (!force && (!settings.autoSaves || !queue.idle || kaihen.job || mods.job || Date.now() - savesAt < 30 * 60_000))) return null;
     savesAt = Date.now();
     const s = session;
-    return backup.newSaves(queue, await s.main(), s.profile.host, settings.backupDir);
+    return (copying = (async () => {
+      const t = await s.installer("saves"), start = settings.backupDir;
+      copies = { safe: 0, total: 0, copied: 0, failed: [], at: 0, now: "" };
+      try {
+        const r = await autoSaves(t, savesRoot(start), seenSaves, () => session === s && settings.backupDir === start && (force || (settings.autoSaves && queue.idle && !kaihen.job && !mods.job)), (title) => { if (copies) copies = { ...copies, now: title }; changed(); });
+        copies = { ...r, at: Date.now(), now: null };
+        if (r.copied || r.failed.length) log("saves were copied", { copied: r.copied, failed: r.failed.length, of: r.total });
+        return r;
+      } catch (e) { copies = null; throw e; } finally { await t.close(); }
+    })().finally(() => { copying = null; changed(); }));
   };
   let incoming: { host: string; stage: string; plugins: NewPlugin[] } | null = null;
   const dropIncoming = async (): Promise<void> => { const i = incoming; incoming = null; if (i) await rm(i.stage, { recursive: true, force: true }); };
 
   let restoreError: string | null = null;
-  const state = (): AppState => ({ restoreError,
+  const state = (): AppState => ({ restoreError, autoSaves: copies,
     usb: usb?.state ?? { phase: "none", app: null }, update: updater.state, agent: { url: agent.url, error: agent.error }, kaihenJob: kaihen.job, modJob: mods.job, task,
     installs: store.installs, storeTick, updates: (session && consoles.find((c) => c.host === session?.profile.host)?.updates) ?? 0, helperTick, helperRestarting, gameCheck, dumpChecks,
     version: shell.version, settings, status, connecting, jobs: queue.jobs, queuePaused: queue.paused, helperBundled: !!bundle,
@@ -391,7 +404,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     if (!p) consoles.push((p = { host, name: host, token: null, sshKey: null, lastSeen: 0 }));
     return p;
   };
-  const drop = async (): Promise<void> => { const s = session; session = null; status = null; current = null; lacksHelper = false; outdated = null; meta.clear(); await s?.close(); };
+  const drop = async (): Promise<void> => { const s = session; session = null; status = null; current = null; copies = null; lacksHelper = false; outdated = null; meta.clear(); await s?.close(); };
   const tx = (): Promise<Transport> => need().main();
   const withSave = async <T>(id: unknown, f: (t: Nx2dClient, s: GameSave) => Promise<T>): Promise<T> => {
     const t = await need().installer("saves");
@@ -962,7 +975,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     usage: async (): Promise<Usage> => { const t = await tx(); return longTask("Looking through the card", (signal, say) => usage(t, signal, (n, p) => say(`${n} files, ${p}`))); },
     sameContent: async (paths: unknown): Promise<string[][]> => { const l = strs(paths, "files"), t = await need().forTransfer(); return longTask("Comparing files", () => sameContent(t, l)); },
     taskCancel: async () => { taskAbort?.abort(); },
-    savesNow: async (): Promise<number> => saves(true),
+    savesNow: async (): Promise<AutoSaves | null> => saves(true),
     /** One text file with this app's log and the console's, where the user wants it. null: cancelled. */
     logList: async (): Promise<LogSource[]> => {
       const own = { id: APP_LOG, name: "This computer's app" };

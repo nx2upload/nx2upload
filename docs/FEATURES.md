@@ -18,6 +18,7 @@ The app "nx2upload Companion" in the homebrew menu.
 - Starts the helper when it opens. Stops and restarts it, and sets whether it starts with kaiHEN. Works in airplane mode
 - Reloads kaiHEN without a restart of the console
 - Starts, stops and restarts other plugins
+- Updates the apps on the card from GitHub without a computer, itself too, when you choose **Look for updates**
 - Lists the homebrew on the card and opens it. Asks first for programs made for Switch 1
 - Shows the helper's log. Buttons and touch: tap to choose, swipe to scroll
 
@@ -47,11 +48,11 @@ The app "nx2upload Companion" in the homebrew menu.
 - Columns as in Finder, or a list. Drag between columns, onto folders, and to or from the computer; hold a drag over a folder to open it, hold Alt to copy
 - A button for every action, a right-click menu, pinned and recent folders
 - Copy on the console
-- What fills the card: large folders and files, leftovers, the same file twice, the trash
+- Storage page: what fills the card as rings and as a list. Go into a folder, show it in Files or move it to the trash. Large files, leftovers, the same file twice, the trash
 
 ### Home and getting around
 - "Report a problem" opens a new issue on GitHub with the versions filled in, and puts a cleaned report on the clipboard
-- Home page: the running transfer, kaiHEN, plugins, app updates, space, saves, what needs attention
+- Home page: the running transfer, kaiHEN, plugins, app updates, space, whether every save is backed up, the games played last, the latest captures, what needs attention
 - Go to or do anything with Cmd+K or Ctrl+K. All shortcuts with ?
 - Light and dark theme. A fault in one page does not close the app
 - Problem report without names, addresses, passwords and keys
@@ -87,7 +88,7 @@ The app "nx2upload Companion" in the homebrew menu.
 - Groups the saves of a game: one for each user, and one that all users share
 - Screenshots and clips on the SD card: grid, large viewer with arrow keys, download to a place you pick, copy
 - The same for the console's own storage
-- Copies new save exports by itself. Backs up and restores exports and settings (JKSV and Checkpoint)
+- Backs up every save that changed while the console is connected: those on the HOME Menu, of nx2-flow and of BreRun. Keeps the newest 10 automatic copies of each. Backs up and restores settings
 
 ### kaiHEN
 - Which version and fork is installed, and since when
@@ -119,6 +120,7 @@ continue an interrupted file: that file starts again.
 | Function | Helper | s2xfer | FTP | Note |
 |---|---|---|---|---|
 | Send one file over 8 connections, checked by SHA-256 | no | no | no | SW2Transfer only |
+| Automatic backups of saves that changed | yes | no | no |  |
 | Home page: kaiHEN, plugins, app updates, space, transfers | yes | yes | yes |  |
 | What fills the card, leftovers, the same file twice | yes | yes | yes |  |
 | Problem report without names, addresses and keys | any | any | any |  |

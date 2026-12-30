@@ -17,7 +17,7 @@ nx2upload away from it. A change that breaks one of them must not be merged.
    The same refusal sits in the connection itself (`src/transport/watched.ts`), so a feature that
    forgets to check still cannot do it.
 5. **Deletes can be undone.** On the Files page they go to a trash on the SD card, by renaming, with
-   a record written first. Deleting for good, emptying the trash and the clean-up on Home ask first.
+   a record written first. Deleting for good, emptying the trash and the clean-up on the Storage page ask first.
    The trash is never emptied by itself.
 
 ## Installed games
@@ -78,6 +78,9 @@ do.
 ## The homebrew store
 
 - This computer downloads the packages. The console needs no internet.
+- Companion can update the apps itself. It goes online only when you choose **Look for updates**, asks before the first
+  time, and talks to GitHub only, with checked certificates. An update must match GitHub's SHA-256 and carry the
+  Switch 2 marker, and the old file is kept until the new one was read back from the card.
 - A download must match the SHA-256 from the catalog, or GitHub's own when the catalog has none.
   Without either, the user has to agree first. A checksum shows that a file is the one that was
   listed. It does not show that the program is harmless.

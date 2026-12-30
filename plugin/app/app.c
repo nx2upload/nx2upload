@@ -2,6 +2,7 @@
 // The nx2upload app on the console: pages, what their rows do, and how they look.
 #include "jpeg.h"
 #include "app.h"
+#include "updates.h"
 #include "../source/crypto.h"
 #include "gfx.h"
 #include "saves.h"
@@ -58,11 +59,12 @@ static bool g_dirty = true, g_over, g_dead, g_apps_cut;
 // ---- a question, or the result of something ----
 typedef struct { bool open; char title[96], text[512], b[5][24]; int count, sel, act[5]; char arg[512]; } dialog;
 static dialog g_dlg;
-enum { D_CLOSE, D_START, D_RESTART, D_STOP, D_AUTO, D_RELOAD, D_LAUNCH, D_PLAY, D_ASK, D_USE, D_TABLE, D_DROP, D_DROP2, D_HOME, D_HOME0, D_HOME1, D_HOME2, D_HOME3, D_FILES, D_DELETE, D_ONE, D_FOLDER, D_TRASH, D_GONE, D_BACK, D_INSTALL, D_END };
+enum { D_CLOSE, D_START, D_RESTART, D_STOP, D_AUTO, D_RELOAD, D_LAUNCH, D_PLAY, D_ASK, D_USE, D_TABLE, D_DROP, D_DROP2, D_HOME, D_HOME0, D_HOME1, D_HOME2, D_HOME3, D_FILES, D_DELETE, D_ONE, D_FOLDER, D_TRASH, D_GONE, D_BACK, D_INSTALL, D_LOOK, D_GET, D_GETALL, D_END };
 
 // ---- one job at a time, on a thread of its own ----
-static struct { pthread_mutex_t lock; pthread_t t; bool running, done, reload, ok, dead, still; int act; uint64_t save; char name[128], text[512]; uint64_t t0; uint32_t rc; } g_job = {.lock = PTHREAD_MUTEX_INITIALIZER};
+static struct { pthread_mutex_t lock; pthread_t t; bool running, done, reload, ok, dead, still; int act; uint64_t save; int web; char name[512], text[512]; uint64_t t0; uint32_t rc; } g_job = {.lock = PTHREAD_MUTEX_INITIALIZER};
 #define RELOAD_LIMIT 90000
+enum { WEB_LOOK = 1, WEB_GET };
 
 // ---- what the console says ----
 static nx2d_status g_st;
@@ -210,7 +212,12 @@ static void *work(void *a) {
     char text[512] = "";
     bool ok, dead = false, still = false;
     uint32_t rc = 0;
-    if (g_job.save) {
+    if (g_job.web) {
+        const char *why = g_job.web == WEB_LOOK ? updates_look() : updates_get(g_job.name);
+        ok = !why;
+        snprintf(text, sizeof text, "%s", why ? why : "");
+    }
+    else if (g_job.save) {
         const char *why = ask_helper(sys_helper_port(), g_job.act, g_job.save, g_job.act == ASK_FOLDER ? g_job.name : "");
         ok = !why;
         snprintf(text, sizeof text, "%s", why ? why : "");
@@ -229,21 +236,52 @@ static void *work(void *a) {
 static void job_go(void);
 static void job(bool reload, const char *name, int act) {
     if (g_job.running) return;
-    g_job.save = 0;
+    g_job.save = 0; g_job.web = 0;
     g_job.reload = reload; g_job.act = act; g_job.done = false; g_job.running = true; g_job.t0 = sys_ms();
     snprintf(g_job.name, sizeof g_job.name, "%s", name);
     job_go();
 }
 static void save_job(int what, uint64_t id, const char *folder) {
     if (g_job.running || !id) return;
-    g_job.reload = false; g_job.act = what; g_job.save = id; g_job.done = false; g_job.running = true; g_job.t0 = sys_ms();
+    g_job.reload = false; g_job.web = 0; g_job.act = what; g_job.save = id; g_job.done = false; g_job.running = true; g_job.t0 = sys_ms();
     snprintf(g_job.name, sizeof g_job.name, "%s", folder);
     job_go();
 }
+static void web_job(int what, const char *path) {
+    if (g_job.running) return;
+    memset(&g_up_job, 0, sizeof g_up_job);
+    g_job.reload = false; g_job.save = 0; g_job.act = 0; g_job.web = what; g_job.done = false; g_job.running = true; g_job.t0 = sys_ms();
+    snprintf(g_job.name, sizeof g_job.name, "%s", path);
+    job_go();
+}
+static void web_done(void) {
+    char t[512] = "";
+    size_t k = 0;
+    int ready = 0, other = 0, blind = 0;
+    load();
+    if (!g_job.ok) { tell(g_job.web == WEB_LOOK ? "Updates could not be looked up" : "The update was not finished", g_job.text); return; }
+    if (g_job.web == WEB_GET) { tell("Updated", "The new version starts when you open the app the next time."); return; }
+    for (int i = 0; i < g_ups; i++) {
+        const update *u = &g_up[i];
+        ready += u->state == UP_READY; other += u->state == UP_COMPUTER; blind += u->state == UP_UNKNOWN;
+        if (u->state == UP_READY && ready < 5) k += (size_t)snprintf(t + k, sizeof t - k, "%s%.40s %.16s", ready > 1 ? ", " : "", u->title, u->tag);
+    }
+    if (ready > 4) k += (size_t)snprintf(t + k, sizeof t - k, " and %d more", ready - 4);
+    if (ready) k += (size_t)snprintf(t + k, sizeof t - k, ". ");
+    if (other) k += (size_t)snprintf(t + k, sizeof t - k, "%d more can be updated from nx2upload on your computer. ", other);
+    if (blind) k += (size_t)snprintf(t + k, sizeof t - k, "%d could not be compared.", blind);
+    if (!ready) { tell(other ? "Nothing to update here" : "Everything is up to date", k ? t : "Only apps that nx2upload installed or linked are looked up."); return; }
+    char q[60];
+    snprintf(q, sizeof q, ready == 1 ? "1 update" : "%d updates", ready);
+    note("says: %s. %s", q, t);
+    ask(q, t);
+    choice(ready == 1 ? "Update" : "Update all", D_GETALL); choice("Not now", D_CLOSE);
+}
+static const update *update_of(const char *path) { for (int i = 0; i < g_ups; i++) if (g_up[i].state == UP_READY && !strcasecmp(g_up[i].path, path)) return &g_up[i]; return NULL; }
 static void job_go(void) {
     pthread_attr_t at;
     pthread_attr_init(&at);
-    pthread_attr_setstacksize(&at, 0x20000);
+    pthread_attr_setstacksize(&at, g_job.web ? 0x40000 : 0x20000);
     if (pthread_create(&g_job.t, &at, work, NULL)) { g_job.running = false; tell("It could not be started", "There is not enough memory."); }
     pthread_attr_destroy(&at);
 }
@@ -259,7 +297,8 @@ static void job_check(void) {
     pthread_join(g_job.t, NULL);
     g_dead = g_job.dead;
     g_next = 0;
-    char m[400];
+    char m[1000];
+    if (g_job.web) { web_done(); return; }
     if (g_job.save) {
         load();
         if (!g_job.ok) tell("The save was not changed", g_job.text);
@@ -1218,7 +1257,7 @@ static void arrived(void) {
 static void act(int a, const char *arg) {
     static const char *const DOES[D_END] = {[D_START] = "start", [D_RESTART] = "restart", [D_STOP] = "stop", [D_AUTO] = "start with kaiHEN, change", [D_RELOAD] = "reload kaiHEN", [D_LAUNCH] = "open", [D_PLAY] = "play",
         [D_USE] = "play with the save", [D_DROP2] = "delete the save", [D_HOME0] = "copy to HOME", [D_HOME1] = "copy to HOME", [D_HOME2] = "copy to HOME", [D_HOME3] = "copy to HOME",
-        [D_TRASH] = "move to the trash", [D_GONE] = "delete for good", [D_BACK] = "put back", [D_INSTALL] = "install the helper"};
+        [D_TRASH] = "move to the trash", [D_GONE] = "delete for good", [D_BACK] = "put back", [D_INSTALL] = "install the helper", [D_GET] = "update", [D_GETALL] = "update all apps"};
     if (a > D_CLOSE && a < D_END && DOES[a]) note("%s: %s", DOES[a], arg);
     g_dlg.open = false;
     g_dirty = true;
@@ -1227,6 +1266,8 @@ static void act(int a, const char *arg) {
     if (a == D_STOP) job(false, arg, ACT_STOP);
     if (a == D_RELOAD) job(true, "", 0);
     if (a == D_END) g_over = true;
+    if (a == D_LOOK) { note("looks for updates on GitHub"); web_job(WEB_LOOK, ""); }
+    if (a == D_GET || a == D_GETALL) web_job(WEB_GET, a == D_GET ? arg : "");
     if (a == D_INSTALL) {
         bool was = g_there;
         const char *why = install_helper();
@@ -1333,7 +1374,7 @@ static int controls(const row *r, control *c) {
     int n = 0;
     bool self = !strcasecmp(r->path, HELPER);
     if (r->what == R_HELPER && r->act) { c[n++] = (control){"Restart", D_RESTART, 1}; c[n++] = (control){"Stop", D_STOP, 0}; }
-    if (r->what == R_APP) { c[n++] = (control){"Launch", D_LAUNCH, 2}; c[n++] = (control){"Files", D_FILES, 1}; c[n++] = (control){"Delete", D_DELETE, 0}; }
+    if (r->what == R_APP) { c[n++] = (control){"Launch", D_LAUNCH, 2}; c[n++] = update_of(r->path) ? (control){"Update", D_GET, 1} : (control){"Files", D_FILES, 1}; c[n++] = (control){"Delete", D_DELETE, 0}; }
     if (r->what == R_SAVE) {
         bool none = !strcmp(r->path, "none"), home = !strncmp(r->path, "home:", 5);
         if (none) { c[n++] = (control){"Start", D_USE, 0}; return n; }
@@ -1451,6 +1492,8 @@ static void press(row *r) {
 static float g_shift; // how many pixels of its first row a list that moves is past
 static int list_y(void) { return g_page == P_HOME ? 296 : g_tab.on ? 164 : g_page == P_APPS ? 124 : 96; }
 #define SORT_RECT ((rect){X0 + W0 - 296, 24, 172, 44})
+#define LOOK_RECT ((rect){X0 + W0 - 480, 24, 172, 44})
+#define STOP_RECT ((rect){SCREEN_W / 2 - 90, 438, 180, 52})
 #define TRASH_RECT ((rect){X0 + W0 - 112, 24, 112, 44})
 #define STRIP_H 58
 #define NEW_H 92
@@ -1600,6 +1643,7 @@ static bool own_changed(void) {
     return g_own.st_size && !stat(full(OWN), &s) && s.st_size && (s.st_size != g_own.st_size || s.st_mtime != g_own.st_mtime);
 }
 void app_start(void) {
+    updates_repair();
     if (stat(full(OWN), &g_own)) memset(&g_own, 0, sizeof g_own);
     requested(true);
     refresh();
@@ -1610,6 +1654,12 @@ void app_start(void) {
     g_focus = g_there; // on the menu, but on the row that installs the helper while there is none
     if (!g_dlg.open && sys_hen() && g_there && g_state == PLUG_STOPPED && !g_off && !g_skipped) act(D_START, HELPER);
     sys_usb(true, usb_says);
+}
+void app_end(void) { // an update on its way is given up; what is on the card stays
+    if (!g_job.running || !g_job.web) return;
+    g_up_job.stop = true;
+    pthread_join(g_job.t, NULL);
+    g_job.running = false;
 }
 bool app_must_stay(void) { return g_job.running && g_job.reload; }
 bool app_ends_home(void) { return g_dead; }
@@ -1626,7 +1676,10 @@ bool app_step(sys_input in) {
     }
     bool tap = touch(&in);
     if (in.keys || tap) g_dirty = true;
-    if (g_job.running) return true;
+    if (g_job.running) {
+        if (g_job.web && (in.keys & KEY_B || (tap && in_rect(STOP_RECT, in.x, in.y)))) g_up_job.stop = true;
+        return true;
+    }
     if (!g_dead && !g_restarted && sys_ms() >= g_asked) { g_asked = sys_ms() + 500; if (requested(false)) return false; }
     // It should open its port again by itself. When it does not, a restart does, and nothing can be lost: it lets nobody in.
     static uint64_t helped;
@@ -1674,6 +1727,14 @@ bool app_step(sys_input in) {
         if (g_mode && (in.keys & KEY_B || y)) { apps_back(); return true; }
         if (!g_mode && x) { g_sort = (g_sort + 1) % 3; g_sel[P_APPS] = g_top[P_APPS] = 0; load(); return true; }
         if (!g_mode && y) { apps_mode(A_TRASH); return true; }
+        if (!g_mode && (in.keys & KEY_MINUS || (tap && in_rect(LOOK_RECT, in.x, in.y)))) {
+            static bool told;
+            if (told) { act(D_LOOK, ""); return true; }
+            told = true;
+            ask("Look for updates on the internet?", "This app then asks GitHub about the apps that nx2upload installed, and nobody else. The console itself can reach Nintendo while it is online, unless your network blocks that. You can also stay offline and update from your computer.");
+            choice("Look", D_LOOK); choice("Cancel", D_CLOSE);
+            return true;
+        }
     }
     if (in.keys & KEY_L) open_page(g_page - 1);
     if (in.keys & KEY_R) open_page(g_page + 1);
@@ -1821,7 +1882,8 @@ static void draw_rows(void) {
             x += ICON + 14;
             size_text(r->size, s, sizeof s);
             gfx_text((float)right - gfx_width(s, 18), b.y + b.h / 2, 18, DIM, 0, s);
-            gfx_text((float)right - 194, b.y + b.h / 2, 18, DIM, 96, r->ver);
+            const update *u = update_of(r->path);
+            gfx_text((float)right - 194, b.y + b.h / 2, 18, u ? ACCENT_INK : DIM, 96, u ? u->tag : r->ver);
             right -= 206;
         }
         if (r->what == R_SAVE && r->ver[0]) { // user and size, origin, created, last saved
@@ -1925,10 +1987,12 @@ void app_draw(uint32_t *px, size_t stride) {
     }
     if (g_page == P_APPS) {
         static const char *const SORTS[] = {"Sort: name", "Sort: size", "Sort: newest"};
-        if (g_apps_cut) gfx_text(X0 + 90, 50, 17, WARN, 0, "Only the first 256 are listed");
+        if (g_apps_cut) gfx_text(X0 + 90, 50, 17, WARN, W0 - 580, "Only the first 256 are listed");
         if (!g_mode) {
             gfx_round(SORT_RECT, 9, LINE);
             gfx_center(SORT_RECT.x + SORT_RECT.w / 2, SORT_RECT.y + SORT_RECT.h / 2, 18, INK, 0, SORTS[g_sort]);
+            gfx_round(LOOK_RECT, 9, LINE);
+            gfx_center(LOOK_RECT.x + LOOK_RECT.w / 2, LOOK_RECT.y + LOOK_RECT.h / 2, 18, INK, 0, "Look for updates");
             if (g_count) { int e = X0 + W0 - 22 - 372 - 4; gfx_text(X0 + 76, 104, 16, DIM, 0, "App"); gfx_text((float)e - 194, 104, 16, DIM, 0, "Version"); gfx_text((float)e - gfx_width("Size", 16), 104, 16, DIM, 0, "Size"); }
         } else gfx_text(X0, 98, 17, DIM, W0, g_mode == A_FILES ? g_dir : "Deleted apps. Other deleted files are in the trash on your computer.");
         gfx_round(TRASH_RECT, 9, LINE);
@@ -1938,7 +2002,7 @@ void app_draw(uint32_t *px, size_t stride) {
     if (g_page == P_LOG) draw_log(); else draw_rows();
     float x = X0;
     if (g_page != P_LOG && g_count) x = hint(x, "A", "Choose");
-    if (g_page == P_APPS && !g_mode) x = hint(hint(x, "X", "Sort"), "Y", "Trash");
+    if (g_page == P_APPS && !g_mode) x = hint(hint(hint(x, "-", "Updates"), "X", "Sort"), "Y", "Trash");
     if ((g_page == P_APPS && g_mode) || g_tab.on) x = hint(x, "B", "Back");
     if (g_page == P_LOG) {
         gfx_round(EXPORT_RECT, 9, ACCENT);
@@ -1952,11 +2016,24 @@ void app_draw(uint32_t *px, size_t stride) {
         gfx_shade(150);
         rect d = dlg_rect();
         gfx_round(d, 16, CARD);
-        char t[160];
-        snprintf(t, sizeof t, g_job.save ? (g_job.act == ASK_CLEAR ? "Deleting the save" : "Copying the save to HOME") : g_job.reload ? "Reloading kaiHEN" : g_job.act == ACT_STOP ? "Stopping %s" : g_job.act == ACT_RESTART ? "Restarting %s" : "Starting %s", g_job.name);
-        gfx_center(d.x + d.w / 2, d.y + 110, 30, INK, d.w - 60, t);
-        gfx_center(d.x + d.w / 2, d.y + 160, 20, DIM, d.w - 60, g_job.reload ? "This can take a minute. Do not turn the console off." : "This takes a few seconds.");
-        for (int i = 0; i < 3; i++) gfx_round((rect){d.x + d.w / 2 - 34 + i * 28, d.y + 220, 12, 12}, 6, (int)(sys_ms() / 300 % 3) == i ? ACCENT : LINE);
+        char t[700];
+        if (g_job.web) { // it can take long, so it shows how far it is and can be stopped
+            uint64_t done = g_up_job.done, total = g_up_job.total;
+            int at = g_up_job.at, of = g_up_job.of;
+            double p = g_job.web == WEB_LOOK ? (of ? (double)at / of : 0) : total ? (double)done / (double)total : 0;
+            gfx_center(d.x + d.w / 2, d.y + 70, 30, INK, d.w - 60, g_up_job.stop ? "Stopping" : g_job.web == WEB_LOOK ? "Asking GitHub" : "Updating");
+            snprintf(t, sizeof t, "%d of %d", at < of ? at + 1 : of, of);
+            gfx_center(d.x + d.w / 2, d.y + 118, 20, DIM, d.w - 60, of ? t : "Connecting");
+            gfx_round((rect){d.x + 60, d.y + 160, d.w - 120, 12}, 6, LINE);
+            if (p > .01) gfx_round((rect){d.x + 60, d.y + 160, (int)((d.w - 120) * (p > 1 ? 1 : p)), 12}, 6, ACCENT);
+            gfx_round(STOP_RECT, 9, LINE);
+            gfx_center(STOP_RECT.x + STOP_RECT.w / 2, STOP_RECT.y + STOP_RECT.h / 2, 20, INK, 0, "Stop");
+        } else {
+            snprintf(t, sizeof t, g_job.save ? (g_job.act == ASK_CLEAR ? "Deleting the save" : "Copying the save to HOME") : g_job.reload ? "Reloading kaiHEN" : g_job.act == ACT_STOP ? "Stopping %s" : g_job.act == ACT_RESTART ? "Restarting %s" : "Starting %s", g_job.name);
+            gfx_center(d.x + d.w / 2, d.y + 110, 30, INK, d.w - 60, t);
+            gfx_center(d.x + d.w / 2, d.y + 160, 20, DIM, d.w - 60, g_job.reload ? "This can take a minute. Do not turn the console off." : "This takes a few seconds.");
+            for (int i = 0; i < 3; i++) gfx_round((rect){d.x + d.w / 2 - 34 + i * 28, d.y + 220, 12, 12}, 6, (int)(sys_ms() / 300 % 3) == i ? ACCENT : LINE);
+        }
     } else if (g_dlg.open) {
         gfx_shade(150);
         rect d = dlg_rect();

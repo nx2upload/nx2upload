@@ -5,25 +5,32 @@ import { fingerprint, isTemp } from "./files.js";
 import { inTrash } from "./trash.js";
 
 export interface Item { path: string; size: number }
-export interface Usage { files: number; bytes: number; folders: Item[]; large: Item[]; leftovers: Item[]; twins: Item[][]; /** Not looked into: the console's own content. */ skipped: string[]; unread: number; /** Bytes that emptying the trash would free. */ trash: number }
+/** A folder or file of the card, for the picture of it. c: what is in a folder, the largest first. rest: small things that are not named, and how many. */
+export interface Node { n: string; s: number; k: number; c?: Node[]; rest?: { s: number; k: number } }
+export interface Usage { tree: Node; files: number; bytes: number; folders: Item[]; large: Item[]; leftovers: Item[]; twins: Item[][]; /** Not looked into: the console's own content. */ skipped: string[]; unread: number; /** Bytes that emptying the trash would free. */ trash: number }
+const NAMED = 40, SMALL = 0.004;
 const TWIN = 16 * 1024 * 1024;
 
 export async function usage(t: Transport, signal: AbortSignal, onProgress: (files: number, path: string) => void): Promise<Usage> {
-  const all: Item[] = [], sums = new Map<string, number>(), out: Usage = { files: 0, bytes: 0, folders: [], large: [], leftovers: [], twins: [], skipped: [], unread: 0, trash: 0 };
-  const walk = async (dir: string, depth: number): Promise<number> => {
+  const all: Item[] = [], sums = new Map<string, number>(), out: Usage = { tree: { n: "", s: 0, k: 0 }, files: 0, bytes: 0, folders: [], large: [], leftovers: [], twins: [], skipped: [], unread: 0, trash: 0 };
+  const walk = async (dir: string, depth: number, name: string): Promise<Node> => {
     if (signal.aborted) throw new AbortedError();
     onProgress(all.length, dir);
-    let n = 0;
+    let n = 0, k = 0;
+    const c: Node[] = [];
     const l = await t.list(dir).catch((e) => { if (dir === "/" || !t.alive) throw e; out.unread++; return []; });
     for (const e of l) {
       const p = joinSd(dir, e.name);
       if (p.toLowerCase() === "/nintendo") { out.skipped.push(p); continue; }
-      if (e.type === EntryType.Dir) { if (depth < 24) n += await walk(p, depth + 1); } else { all.push({ path: p, size: e.size }); n += e.size; if (all.length > 300_000) throw new Error("There are too many files on the card."); }
+      if (e.type === EntryType.Dir) { if (depth < 24) { const x = await walk(p, depth + 1, e.name); c.push(x); n += x.s; k += x.k; } } else { all.push({ path: p, size: e.size }); c.push({ n: e.name, s: e.size, k: 1 }); n += e.size; k++; if (all.length > 300_000) throw new Error("There are too many files on the card."); }
     }
     if (depth > 0 && depth <= 2) sums.set(dir, n);
-    return n;
+    c.sort((a, b) => b.s - a.s);
+    const cut = c.findIndex((x, i) => i >= NAMED || x.s < n * SMALL || !x.s), few = cut < 0 ? [] : c.splice(cut);
+    return { n: name, s: n, k, c, ...(few.length ? { rest: { s: few.reduce((a, x) => a + x.s, 0), k: few.length } } : {}) };
   };
-  out.bytes = await walk("/", 0);
+  out.tree = await walk("/", 0, "");
+  out.bytes = out.tree.s;
   out.files = all.length;
   out.folders = [...sums].map(([path, size]) => ({ path, size })).sort((a, b) => b.size - a.size).slice(0, 12);
   const kept = all.filter((f) => !inTrash(f.path));

@@ -1,5 +1,13 @@
+## New features
+
+- **Update apps without a computer:** in nx2upload Companion, open Apps and choose **Look for updates**. This needs the console online, so it asks first.
+- **Automatic save backups:** while the console is connected, every save that changed is copied to your computer, also those of nx2-flow and BreRun. The newest 10 automatic copies of each save stay.
+- **Storage page:** see what fills your SD card as rings and as a list, go into folders, and clean up.
+- **Home** shows the games you played last, your latest captures, and whether every save is backed up.
+
 ## Changes and clean-up
 
+- The app no longer copies the exports of JKSV and Checkpoint. It has its own save backups. Exports that were copied before stay on your computer.
 - **One folder on your computer:** `nx2upload` in your home folder now holds `Downloads` and `Backups`. The app moves the old folders there by itself. A folder that you chose stays where it is.
 - Companion shows only the version number in releases.
 

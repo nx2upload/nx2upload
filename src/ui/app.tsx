@@ -29,6 +29,7 @@ import { Cell, Column, Columns, FileCard } from "./columns.js";
 import { english, LANG, LanguageChoice, onState } from "./i18n.js";
 import { Checklist, Command, DRAG, dragged, Dragged, Fence, LocalPane, Menu, MenuAt, MenuItem, Palette, Shortcuts, spent, stalled, TrashDialog, useClock, usePlaces } from "./extra.js";
 import { Captures, Credits, enterSw2Password, Home } from "./more.js";
+import { StoragePage } from "./storage.js";
 import { CheatsPage, ModsPage } from "./mods.js";
 
 // ---- connect ----
@@ -1012,13 +1013,13 @@ function Version({ s, ui, turn }: { s: AppState; ui: Ui; turn: number }) {
 }
 
 // ---- backups ----
-const KINDS: Record<ItemKind, string> = { save: "Game save", plugin: "kaiHEN plugin", jksv: "JKSV export", checkpoint: "Checkpoint export", kaihen: "kaiHEN settings", config: "Homebrew settings" };
-const KIND_ICON: Record<ItemKind, IconName> = { save: "saves", plugin: "plugins", jksv: "saves", checkpoint: "saves", kaihen: "settings", config: "settings" };
+const KINDS: Record<ItemKind, string> = { save: "Game save", plugin: "kaiHEN plugin", kaihen: "kaiHEN settings", config: "Homebrew settings" };
+const KIND_ICON: Record<ItemKind, IconName> = { save: "saves", plugin: "plugins", kaihen: "settings", config: "settings" };
 const BACKUP_HEADS: Head[] = [{ label: "Type", by: "kind" }, { label: "Versions", by: "versions", down: true, num: true }, { label: "Size", by: "size", down: true, num: true, wide: true }, { label: "Newest", by: "newest", down: true }];
 const files = (n: number): string => `${n} ${n === 1 ? "file" : "files"}`;
 function Backups({ s, ui }: { s: AppState; ui: Ui }) {
   const [src, setSrc] = useState<Array<{ id: string; label: string; path: string; available: boolean }> | null>(null);
-  const [on, setOn] = useState<Set<string>>(new Set(["jksv", "checkpoint", "kaihen", "config"]));
+  const [on, setOn] = useState<Set<string>>(new Set(["kaihen", "config"]));
   const [list, setList] = useState<BackupInfo[]>([]);
   const [items, setItems] = useState<BackupItem[] | null>(null);
   const [kind, setKind] = useState<ItemKind | "all">("all");
@@ -1074,7 +1075,7 @@ function SettingsPage({ s, ui, leave }: { s: AppState; ui: Ui; leave(): void }) 
       <div className="row"><div className="form"><label htmlFor="pf">Connect through<p className="dim small">Automatic uses the helper, and when it does not run, whatever else answers.</p></label><select id="pf" value={v.prefer} onChange={(e) => save({ prefer: e.target.value as Settings["prefer"] })}><option value="auto">Automatic</option><option value="nx2d">Helper</option><option value="sw2">SW2Transfer</option><option value="s2xfer">s2xfer app</option><option value="ftp">FTP</option></select></div></div>
       <div className="row"><div className="form"><label htmlFor="key">SSH key</label>{text("key", v.sshKeyPath, (t) => save({ sshKeyPath: t }))}</div></div></div></section>
     <section><h2>Transfers</h2><div className="rows">{folder}
-      <div className="row"><div className="form"><label htmlFor="as">Copy new save exports automatically<p className="dim small">What JKSV and Checkpoint exported goes to the Saves folder in Backups while the console is connected.</p></label><input id="as" className="switch" type="checkbox" checked={v.autoSaves} onChange={(e) => save({ autoSaves: e.target.checked })} /></div></div>
+      <div className="row"><div className="form"><label htmlFor="as">Back up saves automatically<p className="dim small">Every save that changed is copied to this computer while the console is connected, also those of nx2-flow and BreRun. The newest 10 automatic copies of each save stay.</p></label><input id="as" className="switch" type="checkbox" checked={v.autoSaves} onChange={(e) => save({ autoSaves: e.target.checked })} /></div></div>
       <div className="row"><div className="form"><label htmlFor="aw">Keep the console awake while connected<p className="dim small">{AWAKE[s.awake ?? "off"]}</p></label><input id="aw" className="switch" type="checkbox" checked={v.stayAwake} onChange={(e) => save({ stayAwake: e.target.checked })} /></div></div>
       <div className="row"><div className="form"><label htmlFor="rb">Read files back after sending over FTP<p className="dim small">FTP has no checksums. Without this, only the size is checked.</p></label><input id="rb" className="switch" type="checkbox" checked={v.ftpReadBack} onChange={(e) => save({ ftpReadBack: e.target.checked })} /></div></div>
       <div className="row"><div className="form"><label htmlFor="rt">Retries after a lost connection</label><input id="rt" type="number" min={0} max={10} style={{ width: 70 }} value={v.retries} onChange={(e) => save({ retries: Number(e.target.value) })} /></div></div></div></section>
@@ -1102,11 +1103,11 @@ function AgentSection({ s, ui }: { s: AppState; ui: Ui }) {
 }
 
 // ---- frame ----
-type Page = "home" | "mods" | "cheats" | "captures" | "games" | "store" | "files" | "transfers" | "library" | "plugins" | "saves" | "backups" | "log" | "credits" | "settings";
+type Page = "home" | "storage" | "mods" | "cheats" | "captures" | "games" | "store" | "files" | "transfers" | "library" | "plugins" | "saves" | "backups" | "log" | "credits" | "settings";
 /** Files and their way here, then what to play, then the system. A new group starts at each of GROUPS. LAST stays at the bottom of the menu. */
 const GROUPS: Page[] = ["games", "store"], LAST: Page[] = ["credits", "log", "settings"];
-const ORDERED: Array<[Page, string]> = [["home", "Home"], ["files", "Files"], ["transfers", "Transfers"], ["games", "Games"], ["library", "Apps"], ["saves", "Saves"], ["mods", "Mods"], ["cheats", "Cheats"], ["captures", "Captures"], ["store", "Store"], ["plugins", "kaiHEN"], ["backups", "Backups"], ["credits", "Credits"], ["log", "Log"], ["settings", "Settings"]];
-const NEEDS_CONSOLE: Page[] = ["home", "mods", "cheats", "captures", "library", "games", "plugins", "saves", "backups"];
+const ORDERED: Array<[Page, string]> = [["home", "Home"], ["files", "Files"], ["storage", "Storage"], ["transfers", "Transfers"], ["games", "Games"], ["library", "Apps"], ["saves", "Saves"], ["mods", "Mods"], ["cheats", "Cheats"], ["captures", "Captures"], ["store", "Store"], ["plugins", "kaiHEN"], ["backups", "Backups"], ["credits", "Credits"], ["log", "Log"], ["settings", "Settings"]];
+const NEEDS_CONSOLE: Page[] = ["home", "storage", "mods", "cheats", "captures", "library", "games", "plugins", "saves", "backups"];
 /** The running transfer, in view on every page. */
 function Now({ s, open }: { s: AppState; open(): void }) {
   const j = s.jobs.find((x) => x.state === "active" || x.state === "verifying");
@@ -1184,7 +1185,7 @@ function App() {
     let places: { pins: string[]; recent: string[] } = { pins: [], recent: [] };
     try { places = JSON.parse(localStorage.getItem(`places.${host}`) ?? "") as typeof places; } catch { /* none yet */ }
     const l: Command[] = pages.map(([p, t]) => ({ label: p === "files" && !st ? "Connect" : t, n: p === "files" && !st ? "connect" : p, also: "page open go", run: () => to(p) }));
-    if (st) l.push({ label: "Copy new save exports", n: "backups", also: "backup jksv checkpoint", run: () => run(async () => { const n = await call("savesNow"); ui.say(n ? `Copying ${n} new save files` : "You have every save export already"); }) },
+    if (st) l.push({ label: "Back up changed saves", n: "backups", also: "backup save game", run: () => run(async () => { const r = await call("savesNow"); ui.say(!r ? "Saves need the nx2upload helper on the console" : r.copied ? `${r.copied} saves are backed up` : "Every save is backed up already"); }) },
       { label: "kaiHEN version and update", n: "plugins", also: "fork upgrade", run: () => { keep("kaihen.at", "version"); to("plugins"); } }, { label: "Disconnect", n: "power", also: "leave", run: () => void leave() });
     for (const c of s.consoles) if (c.host !== st?.host) l.push({ label: `Connect to ${c.name}`, n: "connect", note: c.name === c.host ? undefined : c.host, run: () => run(() => call("connect", c.host)) });
     if (left) l.push({ label: "Pause all transfers", n: "pause", run: () => run(() => call("queue", "pauseAll")) }); else if (st && s.jobs.some((j) => j.state === "paused")) l.push({ label: "Resume all transfers", n: "play", run: () => run(() => call("queue", "resumeAll")) });
@@ -1203,7 +1204,7 @@ function App() {
     {s.status && !s.status.cable && s.usb.phase === "ready" && !s.connecting && <div className="note split" style={{ margin: "12px 20px 0" }}><span style={{ flex: 1 }}>A Switch 2 is connected by USB cable.</span><button className="link" onClick={() => void ui.run(() => call("connect", "usb"))}>Use the cable</button></div>}
     {st?.note && <div className="note split" style={{ margin: "12px 20px 0" }}><span>{st.note}</span>{st.cable && !st.host.startsWith("usb-") && s.usb.phase !== "ready" && <button className="link" disabled={!!s.connecting} onClick={() => void ui.run(() => call("connect", st.host))}>{s.connecting ? "Connecting…" : "Use the network"}</button>}{/SW2Transfer.*password/i.test(english(st.note)) && <button className="link" onClick={() => void ui.run(() => enterSw2Password(ui, st.host))}>Enter it</button>}</div>}
     {s.task && <div className="note split" style={{ margin: "12px 20px 0" }} role="status"><span className="cut">{s.task.what}: {s.task.detail}</span><button className="link" onClick={() => void call("taskCancel")}>Cancel</button></div>}
-    <Fence key={page}>{!st && !local ? <Connect s={s} ui={ui} /> : page === "store" ? <Store s={s} ui={ui} /> : page === "transfers" ? <Transfers s={s} ui={ui} /> : page === "log" ? <LogPage s={s} ui={ui} save={() => void exportLogs(ui)} /> : page === "credits" ? <Credits s={s} ui={ui} /> : page === "settings" ? <SettingsPage s={s} ui={ui} leave={() => void leave()} /> : page === "games" ? <Games s={s} ui={ui} /> : page === "home" ? <Home s={s} ui={ui} steps={<HelperPanel s={s} ui={ui} />} companion={<HelperSection s={s} ui={ui} showLog={() => setPage("log")} />} go={(p) => setPage(p as Page)} /> : page === "mods" ? <ModsPage s={s} ui={ui} /> : page === "cheats" ? <CheatsPage s={s} ui={ui} /> : page === "captures" ? <Captures s={s} ui={ui} /> : page === "library" ? <Library s={s} ui={ui} reveal={reveal} /> : page === "plugins" ? <KaihenPage s={s} ui={ui} /> : page === "saves" ? <SavesPage s={s} ui={ui} /> : page === "backups" ? <Backups s={s} ui={ui} /> : <Files s={s} ui={ui} dir={dir} setDir={setDir} find={find} found={found} sent={() => setPage("transfers")} />}</Fence>
+    <Fence key={page}>{!st && !local ? <Connect s={s} ui={ui} /> : page === "store" ? <Store s={s} ui={ui} /> : page === "transfers" ? <Transfers s={s} ui={ui} /> : page === "log" ? <LogPage s={s} ui={ui} save={() => void exportLogs(ui)} /> : page === "credits" ? <Credits s={s} ui={ui} /> : page === "settings" ? <SettingsPage s={s} ui={ui} leave={() => void leave()} /> : page === "games" ? <Games s={s} ui={ui} /> : page === "home" ? <Home s={s} ui={ui} steps={<HelperPanel s={s} ui={ui} />} companion={<HelperSection s={s} ui={ui} showLog={() => setPage("log")} />} go={(p) => setPage(p as Page)} /> : page === "mods" ? <ModsPage s={s} ui={ui} /> : page === "cheats" ? <CheatsPage s={s} ui={ui} /> : page === "storage" ? <StoragePage s={s} ui={ui} show={reveal} /> : page === "captures" ? <Captures s={s} ui={ui} /> : page === "library" ? <Library s={s} ui={ui} reveal={reveal} /> : page === "plugins" ? <KaihenPage s={s} ui={ui} /> : page === "saves" ? <SavesPage s={s} ui={ui} /> : page === "backups" ? <Backups s={s} ui={ui} /> : <Files s={s} ui={ui} dir={dir} setDir={setDir} find={find} found={found} sent={() => setPage("transfers")} />}</Fence>
   </main>
     {over === "palette" && <Palette commands={commands()} close={() => setOver(null)} />}{over === "keys" && <Shortcuts close={() => setOver(null)} />}
     {ask && <AskDialog key={ask.ask.title} ask={ask.ask} end={ask.end} />}

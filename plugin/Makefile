@@ -15,10 +15,14 @@ ifeq ($(GITHUB_REF_TYPE),tag)
 VERSION_FLAG += -DNX2D_RELEASE
 endif
 # SSH: wolfSSL and wolfSSH, unchanged (vendor/, brought there by scripts/latest.mjs).
-# misc.c and asn_*.c are included by other files.
-WOLF_SRC := $(filter-out %/misc.c ../vendor/wolfssl/wolfcrypt/src/asn_%.c,$(wildcard ../vendor/wolfssl/wolfcrypt/src/*.c ../vendor/wolfssh/src/*.c))
+# misc.c, evp*.c and asn_*.c are included by other files.
+WOLF_SRC := $(filter-out %/misc.c %/evp.c %/evp_pk.c ../vendor/wolfssl/wolfcrypt/src/asn_%.c,$(wildcard ../vendor/wolfssl/wolfcrypt/src/*.c ../vendor/wolfssh/src/*.c))
 WOLF_FLAGS := -DWOLFSSL_USER_SETTINGS -Issh -I../vendor/wolfssl -I../vendor/wolfssh
 wolf = $(patsubst ../vendor/%.c,build/$(1)/%.o,$(WOLF_SRC))
+# TLS for the app only: wolfSSL's client. ssl.c takes in the other files of that folder.
+TLS_SRC := $(patsubst %,../vendor/wolfssl/src/%.c,ssl internal tls tls13 keys wolfio)
+TLS_FLAGS := $(WOLF_FLAGS) -DNX2_TLS
+tls = $(patsubst ../vendor/%.c,build/$(1)/%.o,$(filter ../vendor/wolfssl/%,$(WOLF_SRC)) $(TLS_SRC))
 
 # SW2Transfer's server (fast/sw2.h), compiled unchanged. The sizes are those of its own plugin. The
 # views of firmware, NAND and game cards are left out.
@@ -40,14 +44,17 @@ SAN := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover -Wno-format-tru
 build/nx2d-host: $(HOST_SRC) $(HEADERS) $(call wolf,host) $(SW2_OBJ:%=build/host/sw2/%.o)
 	cc -std=gnu11 -Wall -Wextra -Werror $(SAN) $(VERSION_FLAG) $(WOLF_FLAGS) $(HOST_SRC) $(call wolf,host) $(SW2_OBJ:%=build/host/sw2/%.o) -lstdc++ -lpthread -lm -o $@
 APP_HOST := $(wildcard app/*.c) $(filter-out source/main_%.c,$(HOST_SRC))
-build/nx2app-host: $(APP_HOST) $(HEADERS) $(wildcard app/*.h) $(call wolf,host) $(SW2_OBJ:%=build/host/sw2/%.o)
-	cc -std=gnu11 -Wall -Wextra -Werror $(SAN) $(VERSION_FLAG) $(WOLF_FLAGS) $(APP_HOST) $(call wolf,host) $(SW2_OBJ:%=build/host/sw2/%.o) -lstdc++ -lpthread -lm -o $@
+build/nx2app-host: $(APP_HOST) $(HEADERS) $(wildcard app/*.h) $(sort $(call wolf,host-tls) $(call tls,host-tls)) $(SW2_OBJ:%=build/host/sw2/%.o)
+	cc -std=gnu11 -Wall -Wextra -Werror $(SAN) $(VERSION_FLAG) $(TLS_FLAGS) $(APP_HOST) $(sort $(call wolf,host-tls) $(call tls,host-tls)) $(SW2_OBJ:%=build/host/sw2/%.o) -lstdc++ -lpthread -lm -o $@
 build/host/sw2/%.o: $(SW2_DEPS)
 	@mkdir -p $(@D)
 	c++ $(SAN) $(SW2_FLAGS) $(SW2_NAMES) -c $(if $(filter sw2,$*),fast/sw2.cpp,$(SW2)/source/$*.cpp) -o $@
 build/host/%.o: ../vendor/%.c ssh/user_settings.h
 	@mkdir -p $(@D)
 	cc -w $(SAN) $(WOLF_FLAGS) -c $< -o $@
+build/host-tls/%.o: ../vendor/%.c ssh/user_settings.h
+	@mkdir -p $(@D)
+	cc -w $(SAN) $(TLS_FLAGS) -c $< -o $@
 clean:
 	rm -rf build $(TARGET).nso $(TARGET).nro
 else
@@ -84,10 +91,13 @@ $(TARGET).nso: build/$(TARGET).elf
 	elf2nso $< $@
 build/app/%.o: app/%.c $(HEADERS) $(wildcard app/*.h)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(TLS_FLAGS) -c $< -o $@
+build/tls/%.o: ../vendor/%.c ssh/user_settings.h
+	@mkdir -p $(@D)
+	$(CC) -w -O2 -ffunction-sections -fdata-sections $(ARCH) $(CPPFLAGS) -I$(LIBNX)/include $(TLS_FLAGS) -c $< -o $@
 # The app carries the helper and the game loader, so that one file sets a console up.
 build/app/pack.o: $(TARGET).nso nx2-game.nro
-build/$(TARGET)-app.elf: $(patsubst app/%.c,build/app/%.o,$(wildcard app/*.c)) build/crypto.o
+build/$(TARGET)-app.elf: $(patsubst app/%.c,build/app/%.o,$(wildcard app/*.c)) build/crypto.o $(call tls,tls)
 	$(CC) $(LDFLAGS) $^ -L$(LIBNX)/lib -lounce_core -lm -o $@
 build/$(TARGET).nacp: VERSION
 	nacptool --create "nx2upload Companion" "nx2upload" "$(shell cat VERSION)" $@

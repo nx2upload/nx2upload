@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // nx2app-host <folder> <font.ttf> <out folder> <script>: the console app on a computer. It runs
 // the real helper in the same program, so that its status is the real one. The script has one
-// letter per step: u d l r a b L R + are buttons, . waits 100 ms, w waits for the end of a job,
+// letter per step: u d l r a b x y L R + - are buttons, . waits 100 ms, w waits for the end of a job,
 // t<x>,<y>; taps, s saves the screen as a numbered .ppm, = prints what the program did.
 #ifndef __SWITCH__
 #include "../source/fast.h"
@@ -71,6 +71,8 @@ bool sys_reload(char *t, size_t n, bool *dead) {
     snprintf(t, n, *dead ? "2 plugins started." : "kaiHEN is busy. Nothing was changed. Try again.");
     return *dead;
 }
+int sys_web_port(void) { return getenv("WEB_PORT") ? atoi(getenv("WEB_PORT")) : 0; }
+const char *sys_web_root(void) { return getenv("WEB_ROOT"); } // PEM
 bool sys_switch2_program(const void *p, size_t n) { return n > 8 && memmem(p, n, "OUN0", 4); }
 bool sys_launch(const char *p) { snprintf(g_launch, sizeof g_launch, "%s", p); return true; }
 
@@ -164,6 +166,7 @@ int main(int argc, char **argv) {
         case 'L': in.keys = KEY_L; break;
         case 'R': in.keys = KEY_R; break;
         case '+': in.keys = KEY_PLUS; break;
+        case '-': in.keys = KEY_MINUS; break;
         case 'x': in.keys = KEY_X; break;
         case 'y': in.keys = KEY_Y; break;
         case 't': in.touch = true; in.x = (int)strtol(s + 1, (char **)&s, 10); in.y = (int)strtol(s + 1, (char **)&s, 10); s--; on = app_step(in) && on; in.touch = false; break;
@@ -193,6 +196,7 @@ int main(int argc, char **argv) {
             }
         }
     }
+    app_end();
     printf("ended %d home %d launch %s\n", !on, app_ends_home(), g_launch);
     fflush(stdout); // the check for leaks at the end can drop what is still held back
     sys_usb(false, NULL);

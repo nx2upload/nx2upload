@@ -29,7 +29,7 @@ export const CREDITS: Credit[] = [
     tracked: null },
   { name: "libounce", by: "ouncebrew, and the authors of libnx", repo: "ouncebrew/libounce", license: "ISC", use: "code", what: "The system library inside the helper. It comes from the ounce devkit when the helper is built.", tracked: null },
   { name: "sshd-switch2", by: "shubshub", repo: "shubshub/sshd-switch2", license: "GPL-3.0-or-later", use: "code", what: "SSH in the helper follows it: login, host key, line editor and library settings.", tracked: { ref: "76d4657", date: "2026-12-27" }, watch: ["source", "include", "wolf.mk"] },
-  { name: "wolfSSL", by: "wolfSSL Inc.", repo: "wolfSSL/wolfssl", license: "GPL-3.0-or-later", use: "code", what: "Encryption for SSH in the helper. The needed files are in vendor/wolfssl, unchanged.", tracked: null },
+  { name: "wolfSSL", by: "wolfSSL Inc.", repo: "wolfSSL/wolfssl", license: "GPL-3.0-or-later", use: "code", what: "Encryption for SSH in the helper, and for the updates that Companion gets from GitHub. The needed files are in vendor/wolfssl, unchanged.", tracked: null },
   { name: "wolfSSH", by: "wolfSSL Inc.", repo: "wolfSSL/wolfssh", license: "GPL-3.0-or-later", use: "code", what: "The SSH protocol in the helper. The needed files are in vendor/wolfssh, unchanged.", tracked: null },
   { name: "SeedSwap", by: "Hinoaaaaaf212", repo: "Hinoaaaaaf212/SeedSwap", license: "GPL-2.0", use: "format", what: "Installs the dumps that this app sends.", tracked: null },
   { name: "ps5upload", by: "phantomptr", repo: "phantomptr/ps5upload", license: "GPL-3.0", use: "design", what: "The list of features to have, and the overall idea.", tracked: { ref: "dcecf33e6d2f", date: "" } },

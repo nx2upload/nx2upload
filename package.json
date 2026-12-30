@@ -16,6 +16,8 @@
   "type": "module",
   "scripts": {
     "test:usb": "node test/usb.mjs",
+    "test:storage": "electron --no-sandbox test/storage.mjs",
+    "test:updates": "node test/updates.mjs",
     "test:saves": "node test/saves.mjs",
     "test:fast": "node test/fast.mjs",
     "test:setup": "node test/setup.mjs",

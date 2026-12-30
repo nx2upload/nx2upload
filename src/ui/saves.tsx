@@ -86,7 +86,7 @@ export function SavesPage({ s, ui }: { s: AppState; ui: Ui }) {
       <footer><button className="btn" onClick={() => setGame(null)}>Close</button></footer></Modal>}
     {from && <Modal wide label="Restore a save" onClose={() => setOpen(null)}><h1>Restore {from.title}</h1><p className="dim">Choose what replaces {from.type === 3 ? "the save that all users share" : `${from.user || "this user"}'s save`}. You are asked once more before anything changes.</p>
       {from.backups.length > 0 && <div className="rows" style={{ maxHeight: "50vh", overflow: "auto" }}>{from.backups.map((b: SaveBackup) => <div className="row" key={b.file}><div className="grow"><b>{when(b.created)}</b><p className="dim small cut" title={b.name}>{b.name}, {size(b.bytes)}</p></div><button className="btn" onClick={() => { setOpen(null); void restore(from, b.file, `the backup from ${when(b.created)}`); }}>Restore</button></div>)}</div>}
-      <p className="dim small">{from.backups.length ? "" : "There is no backup of it yet. "}A ZIP from JKSV, Checkpoint or another console works too.</p>
+      <p className="dim small">{from.backups.length ? "" : "There is no backup of it yet. "}A ZIP with the files of the save works too, also from another console.</p>
       <footer><button className="btn" onClick={() => setOpen(null)}>Cancel</button><button className="btn" onClick={async () => { const g = from, [f] = (await ui.run(() => call("pick", "files"))) ?? []; if (f) { setOpen(null); await restore(g, f, f.split(/[\\/]/).pop()!); } }}>Choose a file</button></footer></Modal>}</>;
 }
 

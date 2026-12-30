@@ -1,16 +1,13 @@
-// Copies save exports and settings from the SD card to dated folders on this computer, and
-// back. It handles files on the SD card only: save data inside the console must first be
-// exported there with JKSV or Checkpoint.
-import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+// Copies settings from the SD card to dated folders on this computer, and back. Saves have a way of their
+// own: saves.ts.
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { assertSdPath, basenameSd, EntryType, Transport } from "../transport/types.js";
-import { isPrivate, isTemp, safeLocalName } from "./files.js";
+import { isPrivate, safeLocalName } from "./files.js";
 import type { Job, TransferQueue } from "./queue.js";
 import { savesRoot } from "./saves.js";
 
 export const SOURCES = [
-  { id: "jksv", label: "JKSV save exports", path: "/JKSV" },
-  { id: "checkpoint", label: "Checkpoint save exports", path: "/switch/checkpoint" },
   { id: "kaihen", label: "kaiHEN settings", path: "/kaihen/config" },
   { id: "config", label: "Homebrew settings", path: "/config" },
 ] as const;
@@ -94,8 +91,8 @@ export interface BackupItem { key: string; kind: ItemKind; title: string; /** On
 export function itemOf(remote: string): { kind: ItemKind; path: string } | null {
   for (const s of SOURCES) {
     if (!remote.toLowerCase().startsWith(s.path.toLowerCase() + "/")) continue;
-    const rel = remote.slice(s.path.length + 1).split("/"), n = s.id === "checkpoint" && rel[0].toLowerCase() === "saves" && rel.length > 2 ? 2 : 1;
-    const path = `${s.path}/${rel.slice(0, n).join("/")}`;
+    const rel = remote.slice(s.path.length + 1).split("/");
+    const path = `${s.path}/${rel[0]}`;
     return path.toLowerCase() === "/config/nx2upload" ? null : { kind: s.id, path };
   }
   return null;
@@ -162,29 +159,5 @@ export async function restoreItem(q: TransferQueue, t: Transport, host: string, 
   if ((await t.stat(item.path)).type === EntryType.Missing) { send(); return files.length; }
   const { done } = await copyOf(q, t, host, root, [{ label: `${item.title}, before a restore`, path: item.path }]);
   void done.then((ok) => { if (!ok) return stopped(`${item.title} was not restored, because the files on the console could not be copied first.`); send(); }).catch((e: Error) => stopped(`${item.title} was not restored: ${e.message}`));
-  return files.length;
-}
-
-export const SAVE_SOURCES = ["/JKSV", "/switch/checkpoint/saves"];
-/**
- * Copies save exports that this computer does not have yet into <root>/Saves. Nothing is ever
- * deleted there. An export that changed on the card gets a dated copy of the earlier one first.
- */
-export async function newSaves(q: TransferQueue, t: Transport, host: string, root: string): Promise<number> {
-  const files: Array<{ remote: string; local: string; size: number }> = [];
-  const walk = async (remote: string, local: string, depth: number): Promise<void> => {
-    for (const e of await t.list(remote)) {
-      const r = `${remote}/${e.name}`, l = join(local, safeLocalName(e.name));
-      if (isTemp(e.name) || depth > 12) continue;
-      if (e.type === EntryType.Dir) { await walk(r, l, depth + 1); continue; }
-      const have = await stat(l).then((s) => s.size, () => null);
-      if (have === e.size) continue;
-      if (have !== null) await rename(l, `${l}.before-${new Date().toISOString().replace(/[:.T]/g, "-")}`);
-      files.push({ remote: r, local: l, size: e.size });
-      if (files.length > 20_000) throw new Error("there are too many save files");
-    }
-  };
-  for (const s of SAVE_SOURCES) if ((await t.stat(s)).type === EntryType.Dir) await walk(s, join(root, "Saves", ...s.split("/").slice(1)), 0);
-  if (files.length) q.downloadFiles(host, files, "saves:auto");
   return files.length;
 }

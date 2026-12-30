@@ -70,8 +70,8 @@ try {
   copy("stb_truetype", "stb_truetype.h", "vendor/stb/stb_truetype.h");
 
   // wolfSSL and wolfSSH: the parts that are used, by the names that are here, with all headers
-  for (const [name, dir, code, heads] of [["wolfSSL", "vendor/wolfssl", "wolfcrypt/src", ["wolfssl", "wolfssl/wolfcrypt"]], ["wolfSSH", "vendor/wolfssh", "src", ["wolfssh"]]]) {
-    const mine = files(`${dir}/${code}`, /\.c$/), all = new Set([...mine, ...files(join(src[name], code), /^asn_.*\.c$/)]);
+  for (const [name, dir, code, heads] of [["wolfSSL", "vendor/wolfssl", "wolfcrypt/src", ["wolfssl", "wolfssl/wolfcrypt"]], ["wolfSSL", "vendor/wolfssl", "src", ["wolfssl/openssl"]], ["wolfSSH", "vendor/wolfssh", "src", ["wolfssh"]]]) {
+    const mine = files(`${dir}/${code}`, /\.c$/), all = new Set([...mine, ...files(join(src[name], code), /^(asn|ssl|pk|x509)_.*\.c$/)]);
     fresh(`${dir}/${code}`);
     for (const f of all) copy(name, `${code}/${f}`, `${dir}/${code}/${f}`);
     for (const h of heads) { for (const f of files(join(src[name], h), /\.h$/)) copy(name, `${h}/${f}`, `${dir}/${h}/${f}`); }

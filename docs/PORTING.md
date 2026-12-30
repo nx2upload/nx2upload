@@ -26,7 +26,7 @@ These need nothing new on the console side and fit SAFETY.md.
 |---|---|---|
 | Cheats | List cheats per game, add them from switch-cheats-db, turn them on and off. Files: `/kaihen/contents/<id>/cheats/<build>.txt` and `toggles.txt`. Switch 1 games only. | KaiCheat, which comes with the app and goes into a game along with its cheats. |
 | (none) Mods | List, install from an archive, turn on and off per game, show conflicts. Files: `/kaihen/contents/<id>/`. | kaiHEN's LayeredFS. Uses KaiMods' own code and records, so both manage the same mods. |
-| Automatic save backups | Copy new JKSV and Checkpoint exports whenever the console is connected, keep versions. | JKSV, Checkpoint |
+| Automatic save backups | Copy every save that changed whenever the console is connected, keep versions. | none |
 | Disk usage, clean-up, duplicates | What fills the card, leftovers of transfers, the same dump twice. | none |
 | Home page, health | One page: kaiHEN version, updates for apps, plugins that failed, free space, unfinished work. | none |
 | Bug report | One archive with the app's log, the helper's log and plugin-status.txt, without addresses and tokens. | none |

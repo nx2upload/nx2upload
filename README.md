@@ -118,7 +118,7 @@ Choose **Export logs** on the **Log** page, then [open an issue](https://github.
 | **[libkaihen](https://github.com/SeanHeuc/kaihen)** | kaiHEN contributors | Starts the helper as a kaiHEN plugin and answers kaiHEN's requests to it. Its files are compiled unchanged. |
 | **[libounce](https://github.com/ouncebrew/libounce)** | ouncebrew, and the authors of libnx | The system library inside the helper. It comes from the ounce devkit when the helper is built. |
 | **[sshd-switch2](https://github.com/shubshub/sshd-switch2)** | shubshub | SSH in the helper follows it: login, host key, line editor and library settings. |
-| **[wolfSSL](https://github.com/wolfSSL/wolfssl)** | wolfSSL Inc. | Encryption for SSH in the helper. The needed files are in vendor/wolfssl, unchanged. |
+| **[wolfSSL](https://github.com/wolfSSL/wolfssl)** | wolfSSL Inc. | Encryption for SSH in the helper, and for the updates that Companion gets from GitHub. The needed files are in vendor/wolfssl, unchanged. |
 | **[wolfSSH](https://github.com/wolfSSL/wolfssh)** | wolfSSL Inc. | The SSH protocol in the helper. The needed files are in vendor/wolfssh, unchanged. |
 | **[SeedSwap](https://github.com/Hinoaaaaaf212/SeedSwap)** | Hinoaaaaaf212 | Installs the dumps that this app sends. |
 

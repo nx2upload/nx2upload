@@ -1,12 +1,12 @@
 :root {
   color-scheme: light;
   --bg: #f4f5f6; --panel: #ffffff; --side: #eceef0; --line: #d9dcdf; --text: #1b1e21; --dim: #5d656d;
-  --accent: #bf4632; --accent-text: #a63a28; --on-accent: #ffffff; --soft: #f6e3df; --bad: #a8123f; --badsoft: #f9e1e8; --warn: #855300; --warnsoft: #f8ecd6; --good: #1c6e3a; --goodsoft: #deefe3; --hover: #e4e7e9; --off: #868e96;
+  --accent: #bf4632; --accent-text: #a63a28; --on-accent: #ffffff; --soft: #f6e3df; --bad: #a8123f; --badsoft: #f9e1e8; --warn: #855300; --warnsoft: #f8ecd6; --good: #1c6e3a; --goodsoft: #deefe3; --hover: #e4e7e9; --off: #868e96; --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2;
 }
 [data-theme="dark"] {
   color-scheme: dark;
   --bg: #17191c; --panel: #1f2226; --side: #131517; --line: #32363b; --text: #e8eaec; --dim: #9aa2aa;
-  --accent: #bf4632; --accent-text: #f0907c; --on-accent: #ffffff; --soft: #3b2420; --bad: #ff8fab; --badsoft: #3f1f2a; --warn: #f0be6b; --warnsoft: #38301f; --good: #7fd49a; --goodsoft: #1d3326; --hover: #282c31; --off: #5a626a;
+  --accent: #bf4632; --accent-text: #f0907c; --on-accent: #ffffff; --soft: #3b2420; --bad: #ff8fab; --badsoft: #3f1f2a; --warn: #f0be6b; --warnsoft: #38301f; --good: #7fd49a; --goodsoft: #1d3326; --hover: #282c31; --off: #5a626a; --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef;
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
@@ -180,3 +180,10 @@ table.shelf.credits { table-layout: fixed; } .shelf.credits td { vertical-align:
 .head .space { flex: none; width: 190px; gap: 5px; padding: 0 6px 0 0; } @media (max-width: 960px) { .head .space { width: 108px; } .head .space .dim { display: none; } }
 @media (max-height: 700px) { .menu .nav { padding-top: 3px; padding-bottom: 3px; } }
 @media (max-height: 640px) { .menu .nav { padding-top: 2px; padding-bottom: 2px; } }
+
+/* Storage: rings and the same as a list */
+.fills { display: grid; grid-template-columns: minmax(240px, 380px) minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 8px; } @media (max-width: 900px) { .fills { grid-template-columns: 1fr; } .rings { max-width: 340px; margin: 0 auto; } }
+.rings { width: 100%; height: auto; display: block; } .rings path { cursor: pointer; transition: opacity .12s; } .rings .up { cursor: pointer; } .rings text { text-anchor: middle; pointer-events: none; fill: var(--text); } .rings .big { font-size: 19px; font-weight: 600; } .rings .sub { font-size: 12px; fill: var(--dim); }
+.row.fill { gap: 10px; } .row.fill.lit { background: var(--hover); } .dot { width: 10px; height: 10px; border-radius: 3px; flex: none; } .into { display: grid; gap: 5px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .into .bar i { transition: none; }
+.bar.tall { height: 10px; margin-top: 8px; } .plainly { padding: 0; margin: 4px 0; } .link:disabled { color: var(--text); cursor: default; text-decoration: none; }
+.played { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 8px; } .shots.few { margin-top: 8px; grid-template-columns: repeat(5, minmax(0, 1fr)); } @media (max-width: 900px) { .shots.few { grid-template-columns: repeat(3, minmax(0, 1fr)); } .shots.few > :nth-child(n+4) { display: none; } }
