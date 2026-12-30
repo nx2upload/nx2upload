@@ -1,6 +1,6 @@
 ## New features
 
-- [DESKTOP] **Small updates.** From this version on, most updates of the Mac app and of the installed Windows app load about 4 MB instead of 125 MB. An update that brings a new Electron is still a large one, and so is this one.
+- [DESKTOP] **Small updates.** From this version on, most updates load only what is new: about 4 MB instead of 125 MB on a Mac and for the installed Windows app. The AppImage for Linux and the portable Windows app also load only their new parts. An update that brings a new Electron is still a large one, and so is this one.
 - [DESKTOP] The preview of a picture or a text fills the whole panel, and the details stay at the bottom.
 - [COMPANION] **Games look like Apps and Store:** filters, search, sort, and columns for version and size.
 
@@ -52,7 +52,7 @@ New here? Follow the [three steps in the README](https://github.com/nx2upload/nx
 | `…-linux-amd64.deb` | Debian and Ubuntu |
 | `…-linux-arm64.AppImage`, `…-linux-arm64.deb` | Linux on ARM computers |
 | `…-mac-arm64.zip`, `…-mac-x64.zip` | You don't need these. The Mac app uses them to update itself |
-| `…-mac-small-….br`, `…-win-small-….br` | You don't need these. The app uses them for small updates |
+| `…-small-….br`, `….blocks` | You don't need these. The app uses them for small updates |
 | `SHA256SUMS.txt` | Checksums, to check a download |
 | Source code | For developers |
 

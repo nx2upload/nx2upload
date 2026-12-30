@@ -9,6 +9,7 @@ import { basename, dirname, join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
+import { join as joinBlocks, plan, readBlocks } from "./blocks.js";
 import { errorOf, log } from "./log.js";
 import { compareVersions } from "./plugins.js";
 import { readSmall, smallMac, smallName, smallWindows } from "./small.js";
@@ -49,7 +50,8 @@ export function wanted(copy: Copy, arch: string): string | null {
 }
 const forMe = (exe: string): boolean => !!process.env.LOCALAPPDATA && exe.toLowerCase().startsWith(process.env.LOCALAPPDATA.toLowerCase());
 /** The end of the name of the small update that fits this copy. An installation for all users of Windows needs its installer. */
-export function wantedSmall(copy: Copy, shell: string | null): string | null {
+export function wantedSmall(copy: Copy, shell: string | null, arch: string): string | null {
+  if (copy.kind === "portable" || copy.kind === "appimage") return `${wanted(copy, arch)}.blocks`; // blocks.ts
   return !shell ? null : copy.kind === "mac" ? smallName("mac", shell) : copy.kind === "setup" && forMe(copy.exe) ? smallName("win", shell) : null;
 }
 /** Why the folder of this copy cannot be changed, or null. */
@@ -102,7 +104,7 @@ export class Updater {
         return a && sha && url.startsWith(prefix) ? { name: basename(String(a.name)), url, size: Number(a.size) || 0, sha256: sha } : null;
       };
       this.asset = pick(end);
-      this.small = pick(wantedSmall(this.host.copy, this.host.shell));
+      this.small = pick(wantedSmall(this.host.copy, this.host.shell, this.host.arch));
       const notes = list.map(({ x, v }) => `${list.length > 1 ? `# ${v}\n\n` : ""}${String(x.body ?? "").slice(0, 20_000).trim()}`).join("\n\n");
       this.set({ phase: "available", version: top.v, notes, page: `https://github.com/${REPO}/releases/tag/${encodeURIComponent(String(top.x.tag_name))}`, error: "",
         byHand: blocked(this.host.copy) ?? (this.asset ? null : "This release has no file for this computer yet.") });
@@ -159,13 +161,24 @@ export class Updater {
   }
   /** Only this app's own files. When anything is not as expected, this copy stays as it is and the whole download follows. */
   private async installSmall(a: Asset, copy: Copy, version: string, wait: () => void): Promise<void> {
-    if (copy.kind !== "mac" && copy.kind !== "setup") throw new Error("This kind of copy has no small updates.");
+    if (copy.kind === "other") throw new Error("This kind of copy has no small updates.");
     const target = copy.kind === "mac" ? copy.app : copy.exe;
     this.set({ phase: "downloading", done: 0, total: a.size, error: "" });
     const dir = await mkdtemp(join(dirname(target), WORK));
     try {
       const file = join(dir, a.name);
       if ((await this.download(a, file)) !== a.sha256) throw new Error("The download does not match its checksum.");
+      if (copy.kind === "portable" || copy.kind === "appimage") {
+        const whole = this.asset!, fresh = join(dir, whole.name);
+        await this.fromBlocks(whole, await readFile(file), target, fresh);
+        if (copy.kind === "appimage") await chmod(fresh, 0o755);
+        wait();
+        this.set({ phase: "installing" });
+        await swap(target, fresh, join(dir, "old"));
+        if (this.host.stay) { await rm(dir, { recursive: true, force: true }); return; }
+        await reopen(copy.kind, target, dir).catch((e) => log("update: the new version is in place, but could not be opened", errorOf(e)));
+        return;
+      }
       wait();
       this.set({ phase: "installing" });
       const s = await readSmall(await readFile(file), version, this.host.shell!);
@@ -177,6 +190,23 @@ export class Updater {
       if (this.host.stay) { await rm(dir, { recursive: true, force: true }); return; }
       await reopen("mac", target, dir).catch((e) => log("update: the new version is in place, but could not be opened", errorOf(e)));
     } catch (e) { await rm(dir, { recursive: true, force: true }).catch(() => {}); throw e; }
+  }
+  /** The released file, from what this copy has and the parts that are new. */
+  private async fromBlocks(whole: Asset, list: Buffer, target: string, to: string): Promise<void> {
+    const l = await readBlocks(list, whole.size, whole.sha256), old = await readFile(target), p = await plan(old, l);
+    log("small update: parts of the file", { load: p.bytes, of: l.size, parts: p.load.length });
+    if (p.bytes > l.size * 0.7 || p.load.length > 400) throw new Error("Too much of the file is new.");
+    let done = 0, told = 0;
+    this.set({ done: 0, total: p.bytes });
+    await joinBlocks(old, l, p, to, async (at, size) => {
+      const r = await this.host.fetcher(whole.url, { headers: { "user-agent": "nx2upload", range: `bytes=${at}-${at + size - 1}` }, signal: AbortSignal.any([this.stop!.signal, AbortSignal.timeout(120_000)]) });
+      if (r.status !== 206) { await r.body?.cancel(); throw new Error(`GitHub answered ${r.status}.`); }
+      const b = Buffer.from(await r.arrayBuffer());
+      done += b.length;
+      if (Date.now() - told > 250) { told = Date.now(); this.set({ done }); }
+      return b;
+    });
+    this.set({ done });
   }
   cancel(): void { if (this.state.phase === "downloading") this.stop?.abort(); }
 

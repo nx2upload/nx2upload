@@ -1628,5 +1628,7 @@
  "The small update is damaged.": "작은 업데이트가 손상되었습니다.",
  "The disk did not keep the update.": "디스크에 업데이트가 제대로 저장되지 않았습니다.",
  "This copy has other files than expected.": "이 복사본의 파일이 예상과 다릅니다.",
- "This kind of copy has no small updates.": "이 종류의 복사본에는 작은 업데이트가 없습니다."
+ "This kind of copy has no small updates.": "이 종류의 복사본에는 작은 업데이트가 없습니다.",
+ "The server sent another part than asked.": "서버가 요청과 다른 부분을 보냈습니다.",
+ "Too much of the file is new.": "파일에서 새로운 부분이 너무 많습니다."
 }

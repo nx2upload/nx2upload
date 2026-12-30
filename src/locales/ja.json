@@ -1628,5 +1628,7 @@
  "The small update is damaged.": "小さい更新が壊れています。",
  "The disk did not keep the update.": "ディスクに更新を正しく保存できませんでした。",
  "This copy has other files than expected.": "このコピーのファイルは想定と異なります。",
- "This kind of copy has no small updates.": "この種類のコピーには小さい更新がありません。"
+ "This kind of copy has no small updates.": "この種類のコピーには小さい更新がありません。",
+ "The server sent another part than asked.": "サーバーが要求と異なる部分を送りました。",
+ "Too much of the file is new.": "ファイルの新しい部分が多すぎます。"
 }

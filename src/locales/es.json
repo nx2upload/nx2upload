@@ -1628,5 +1628,7 @@
  "The small update is damaged.": "La actualización pequeña está dañada.",
  "The disk did not keep the update.": "El disco no guardó bien la actualización.",
  "This copy has other files than expected.": "Esta copia tiene archivos distintos de los esperados.",
- "This kind of copy has no small updates.": "Este tipo de copia no tiene actualizaciones pequeñas."
+ "This kind of copy has no small updates.": "Este tipo de copia no tiene actualizaciones pequeñas.",
+ "The server sent another part than asked.": "El servidor envió una parte distinta de la pedida.",
+ "Too much of the file is new.": "Demasiado del archivo es nuevo."
 }

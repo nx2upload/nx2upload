@@ -29,7 +29,7 @@ There are no dates: this is made in spare time, and plans change. Is something m
 
 | What | Release |
 |---|---|
-| **Small updates** of the Mac app and the installed Windows app | 0.1.5 |
+| **Small updates** for macOS, Windows and the Linux AppImage | 0.1.5 |
 | **kaiHEN 1.0.0:** starting plugins with kaiHEN | 0.1.5 |
 | **Filters, search and sort** for the games in Companion | 0.1.5 |
 | **Update apps on the console without a computer**, from nx2upload Companion | 0.1.4 |
