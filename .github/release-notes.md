@@ -13,6 +13,7 @@
 
 ## Bug fixes
 
+- Companion no longer marks rows in red while you scroll with a finger.
 - Programs that you give access to the app (off by default) can no longer read the app's own folder on the console, as was meant. In 0.1.3 they could, including the password for SW2Transfer.
 - The app's own keys are left out of downloads again.
 

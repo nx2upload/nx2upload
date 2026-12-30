@@ -46,6 +46,7 @@ enum { R_HELPER = 1, R_AUTO, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FIL
 typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size, id; int64_t when, made; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
 #define ROWS_MAX 256
 static row g_rows[ROWS_MAX];
+static bool g_unseen; // a finger moved the list: no row is marked until a button is pressed or something is tapped
 static int g_count, g_page, g_sel[PAGES], g_top[PAGES], g_focus; // g_focus 1: the page list has the cursor
 // The Apps page also shows the files of an app, and what is in the trash.
 enum { A_LIST, A_FILES, A_TRASH };
@@ -1140,7 +1141,7 @@ static void load(void) { // the rows of a page
     }
     if (g_sel[g_page] >= g_count) g_sel[g_page] = g_count ? g_count - 1 : 0;
 }
-static void open_page(int p) { if (p >= 0 && p < PAGES && p != g_page) { if (g_tab.on) { g_tab.on = false; g_sel[g_page] = g_tab.was; g_top[g_page] = g_tab.top; } g_page = p; if (g_mode) g_sel[P_APPS] = g_was; g_mode = A_LIST; load(); } }
+static void open_page(int p) { if (p >= 0 && p < PAGES && p != g_page) { g_unseen = false; if (g_tab.on) { g_tab.on = false; g_sel[g_page] = g_tab.was; g_top[g_page] = g_tab.top; } g_page = p; if (g_mode) g_sel[P_APPS] = g_was; g_mode = A_LIST; load(); } }
 static void apps_mode(int m) { g_ctl = -1; if (!g_mode) g_was = g_sel[P_APPS]; g_mode = m; g_sel[P_APPS] = m ? 0 : g_was; g_top[P_APPS] = 0; load(); }
 static void apps_back(void) { // one folder up, or to the list
     char *c = g_mode == A_FILES ? strrchr(g_dir, '/') : NULL;
@@ -1556,7 +1557,7 @@ static bool touch(sys_input *in) { // true: a tap, at in->x, in->y
         if (g_finger.moved && g_finger.list && !g_dlg.open) {
             if (dt > 0) g_finger.speed = g_finger.speed * .6f + (float)(g_finger.y - in->y) / dt * .4f;
             if (g_focus && g_page != P_LOG) { g_focus = 0; g_dirty = true; } // the buttons go on from there
-            if (in->y != g_finger.y) list_to(g_finger.pos + (float)(g_finger.from - in->y));
+            if (in->y != g_finger.y) g_unseen = g_page != P_LOG, list_to(g_finger.pos + (float)(g_finger.from - in->y));
         }
         g_finger.y = in->y;
     } else if (g_finger.held) {
@@ -1738,6 +1739,11 @@ bool app_step(sys_input in) {
     }
     if (in.keys & KEY_L) open_page(g_page - 1);
     if (in.keys & KEY_R) open_page(g_page + 1);
+    if (tap) g_unseen = false;
+    if (g_unseen && in.keys & (KEY_A | KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT)) { // the first press only shows where the buttons are
+        g_unseen = false;
+        in.keys &= ~(unsigned)(KEY_A | KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT);
+    }
     control c[3];
     int was = g_page * ROWS_MAX + g_sel[g_page], have = g_page != P_LOG && g_sel[g_page] < g_count ? controls(&g_rows[g_sel[g_page]], c) : 0, at = have ? chosen(&g_rows[g_sel[g_page]]) : 0;
     if (!g_focus && in.keys & KEY_RIGHT && at + 1 < have) g_ctl = at + 1;
@@ -1836,7 +1842,7 @@ static void draw_rows(void) {
     for (int i = top; i < all && i < top + n + (g_shift > 0); i++) {
         row *r = &g_rows[i];
         rect b = row_rect(i);
-        bool on = !g_focus && i == g_sel[g_page];
+        bool on = !g_focus && !g_unseen && i == g_sel[g_page];
         gfx_round(b, 10, on ? LIT : CARD);
         if (on) gfx_round((rect){b.x, b.y + 12, 4, b.h - 24}, 2, ACCENT);
         int right = b.x + b.w - 22;
@@ -1904,7 +1910,7 @@ static void draw_rows(void) {
     if (anew(all)) { // an outline and a plus: not one of the saves
         row *r = &g_rows[all];
         rect b = row_rect(all);
-        bool on = !g_focus && all == g_sel[g_page];
+        bool on = !g_focus && !g_unseen && all == g_sel[g_page];
         control c[3];
         controls(r, c);
         rect k = ctl_rect(b, &c[0]);
@@ -1921,7 +1927,7 @@ static void draw_rows(void) {
     } else if (all < g_count) {
         row *r = &g_rows[all];
         rect b = row_rect(all);
-        bool on = !g_focus && all == g_sel[g_page];
+        bool on = !g_focus && !g_unseen && all == g_sel[g_page];
         int mid = b.y + b.h / 2, right = b.x + b.w;
         gfx_round((rect){b.x, b.y, b.w, 1}, 0, LINE);
         gfx_round((rect){right - 44, mid - 12, 44, 24}, 12, r->sw ? ACCENT : LINE);
