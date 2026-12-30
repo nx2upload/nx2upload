@@ -19,7 +19,7 @@ import type { Reach } from "../core/reach.js";
 import type { Settings } from "../core/store.js";
 import type { Found } from "../transport/discovery.js";
 import type { DirEntry } from "../transport/types.js";
-import { canFormat, canRead, formatJson } from "./format.js";
+import { canFormat, canRead, formatJson, readable } from "./format.js";
 import { fileIcon, Icon, IconName } from "./icons.js";
 import { Markdown } from "./markdown.js";
 import { LogPage } from "./logs.js";
@@ -330,7 +330,7 @@ function Files({ s, ui, dir, setDir, find, found, sent }: { s: AppState; ui: Ui;
   const checksum = async (): Promise<void> => { ui.say("Reading the file…"); const h = await ui.run(() => call("hash", paths[0])); if (h) ui.say(h); };
   const TEXT = /\.(txt|ini|json|cfg|conf|log|md|xml|toml|ya?ml|markdown)$|^(readme|license|changelog)$/i;
   const itemMenu = (): MenuItem[] => [
-    ...(one?.type === DIR ? [{ label: "Open", n: "files" as const, run: () => setDir(paths[0]) }] : one && TEXT.test(one.name) ? [...(canRead(one.name) ? [{ label: "Read", n: "text" as const, run: () => void openText(paths[0]) }] : canFormat(one.name) ? [{ label: "Format", n: "text" as const, run: () => void openText(paths[0], "format") }] : []), { label: "Edit", n: "edit" as const, run: () => void openText(paths[0], "edit") }] : []),
+    ...(one?.type === DIR ? [{ label: "Open", n: "files" as const, run: () => setDir(paths[0]) }] : one && TEXT.test(one.name) ? [...(canRead(one.name) ? [{ label: "Read", n: "text" as const, run: () => void openText(paths[0]) }] : []), { label: "Edit", n: "edit" as const, run: () => void openText(paths[0], "edit") }] : []),
     { label: "Download", n: "download", run: () => void download() },
     { label: "Copy the SD path", n: "copy", run: () => void ui.run(() => navigator.clipboard.writeText(paths.join("\n")), "Copied") },
     ...(one ? [{ label: "Rename", n: "edit" as const, run: () => void rename() }] : []),
@@ -340,7 +340,7 @@ function Files({ s, ui, dir, setDir, find, found, sent }: { s: AppState; ui: Ui;
     ...(one?.type === DIR ? [{ label: places.pins.includes(paths[0]) ? "Unpin" : "Pin", n: "star" as const, run: () => places.toggle(paths[0]) }] : []),
     "line", { label: "Move to the trash", n: "trash", run: () => void remove(), hint: "Del" }, { label: "Delete for good", n: "trash", danger: true, run: () => void remove(true) },
   ];
-  const openText = async (p: string, how: "read" | "edit" | "format" = "read"): Promise<void> => { const t = await ui.run(() => call("readText", p)); if (t !== undefined) setEdit({ path: p, text: t, how }); };
+  const openText = async (p: string, how: "read" | "edit" = "read"): Promise<void> => { const t = await ui.run(() => call("readText", p)); if (t !== undefined) setEdit({ path: p, text: t, how }); };
   const parts = dir.split("/").filter(Boolean);
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
@@ -805,16 +805,15 @@ const AWAKE = {
   link: "This needs a connection through the nx2upload helper. It has no effect on the connection that is used now.",
   failed: "The console refused it. The helper log has the code.",
 };
-interface TextAt { path: string; text: string; how: "read" | "edit" | "format" }
-/** A text file from the console. Formatting only changes the text here, until it is saved. */
+interface TextAt { path: string; text: string; how: "read" | "edit" }
+/** A text file from the console. JSON is laid out when it opens; the file only changes when it is saved. */
 function TextDialog({ at, ui, close, saved }: { at: TextAt; ui: Ui; close(): void; saved(): void }) {
   const name = at.path.split("/").pop()!, canView = canRead(name), json = canFormat(name);
-  const [text, setText] = useState(at.text), [view, setView] = useState(canView && at.how === "read"), changed = text !== at.text;
-  const format = useCallback((t: string): void => { try { const f = formatJson(t); if (f === t) ui.say("It is formatted already"); else setText(f); } catch (e) { ui.say((e as Error).message, true); } }, [ui]);
-  useEffect(() => { if (at.how === "format") format(at.text); }, [at, format]);
+  const [first] = useState(() => readable(name, at.text)), [text, setText] = useState(first), [view, setView] = useState(canView && at.how === "read"), changed = text !== first;
+  const format = (t: string): void => { try { const f = formatJson(t); if (f === t) ui.say("It is formatted already"); else setText(f); } catch (e) { ui.say((e as Error).message, true); } };
   const save = async (): Promise<void> => { const ok = await clearance(ui, [at.path], "write"); if (ok === null) return; if (await ui.run(async () => { await call("writeText", at.path, text, ok); return true; }, "Saved")) saved(); };
   return <Modal wide label={at.path} onClose={() => { if (!changed) close(); }}><h2 className="sel">{at.path}</h2>
-    {view ? <Markdown text={text} open={(u) => void ui.run(() => call("openLink", u))} /> : <textarea aria-label="File text" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />}
+    {view ? <Markdown text={text} open={(u) => void ui.run(() => call("openLink", u))} /> : <textarea aria-label="File text" className={json ? "wrap" : ""} spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />}
     <footer>{canView && <button className="btn left" onClick={() => setView(!view)}><Icon n={view ? "edit" : "text"} />{view ? "Edit" : "Read"}</button>}{json && <button className="btn left" onClick={() => format(text)}><Icon n="text" />Format</button>}
       <button className="btn" onClick={close}>{changed ? "Discard changes" : "Close"}</button>{(!view || changed) && <button className="btn main-action" disabled={!changed} onClick={() => void save()}>Save to console</button>}</footer></Modal>;
 }

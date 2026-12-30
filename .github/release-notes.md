@@ -2,6 +2,7 @@
 
 - [DESKTOP] **Small updates.** From this version on, most updates load only what is new: about 4 MB instead of 125 MB on a Mac and for the installed Windows app. The AppImage for Linux and the portable Windows app also load only their new parts. An update that brings a new Electron is still a large one, and so is this one.
 - [DESKTOP] The preview of a picture or a text fills the whole panel, and the details stay at the bottom.
+- [DESKTOP] JSON files are laid out to be read, in the preview and when you open them.
 - [DESKTOP] The Store also reads the two Ouncebrew lists of hpak.
 - [COMPANION] **Games look like Apps and Store:** filters, search, sort, and columns for version and size.
 

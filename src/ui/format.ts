@@ -1,10 +1,14 @@
 // Lays out JSON without changing any value: the text is only spaced anew. Parsing and printing it
 // would round long numbers (title IDs) and drop repeated keys.
-const TOKEN = /"(?:[^"\\]|\\.)*"|[{}[\],:]|[^\s{}[\],:"]+/g;
+const TOKEN = /"(?:[^"\\]|\\.)*"?|[{}[\],:]|[^\s{}[\],:"]+/g;
 
 export function formatJson(text: string): string {
   const bom = text.startsWith("\ufeff") ? "\ufeff" : "", body = text.slice(bom.length), eol = body.includes("\r\n") ? "\r\n" : "\n";
   try { JSON.parse(body); } catch (e) { throw new Error(`This is not valid JSON: ${where(body, (e as Error).message)}`); }
+  return bom + layOut(body).replaceAll("\n", eol) + eol;
+}
+/** Also for the beginning of a file, which ends anywhere. */
+function layOut(body: string): string {
   const t = body.match(TOKEN) ?? [];
   let out = "", depth = 0;
   const line = (): void => { out += "\n" + "  ".repeat(depth); };
@@ -17,7 +21,12 @@ export function formatJson(text: string): string {
     else if (x === ",") { out += x; line(); }
     else out += x === ":" ? ": " : x;
   }
-  return bom + out.replaceAll("\n", eol) + eol;
+  return out;
+}
+/** What is shown of a file: JSON always laid out, anything else and broken JSON as it is. cut: only the beginning of the file. */
+export function readable(name: string, text: string, cut = false): string {
+  if (!canFormat(name) || !/^\ufeff?\s*[{[]/.test(text)) return text;
+  try { return cut ? layOut(text.replace(/^\ufeff/, "")) : formatJson(text); } catch { return text; }
 }
 function where(text: string, message: string): string {
   const m = /position (\d+)/.exec(message);
