@@ -2486,7 +2486,8 @@ void app_draw(uint32_t *px, size_t stride) {
         }
         if (g_stores) {
             day(g_store_at, false, d, sizeof d);
-            snprintf(t, sizeof t, "%d app%s.  %s%s", g_count, g_count == 1 ? "" : "s", g_live.running ? "Loading the newest list" : g_net && g_live.at && !g_live.why ? "Newest list" : "Saved list, ", g_live.running || (g_net && g_live.at && !g_live.why) ? "" : d);
+            bool newest = g_net && g_live.at && !g_live.why; // nothing to say about it then
+            snprintf(t, sizeof t, "%d app%s%s%s", g_count, g_count == 1 ? "" : "s", g_live.running ? ".  Loading the newest list" : newest ? "" : ".  Saved list, ", g_live.running || newest ? "" : d);
             gfx_text(X0 + 92, 50, 17, DIM, W0 - 330 - 110, t);
         }
     }
