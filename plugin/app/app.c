@@ -1025,7 +1025,7 @@ static void game_icon(row *r) {
     bool nup = ends(r->path, ".nup");
     if (nup && !r->looked && !r->made) {
         FILE *f = fopen(full(r->path), "rb");
-        if (f) { r->icon = nup_icon(f, ICON); fclose(f); }
+        if (f) { r->icon = nup_look(f, ICON, r->ver, sizeof r->ver); fclose(f); note("%s: version %s", r->path, r->ver[0] ? r->ver : "unknown"); }
         r->made = 1; // read once
     }
     r->looked = r->icon || !id || !cover_get(id, ICON, g_state == PLUG_RUNNING, &r->icon);

@@ -11,8 +11,8 @@ const day = (s: number): string => new Date(s * 1000).toLocaleDateString(LANG, {
 const played = (m: number): string => (m < 1 ? "" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ""}`.trim());
 const bytes = (g: HomeGame): number => g.nand + g.sd || g.card;
 const place = (g: HomeGame): string => [g.sd && "SD card", g.nand && "Console memory", g.card && "Game card"].filter(Boolean).join(" + ") || "Icon only";
-const HEADS: Head[] = [{ label: "Where", by: "where" }, { label: "Size", by: "size", down: true, num: true }, { label: "Installed", by: "changed", down: true, wide: true }, { label: "Last played", by: "last", down: true }, { label: "Play time", by: "minutes", down: true, num: true, wide: true }];
-const key = (g: HomeGame, by: string): string | number | null => (by === "name" ? (g.named ? g.title : null) : by === "where" ? place(g) : (by === "size" ? bytes(g) : by === "changed" ? g.changed : by === "last" ? g.last : g.minutes) || null);
+const HEADS: Head[] = [{ label: "Version", by: "version" }, { label: "Where", by: "where" }, { label: "Size", by: "size", down: true, num: true }, { label: "Installed", by: "changed", down: true, wide: true }, { label: "Last played", by: "last", down: true }, { label: "Play time", by: "minutes", down: true, num: true, wide: true }];
+const key = (g: HomeGame, by: string): string | number | null => (by === "name" ? (g.named ? g.title : null) : by === "version" ? g.shown?.replace(/\d+/g, (n) => n.padStart(6, "0")) ?? null : by === "where" ? place(g) : (by === "size" ? bytes(g) : by === "changed" ? g.changed : by === "last" ? g.last : g.minutes) || null);
 
 const Art = ({ g }: { g: HomeGame }): ReactNode => <div className="icon" aria-hidden="true">{g.icon ? <img src={g.icon} alt="" /> : g.named ? g.title.slice(0, 1) : <Icon n="games" size={22} />}</div>;
 
@@ -43,7 +43,7 @@ export function HomeGames({ s, ui, tabs }: { s: AppState; ui: Ui; tabs: ReactNod
       <ShelfBar what="Search games" q={q} setQ={setQ} view={view} setView={setView} sorts={[{ label: "Name", by: "name" }, ...HEADS]} order={order} setOrder={setOrder} note={!!list && shown.length > 0 && <p className="dim small num sum">{all.length} {all.length === 1 ? "game" : "games"}, {size(sum("sd"))} on the SD card, {size(sum("nand"))} in the console memory{unnamed > 0 && `. ${unnamed} without a name: the console has only ${unnamed === 1 ? "its" : "their"} ID, as for a game card that is out of the slot`}</p>} />
       {list === undefined ? <Busy>Asking the console for its games…</Busy> : list === null ? <Empty icon="games"><p>This list needs the current nx2upload helper. Update it on the Home page, then restart it.</p></Empty> : !shown.length ? <Empty icon="games"><p>{q ? "No game matches." : "The HOME Menu has no games."}</p></Empty> : <>
         <Shelf view={view} first="Game" heads={HEADS} order={order} setOrder={setOrder}>{shown.map((g) => <Item key={g.id} art={<Art g={g} />} title={g.title} open={() => setOpen(g.id)} sub={g.publisher ?? g.id.toUpperCase()}
-          cells={[place(g), bytes(g) ? size(bytes(g)) : null, g.changed ? day(g.changed) : null, g.last ? day(g.last) : null, played(g.minutes)]}
+          cells={[g.shown, place(g), bytes(g) ? size(bytes(g)) : null, g.changed ? day(g.changed) : null, g.last ? day(g.last) : null, played(g.minutes)]}
           facts={[[bytes(g) ? size(bytes(g)) : place(g), played(g.minutes)].filter(Boolean).join(", "), g.last ? `Played ${day(g.last)}` : "Not played yet"]}
           actions={busy === g.id ? <span className="spin" /> : <><button className="btn" onClick={() => setOpen(g.id)}>Details</button><IconBtn n="trash" label={g.keep ? `Cannot be deleted. ${g.keep}` : `Delete ${g.title}`} danger disabled={!!busy || !!g.keep} onClick={() => void remove(g)} /></>} />)}</Shelf></>}
     </div>

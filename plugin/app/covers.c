@@ -19,14 +19,24 @@ static uint8_t *small(const uint8_t *jpg, size_t n, int size) {
 
 // A NUP holds up to 256 packages (the game, its update, DLC). Each has a block of facts: a number, a size, the bytes.
 // In order they are NPDM, NACP, icon and three texts. Some tools count them from 0, others from 1; the NPDM starts with META.
-enum { FACTS = 8, ICON_FACT = 2, ICON_MAX = 2 << 20 };
-uint8_t *nup_icon(FILE *f, int size) {
+enum { FACTS = 8, NACP_FACT = 1, ICON_FACT = 2, ICON_MAX = 2 << 20 };
+static bool newer(const char *a, const char *b) { // by their numbers
+    while (*a || *b) {
+        unsigned long x = strtoul(a, (char **)&a, 10), y = strtoul(b, (char **)&b, 10);
+        if (x != y) return x > y;
+        while (*a && (*a < '0' || *a > '9')) a++;
+        while (*b && (*b < '0' || *b > '9')) b++;
+    }
+    return false;
+}
+uint8_t *nup_look(FILE *f, int size, char *ver, size_t cap) {
     uint8_t h[0x80], p[0x40], e[12], *o = NULL;
+    char best[17] = "";
     if (!at(f, 0, h, sizeof h) || memcmp(h, "NUP\1", 4)) return NULL;
     uint64_t toc = le64(h + 8);
     uint32_t count = le32(h + 0x48);
     if (!at(f, toc, p, 4) || memcmp(p, "TOC\1", 4) || !count || count > 256) return NULL;
-    for (uint32_t k = 0; k < count && !o; k++) {
+    for (uint32_t k = 0; k < count; k++) {
         if (!at(f, toc + 0x30 + k * 0x40ull, p, sizeof p)) break;
         uint64_t pos = le64(p + 0x20), end = pos + le32(p + 0x28), where[FACTS] = {0};
         uint32_t len[FACTS] = {0};
@@ -38,11 +48,19 @@ uint8_t *nup_icon(FILE *f, int size) {
             if (kind < FACTS) { where[kind] = pos + 8; len[kind] = n; if (!memcmp(e + 8, "META", 4)) first = (int)kind; }
             pos += 8 + (uint64_t)n;
         }
-        int i = first + ICON_FACT;
+        int i = first + NACP_FACT;
+        char v[17] = "";
+        if (i < FACTS && len[i] >= 0x3070 && at(f, where[i] + 0x3060, v, 16)) {
+            for (char *c = v; *c; c++) if (*c < ' ' || *c > '~') { *c = '\0'; break; }
+            if (v[0] && (!best[0] || newer(v, best))) memcpy(best, v, sizeof best);
+        }
+        i = first + ICON_FACT;
+        if (o) continue;
         uint8_t *b = i < FACTS && len[i] > 4 && len[i] <= ICON_MAX ? malloc(len[i]) : NULL;
         if (b && at(f, where[i], b, len[i])) o = small(b, len[i], size);
         free(b);
     }
+    if (best[0]) snprintf(ver, cap, "%s", best);
     return o;
 }
 

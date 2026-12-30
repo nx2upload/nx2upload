@@ -4,7 +4,8 @@
 - [DESKTOP] The preview of a picture or a text fills the whole panel, and the details stay at the bottom.
 - [DESKTOP] JSON files are laid out to be read, in the preview and when you open them.
 - [DESKTOP] The Store also reads the two Ouncebrew lists of hpak.
-- [COMPANION] **Games look like Apps and Store:** filters, search, sort, and columns for version and size.
+- [DESKTOP] The Games page has a column for the version.
+- [COMPANION] **Games look like Apps and Store:** filters, search, sort, and columns for version and size. The version comes from the game file itself (NUP).
 
 ## Changes and clean-up
 
