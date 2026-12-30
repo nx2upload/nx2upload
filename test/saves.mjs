@@ -1,7 +1,7 @@
 // The table of saves: before a game starts and the same through the helper as
 // the computer uses it. npm run test:saves, after "make -C plugin host" and "npm run build". FONT: any .ttf file.
 import { randomBytes } from "node:crypto"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
-import { Nx2dClient } from "../dist/transport/frame.js"; import { autoSaves, backupFlow, dropFlow, flowSaves, readZip, undoRestore } from "../dist/core/saves.js";
+import { Nx2dClient } from "../dist/transport/frame.js"; import { autoSaves, backupFlow, dropFlow, flowSaves, gameSaves, withContent, readZip, undoRestore } from "../dist/core/saves.js";
 const D = fileURLToPath(new URL("../", import.meta.url)); process.chdir(fs.mkdtempSync(path.join(os.tmpdir(), "nx2saves-")));
 let bad = 0; const ok = (n, c, x = "") => { console.log(c ? "ok  " : "FAIL", n, c ? "" : x); if (!c) bad++; }, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const limit = setTimeout(() => { console.log("FAIL took too long"); process.exit(1); }, 100_000);
@@ -64,6 +64,12 @@ ok("Civilization VII's save is never changed", (await no(t.saveClear(civ))) && (
   for (let i = 0; i < 12; i++) { change(`flow ${i}`, 1791000300 + i); await go(); }
   const files = Object.values(kept).find((k) => k.files.length > 2).files; ok("the newest ten stay, and the user's own", files.length === 10 && files.every((f) => fs.existsSync(f)) && zips().length === all.total - 1 + 10 + 1 && read(own) === "mine", String(zips().length));
   ok("the newest has what was saved last", (await readZip(files[0])).some((i) => String(i.data) === "flow 11"));
+  // a folder without files, and a save that the console made when a game was first opened
+  fs.mkdirSync(`${R}/nx2-flow/0400000000020000/save`, { recursive: true }); put(`${R}/.saves/00000000000000e1/info`, "0400000000030000 1 1048576 1048576 Ann"); fs.mkdirSync(`${R}/.saves/00000000000000e1/data`, { recursive: true }); put(`${R}/Named Game [0400000000040000].nup`, "nup"); put(`${R}/nx2-flow/0400000000040000/save/a`, "a");
+  const say = t.appInfo; t.appInfo = async (a) => { if (a.toLowerCase() === "0400000000040000") throw new Error("the console has no name for this game"); return say.call(t, a); };
+  const more = await go(), shown = withContent(await gameSaves(t, "auto"), await flowSaves(t, "auto"), kept, new Date(2026, 0, 1)), apps = [...shown.home, ...shown.card].map((s) => s.app);
+  ok("empty saves are not counted, backed up or listed", more.copied === 1 && more.safe === more.total && !more.failed.length && !apps.includes("0400000000020000") && !apps.includes("0400000000030000") && apps.includes(ID), JSON.stringify([more, apps, kept]));
+  ok("a game that the console cannot name has the name of its file", shown.card.find((s) => s.app === "0400000000040000")?.title === "Named Game", JSON.stringify(shown.card)); fs.rmSync(`${R}/nx2-flow/0400000000040000`, { recursive: true }); fs.rmSync(`${R}/nx2-flow/0400000000020000`, { recursive: true }); fs.rmSync(`${R}/.saves/00000000000000e1`, { recursive: true });
   fs.rmSync(files[0]); ok("a copy that is gone is made again", (await go()).copied === 1); ok("the console's saves are as before", data("main.sav") === "home" && read(FLOW) === "flow 11"); change("flow", 1791000000); }
 await dropFlow(t, mine); ok("the computer deletes to the same place", flow(R, "save-backups/0001/sub/main.sav") === "flow" && !fs.existsSync(`${R}/nx2-flow/${ID}/save`)); ok("not BreRun's", await no(dropFlow(t, br)));
 await t.close(); h.kill("SIGTERM"); const code = await new Promise((r) => h.on("exit", r)); ok("the helper ends well", code === 0, err.slice(0, 4000));

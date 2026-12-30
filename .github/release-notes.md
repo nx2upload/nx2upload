@@ -10,6 +10,7 @@
 
 - The app no longer copies the exports of JKSV and Checkpoint. It has its own save backups. Exports that were copied before stay on your computer.
 - **One folder on your computer:** `nx2upload` in your home folder now holds `Downloads` and `Backups`. The app moves the old folders there by itself. A folder that you chose stays where it is.
+- **Saves** shows where each save is from, and leaves out games that have saved nothing yet.
 - Companion shows only the version number in releases.
 
 ## Bug fixes

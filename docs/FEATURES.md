@@ -86,7 +86,7 @@ The app "nx2upload Companion" in the homebrew menu.
 - Backups list every save, plugin and settings folder with all its versions. Each version can be restored on its own, and what it replaces is copied first
 
 - Deletes screenshots and clips from the console's album, after a question
-- Groups the saves of a game: one for each user, and one that all users share
+- Groups the saves of a game: one for each user, and one that all users share. Shows where each is from, and leaves out games that have saved nothing yet
 - Screenshots and clips on the SD card: grid, large viewer with arrow keys, download to a place you pick, copy
 - The same for the console's own storage
 - Backs up every save that changed while the console is connected: those on the HOME Menu, of nx2-flow and of BreRun. Keeps the newest 10 automatic copies of each. Backs up and restores settings

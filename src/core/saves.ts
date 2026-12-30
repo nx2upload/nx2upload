@@ -16,7 +16,7 @@ const DIR = "/switch/nx2upload/data/saves", MAX = 1024 ** 3;
 /** path without a leading slash; data null = a folder. */
 interface Item { path: string; data: Buffer | null }
 export interface SaveBackup { file: string; name: string; created: number; bytes: number }
-export interface GameSave extends ConsoleSave { title: string; icon: string | null; backups: SaveBackup[] }
+export interface GameSave extends ConsoleSave { /** The console made it when the game was first opened, and nothing was saved yet. */ empty?: boolean; title: string; icon: string | null; backups: SaveBackup[] }
 /** A save that nx2-flow or BreRun keeps on the card. used: the one that nx2-flow loads. */
 export interface FlowSave extends CardSave { title: string; icon: string | null; backups: SaveBackup[]; used: boolean }
 
@@ -121,6 +121,11 @@ export function readAppInfo(b: Buffer): AppInfo {
   return { title, publisher, version: v.toString("utf8", 0, end < 0 ? 16 : end).replace(/[^\x20-\x7e]/g, "").trim() || null, icon: icon ? `data:image/jpeg;base64,${icon.toString("base64")}` : null, whole: true };
 }
 export const savesRoot = (backups: string): string => join(backups, "Game saves");
+/** The name that a game had when a save of it was backed up. */
+async function nameOnDisk(root: string, app: string): Promise<string> {
+  for (const d of await readdir(root).catch(() => [] as string[])) { const m = /^(.+) \[([0-9a-f]{16})\]$/i.exec(d); if (m && m[2].toLowerCase() === app.toLowerCase() && !/^Game [0-9a-f]{16}$/i.test(m[1])) return m[1]; }
+  return "";
+}
 async function backupsOf(root: string, app: string): Promise<SaveBackup[]> {
   const out: SaveBackup[] = [];
   for (const d of await readdir(root).catch(() => [] as string[])) {
@@ -145,12 +150,13 @@ const asked = new Set<string>();
 const lacks = (app: string): boolean => { const i = info.get(app); return !i?.title || (!i.icon && !asked.has(app)); };
 const keep = (): void => { try { kept?.save(Object.fromEntries([...info].filter(([, v]) => v.title))); } catch (e) { log("names of games could not be kept", errorOf(e)); } };
 /**
- * Names the card already knows, for games the console will not name: KaiCheat notes each game it has seen in
+ * Names the card already knows, for games the console will not name: files of games ("Name [ID].nup") in /games or beside it, and KaiCheat notes each game it has seen in
  * /kaihen/kaicheat/games/<ID>.name. Read once a refresh.
  */
 async function cardNames(t: Nx2dClient, apps: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>(), want = new Set(apps.map((a) => a.toUpperCase()));
   const add = (id: string, name: string): void => { const k = id.toUpperCase(), n = name.replace(/\s+/g, " ").trim().slice(0, 100); if (want.has(k) && n && !/^(0x)?[0-9a-f]{16}$/i.test(n) && !out.has(k)) out.set(k, n); };
+  for (const dir of ["/games", "/"]) try { for (const e of (await t.stat(dir)).type === EntryType.Dir ? await t.list(dir) : []) { if (e.type !== EntryType.File) continue; const m = /^(.+?)\s*\[([0-9a-f]{16})\]/i.exec(e.name); if (m) add(m[2], m[1]); } } catch (e) { if (!t.alive) throw e; }
   for (const id of want) {
     if (out.has(id)) continue;
     const p = `/kaihen/kaicheat/games/${id}.name`;
@@ -210,7 +216,7 @@ export async function gameSaves(t: Nx2dClient, root: string): Promise<GameSave[]
   const missing = [...new Set(list.filter((s) => !info.get(s.app)?.title).map((s) => s.app))], names = missing.length ? await cardNames(t, missing) : new Map<string, string>();
   for (const s of list) {
     const i = info.get(s.app);
-    out.push({ ...s, title: i?.title ?? names.get(s.app.toUpperCase()) ?? `Game ${s.app.toUpperCase()}`, icon: i?.icon ?? null, backups: await backupsOf(root, s.app) });
+    out.push({ ...s, title: i?.title || names.get(s.app.toUpperCase()) || (await nameOnDisk(root, s.app)) || `Game ${s.app.toUpperCase()}`, icon: i?.icon ?? null, backups: await backupsOf(root, s.app) });
   }
   return out.sort((a, b) => a.title.localeCompare(b.title));
 }
@@ -218,7 +224,7 @@ export async function gameSaves(t: Nx2dClient, root: string): Promise<GameSave[]
 export async function flowSaves(t: Nx2dClient, root: string): Promise<FlowSave[]> {
   let list: CardSave[];
   try { list = await t.cardSaves(); } catch (e) { if (!t.alive) throw e; log("saves: none from the card", errorOf(e)); return []; }
-  const ids = [...new Set(list.map((s) => s.app))], look = await faces(t, ids, new Set(), (id) => `Game ${id.toUpperCase()}`), kept = new Map<string, SaveBackup[]>();
+  const ids = [...new Set(list.map((s) => s.app))], look = await faces(t, ids, new Set(), (id) => nameOnDisk(root, id)), kept = new Map<string, SaveBackup[]>();
   for (const id of ids) kept.set(id, await backupsOf(root, id));
   return list.map((s) => ({ ...s, title: look.get(s.app)!.title, icon: look.get(s.app)!.icon, backups: kept.get(s.app)!, used: /\/save$/i.test(s.path) }));
 }
@@ -292,6 +298,16 @@ export const undoRestore = (t: Nx2dClient, id: string): Promise<void> => t.saveR
 export type SeenSaves = Record<string, { mark: string; hash: string; files: string[] }>;
 export interface AutoSaves { /** Saves with a copy of what they are now. */ safe: number; total: number; copied: number; /** Games whose save could not be copied. */ failed: string[] }
 const KEEP = 10;
+type Any = GameSave | FlowSave;
+const keyOf = (s: Any): string => ("id" in s ? `home:${s.app}:${s.id}` : `card:${s.path.toLowerCase()}`);
+/** Without a time, its content is compared once a day. */
+const markOf = (s: Any, now: Date): string => `${s.saved || `day ${now.toISOString().slice(0, 10)}`}:${s.bytes}`;
+/** Leaves out what holds nothing: folders without files, and games whose only saves are the empty ones that the console makes. */
+export function withContent(home: GameSave[], card: FlowSave[], seen: SeenSaves, now = new Date()): { home: GameSave[]; card: FlowSave[] } {
+  const full = card.filter((c) => c.bytes > 0), all = home.map((h) => { const s = seen[keyOf(h)]; return { ...h, empty: !h.broken && !h.undo && (!h.bytes || (!!s && !s.files.length && s.mark === markOf(h, now))) }; });
+  const some = new Set([...full, ...all.filter((h) => !h.empty)].map((s) => s.app.toLowerCase()));
+  return { home: all.filter((h) => some.has(h.app.toLowerCase())), card: full };
+}
 /**
  * Copies every save that changed since the last time, those on the card too. One that is the same as its last copy makes
  * no new one. Of the copies that this made, the newest ten of each save stay. Those that the user made always stay.
@@ -300,15 +316,16 @@ export async function autoSaves(t: Nx2dClient, root: string, store: Pick<JsonSto
   const seen = store.load(), home = (await gameSaves(t, root)).filter((s) => !s.broken && s.bytes > 0), card = await flowSaves(t, root), out: AutoSaves = { safe: 0, total: home.length + card.length, copied: 0, failed: [] };
   const running = (await t.sysinfo()).runningApp.toLowerCase(), there = (f: string | undefined): Promise<boolean> => (f ? stat(f).then(() => true, () => false) : Promise.resolve(false));
   for (const s of [...home, ...card]) {
-    const own = "id" in s, key = own ? `home:${s.app}:${s.id}` : `card:${s.path.toLowerCase()}`, had = seen[key];
-    const mark = `${s.saved || `day ${now().toISOString().slice(0, 10)}`}:${s.bytes}`; // without a time, its content is compared once a day
+    const own = "id" in s, key = keyOf(s), had = seen[key];
+    const mark = markOf(s, now());
     if (had?.mark === mark && (await there(had.files[0]))) { out.safe++; continue; }
+    if (had?.mark === mark && !had.files.length) { out.total--; continue; } // still empty
     if (!go()) continue; // the user has something to do: the rest comes the next time
-    if (s.app.toLowerCase() === running) continue; // it is being played, and changes
+    if (s.app.toLowerCase() === running) { log("a save waits until its game is closed", { app: s.app }); continue; } // it is being played, and changes
     say(s.title);
     try {
       const items = own ? await readSave(t, s.id) : await readFolder(t, s.path);
-      if (!items.some((i) => i.data)) { out.total--; continue; } // nothing was saved yet
+      if (!items.some((i) => i.data)) { out.total--; seen[key] = { mark, hash: "", files: [] }; store.save(seen); continue; } // nothing was saved yet
       const h = createHash("sha256");
       for (const i of [...items].sort((a, b) => (a.path < b.path ? -1 : 1))) h.update(`${i.path}\0${i.data?.length ?? "folder"}\0`).update(i.data ?? "");
       const hash = h.digest("hex"), same = had?.hash === hash && (await there(had.files[0]));
