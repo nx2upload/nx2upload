@@ -214,7 +214,6 @@
  "Open nx2upload Companion from the homebrew menu and leave it on the screen. Then {0} can start from here.": "홈브루 메뉴에서 nx2upload Companion을 열고 화면에 그대로 두세요. 그러면 여기에서 {0} 시작할 수 있습니다.",
  "Version": "버전",
  "Made for": "대상 기기",
- "View files": "파일 보기",
  "Delete {0}": "{0} 삭제",
  "Switch 2": "Switch 2",
  "Built for Switch 1. It can crash a Switch 2.": "Switch 1용입니다. Switch 2가 멈출 수 있습니다.",
@@ -389,8 +388,6 @@
  "Store": "스토어",
  "Working": "작업 중",
  "Store sources": "스토어 소스",
- "Search 1 installed app": "설치된 앱 1개 검색",
- "Search {0} installed apps": "설치된 앱 {0}개 검색",
  "Update {0}": "{0} 업데이트",
  "all {0} apps": "앱 {0}개 모두",
  "{0} apps.{1}{2}{3}": "앱 {0}개.{1}{2}{3}",
@@ -413,9 +410,6 @@
  "Loading the catalogs…": "카탈로그를 불러오는 중…",
  "No app matches.": "맞는 앱이 없습니다.",
  "Connect to a console to see its apps.": "본체의 앱을 보려면 연결하세요.",
- "Reading the SD card…": "SD 카드를 읽는 중…",
- "No homebrew found in /switch.": "/switch에 홈브루가 없습니다.",
- "No installed app matches.": "맞는 설치된 앱이 없습니다.",
  "Everything is merged into one store with one entry per GitHub repository. Anyone can run a catalog: add only those you trust.": "모두 하나의 스토어로 합치고 GitHub 저장소마다 항목 하나를 표시합니다. 카탈로그는 누구나 운영할 수 있으니 믿을 수 있는 것만 추가하세요.",
  "Use {0}": "{0} 사용",
  ", {0} linked {1}": ", 연결된 {1} {0}개",
@@ -1627,5 +1621,7 @@
  "Show": "표시",
  "All": "전체",
  "Updates Pending": "업데이트 대기 중",
- "Everything is up to date.": "모두 최신 상태입니다."
+ "Everything is up to date.": "모두 최신 상태입니다.",
+ "View files of {0}": "{0}의 파일 보기",
+ "Launch {0}": "{0} 실행"
 }

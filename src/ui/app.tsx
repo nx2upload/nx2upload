@@ -1,4 +1,4 @@
-import { DragEvent, Fragment, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DragEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { AppState } from "../desktop/api.js";
 import type { BackupInfo, BackupItem, ItemKind, ItemVersion } from "../core/backup.js";
@@ -465,11 +465,13 @@ async function launchApp(ui: Ui, path: string, title: string, switch1 = false): 
     if (!(await ui.ask({ title: o.state === "closed" ? "Open nx2upload Companion first" : `${title} did not open`, body: o.state === "closed" ? `Open nx2upload Companion from the homebrew menu and leave it on the screen. Then ${title} can start from here.` : o.why, actions: [{ label: "Try again", value: "y", style: "main-action" }] }))) return;
   }
 }
-const APP_HEADS: Head[] = [{ label: "Version", by: "version" }, { label: "Made for", by: "for", down: true }, { label: "Size", by: "size", down: true, num: true }, { label: "File", by: "file", wide: true }];
+const APP_HEADS: Head[] = [{ label: "Version", by: "version" }, { label: "Status", by: "status" }, { label: "Made for", by: "for", down: true, wide: true }, { label: "Size", by: "size", down: true, num: true, wide: true }];
 const metaKey = (i: LibraryItem): string => `${i.path}\n${i.size}`;
 const COMPANION = "/switch/nx2upload/nx2upload.nro";
 interface EntryActions { busy: boolean; launch(it: LibraryItem, title: string, switch1: boolean): void; reveal(p: string): void; remove(it: LibraryItem, title: string): void }
-function Entry({ it, known, act }: { it: LibraryItem; known?: NroMeta; act: EntryActions }) {
+/** What the Store knows about a file on the card. */
+interface Known { m: Installed; version: ReactNode; status: ReactNode; tag?: ReactNode; notes?: ReactNode; buttons?: ReactNode; open?(): void }
+function Entry({ it, known, act, shop }: { it: LibraryItem; known?: NroMeta; act: EntryActions; shop?: Known }) {
   const [read, setM] = useState<NroMeta | null>(null), m = read ?? known ?? null;
   const ref = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -480,18 +482,17 @@ function Entry({ it, known, act }: { it: LibraryItem; known?: NroMeta; act: Entr
   }, [it]);
   const title = m?.title || it.name;
   const art = m?.icon ? <img src={m.icon} alt="" /> : <Icon n={fileIcon(`x.${it.format}`)} size={24} />;
-  const buttons = <>{it.format === "nro" && it.path.toLowerCase() !== COMPANION && <button className="btn tint" disabled={act.busy} onClick={() => act.launch(it, title, !!m && !m.switch2)}><Icon n="play" />Launch</button>}<button className="btn" onClick={() => act.reveal(it.path)}>View files</button><IconBtn n="trash" label={`Delete ${title}`} danger disabled={act.busy} onClick={() => act.remove(it, title)} /></>;
+  const buttons = <>{it.format === "nro" && it.path.toLowerCase() !== COMPANION && <button className="btn tint" title={`Launch ${title}`} disabled={act.busy} onClick={() => act.launch(it, title, !!m && !m.switch2)}><Icon n="play" /><span className="wide-only">Launch</span></button>}{shop?.buttons}<IconBtn n="files" label={`View files of ${title}`} onClick={() => act.reveal(it.path)} /><IconBtn n="trash" label={`Delete ${title}`} danger disabled={act.busy} onClick={() => act.remove(it, title)} /></>;
   const type = m && (m.switch2 ? "Switch 2" : <span style={{ color: "var(--warn)" }} title="Built for Switch 1. It can crash a Switch 2.">Switch 1</span>);
-  return <Item el={(e) => { ref.current = e; }} art={<div className="icon" aria-hidden="true">{art}</div>} title={title} sub={m?.author || "Homebrew"} actions={buttons}
-    cells={[m?.version, type, size(it.size), <span className="dim small sel path" title={it.path}>{it.path}</span>]} facts={[[m?.version, size(it.size)].filter(Boolean).join(", "), type && <>Made for {type}</>, <span title={it.path}>{it.path}</span>]} />;
+  return <Item el={(e) => { ref.current = e; }} art={<div className="icon" aria-hidden="true">{art}</div>} title={title} open={shop?.open} tag={shop?.tag} notes={shop?.notes} sub={<span title={it.path}>{m?.author || "Homebrew"}</span>} actions={buttons}
+    cells={[shop?.version || m?.version, shop?.status, type, size(it.size)]} facts={[<>{shop?.version || m?.version}{(shop?.version || m?.version) && ", "}{size(it.size)}</>, shop?.status, type && <>Made for {type}</>, <span title={it.path}>{it.path}</span>]} />;
 }
-function Library({ s, ui, reveal }: { s: AppState; ui: Ui; reveal(p: string): void }) {
+/** The Store's filters Installed and Updates Pending: everything on the card, with what the Store knows about it. */
+function Library({ s, ui, reveal, mine, shop, fits, updates, q, setQ, choices, note, again, changed }: { s: AppState; ui: Ui; reveal(p: string): void; mine: Installed[] | null; shop(m: Installed): Known; /** The category. */ fits(m?: Installed): boolean; updates: boolean; q: string; setQ(q: string): void; choices: ReactNode; note: ReactNode; /** Goes up when the card is to be read anew. */ again: number; /** Something was deleted. */ changed(): void }) {
   const [items, setItems] = useState<LibraryItem[] | null>(null);
   const [metas, setMetas] = useState<Map<string, NroMeta>>(new Map()); // for sorting by what is inside the files
   const [order, setOrder] = useOrder("apps", "name");
-  const [trash, setTrash] = useState(false);
   const [view, setView] = useView();
-  const [q, setQ] = useState("");
   const [opening, setOpening] = useState(false);
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -506,6 +507,12 @@ function Library({ s, ui, reveal }: { s: AppState; ui: Ui; reveal(p: string): vo
     setItems((old) => (!now ? old ?? [] : old && !fresh && JSON.stringify(old) === JSON.stringify(now) ? old : now));
   }, [ui]);
   useEffect(() => { setItems(null); void load(); return () => { turn.current++; }; }, [load, host]);
+  useEffect(() => { if (again) void load(true); }, [again, load]);
+  const has = useRef<LibraryItem[] | null>(null);
+  has.current = items;
+  useEffect(() => { // an app that was just installed or updated
+    if (mine && has.current && mine.some((m) => !m.plugin && !has.current!.some((i) => i.path.toLowerCase() === m.path.toLowerCase() && i.size === m.size))) void load(true);
+  }, [mine, load]);
   // Games and disc images are not apps. They stay in `items`, because a folder that holds one must not go as a whole (own).
   const apps = useMemo(() => (items ?? []).filter((i) => i.kind === "homebrew"), [items]);
   const inside = order.by === "version" || order.by === "for";
@@ -521,7 +528,12 @@ function Library({ s, ui, reveal }: { s: AppState; ui: Ui; reveal(p: string): vo
     return () => { live = false; };
   }, [apps, inside]);
   const nameOf = (i: LibraryItem): string => metas.get(metaKey(i))?.title || i.name;
-  const shown = sorted(apps.filter((i) => `${nameOf(i)} ${i.path}`.toLowerCase().includes(q.toLowerCase())), order, (i, by) => { const m = metas.get(metaKey(i)); return by === "size" ? i.size : by === "file" ? i.path : by === "version" ? m?.version : by === "for" ? m && (m.switch2 ? 2 : 1) : nameOf(i); }, (a, b) => nameOf(a).localeCompare(nameOf(b)) || a.path.localeCompare(b.path));
+  const byPath = useMemo(() => new Map((mine ?? []).map((m) => [m.path.toLowerCase(), m])), [mine]);
+  interface Row { path: string; size: number; it?: LibraryItem; m?: Installed }
+  const files = new Set(apps.map((i) => i.path.toLowerCase()));
+  const rows: Row[] = [...apps.map((it): Row => ({ path: it.path, size: it.size, it, m: byPath.get(it.path.toLowerCase()) })), ...(mine ?? []).filter((m) => m.plugin && !files.has(m.path.toLowerCase())).map((m): Row => ({ path: m.path, size: m.size, m }))];
+  const titleOf = (r: Row): string => (r.it ? nameOf(r.it) : r.m!.title), words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = sorted(rows.filter((r) => (!updates || r.m?.state === "update") && fits(r.m) && words.every((w) => `${titleOf(r)} ${r.path} ${r.m?.title ?? ""} ${r.m?.store ?? ""} ${(r.it && metas.get(metaKey(r.it))?.author) ?? ""}`.toLowerCase().includes(w))), order, (r, by) => { const m = r.it && metas.get(metaKey(r.it)); return by === "size" ? r.size : by === "version" ? m?.version || r.m?.version : by === "status" ? r.m && `${r.m.state === "update" ? 0 : 1}${r.m.state}` : by === "for" ? (m ? (m.switch2 ? 2 : 1) : r.m?.plugin ? 2 : undefined) : titleOf(r); }, (a, b) => titleOf(a).localeCompare(titleOf(b)) || a.path.localeCompare(b.path));
   // A folder of its own can go as a whole, but not one that is shared or that holds something else.
   const own = (it: LibraryItem): string | null => {
     const d = it.path.slice(0, it.path.lastIndexOf("/")), l = d.toLowerCase();
@@ -540,12 +552,16 @@ function Library({ s, ui, reveal }: { s: AppState; ui: Ui; reveal(p: string): vo
     else await ui.run(async () => { const t = await call("trash", [path], ok); setItems((l) => (l ?? []).filter((x) => x !== it)); ui.say(`${title} moved to the trash`, false, { label: "Undo", run: () => void ui.run(async () => { await call("trashUndo", t.id, ok); void load(); }, "Put back") }); });
     setBusy(false);
     void load();
+    changed();
   };
   const act: EntryActions = { busy: busy || opening, launch: (it, title, old) => { setOpening(true); void launchApp(ui, it.path, title, old).finally(() => setOpening(false)); }, reveal, remove: (it, title) => void remove(it, title) };
-  return <><div className="head"><h1>Apps</h1>{reading && items && <span className="dim small" role="status" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span className="spin" />Checking the card</span>}<button className="btn" onClick={() => setTrash(true)}><Icon n="trash" />Trash</button><Refresh onClick={() => void load(true)} /></div>{trash && <TrashDialog ui={ui} close={() => setTrash(false)} changed={() => void load()} />}
-    <div className="body">
-      <ShelfBar what="Search apps" q={q} setQ={setQ} view={view} setView={setView} sorts={[{ label: "Name", by: "name" }, ...APP_HEADS]} order={order} setOrder={setOrder} note={items && <p className="dim small sum">{shown.length} {shown.length === 1 ? "app" : "apps"}, {size(shown.reduce((n, i) => n + i.size, 0))}</p>} />
-      {!items ? <Busy>Scanning the SD card…</Busy> : shown.length ? <Shelf key={view} view={view} first="App" heads={APP_HEADS} order={order} setOrder={setOrder}>{shown.map((i) => <Entry key={i.path} it={i} known={metas.get(metaKey(i))} act={act} />)}</Shelf> : <Empty icon="library"><p>{q ? "Nothing matches." : `No homebrew found in ${s.settings.libraryFolders.join(", ")}. You can add folders in Settings.`}</p></Empty>}</div></>;
+  return <>
+    <ShelfBar what="Search apps" q={q} setQ={setQ} view={view} setView={setView} sorts={[{ label: "Name", by: "name" }, ...APP_HEADS]} order={order} setOrder={setOrder} note={<>{note}{items && <p className="dim small sum">{shown.length} {shown.length === 1 ? "app" : "apps"}, {size(shown.reduce((n, r) => n + r.size, 0))}{(reading || !mine) && <span role="status" style={{ display: "inline-flex", alignItems: "center", gap: 6, marginLeft: 10 }}><span className="spin" />Checking the card</span>}</p>}</>}>{choices}</ShelfBar>
+    {!items || (updates && !mine) ? <Busy>Scanning the SD card…</Busy> : shown.length ? <Shelf key={view} view={view} first="App" heads={APP_HEADS} order={order} setOrder={setOrder}>{shown.map((r) => {
+      const k = r.m && shop(r.m);
+      if (r.it) return <Entry key={r.path} it={r.it} known={metas.get(metaKey(r.it))} act={act} shop={k} />;
+      return <Item key={r.path} art={<div className="icon" aria-hidden="true"><Icon n="plugins" size={24} /></div>} title={r.m!.title} open={k!.open} tag={k!.tag} notes={k!.notes} sub={<span title={r.path}>kaiHEN plugin</span>} cells={[k!.version, k!.status, "Switch 2", size(r.size)]} facts={[<>{k!.version} {size(r.size)}</>, k!.status, <span title={r.path}>{r.path}</span>]} actions={<>{k!.buttons}<IconBtn n="files" label={`View files of ${r.m!.title}`} onClick={() => reveal(r.path)} /></>} />; })}</Shelf>
+      : <Empty icon={updates && !q ? "check" : "library"}><p>{updates && !(mine ?? []).some((m) => m.state === "update") ? "Everything is up to date." : q || rows.length ? "Nothing matches." : `No homebrew found in ${s.settings.libraryFolders.join(", ")}. You can add folders in Settings.`}</p></Empty>}</>;
 }
 
 // ---- games ----
@@ -654,7 +670,6 @@ function Numbers({ a }: { a: Listed }) {
 const listedKey = (a: Listed, by: string): string | number | null => { const p = a.popularity; return by === "downloads" ? p.downloads : by === "stars" ? p.stars : by === "rising" ? (p.downloadsWeek ?? 0) + 10 * (p.starsWeek ?? 0) || null : by === "newest" ? a.published ?? null : by === "author" ? a.author : by === "category" ? a.category : by === "version" ? (a.packages.length === 1 ? a.packages[0].version : null) : a.title; };
 
 const STORE_HEADS: Head[] = [{ label: "Author", by: "author", wide: true }, { label: "Version", by: "version" }, { label: "Category", by: "category", wide: true }, { label: "Downloads", by: "downloads", down: true, num: true }, { label: "Stars", by: "stars", down: true, num: true, wide: true }];
-const MINE_HEADS: Head[] = [{ label: "Version", by: "version" }, { label: "Status", by: "status" }, { label: "Size", by: "size", down: true, num: true }];
 const counts = (a?: Listed): ReactNode[] => { const p = a?.popularity; return [a?.category, p && p.downloads !== null ? <>{short(p.downloads)}{!!p.downloadsWeek && <p className="small" title="This week" style={{ color: "var(--good)" }}>+{short(p.downloadsWeek)}</p>}</> : null, p && p.stars !== null ? <>{short(p.stars)}{!!p.starsWeek && <p className="small" title="This week" style={{ color: "var(--good)" }}>+{short(p.starsWeek)}</p>}</> : null]; };
 const STATE: Record<Installed["state"], (m: Installed) => string> = {
   current: () => "Up to Date", newer: (m) => `Newer Than the Store (${m.latest})`, update: () => "Update Available", unlisted: () => "Not in the Store", unknown: (m) => `Cannot Be Compared (Store: ${m.latest || "None"})`,
@@ -670,8 +685,13 @@ function AppNotes({ a, m, ui, close }: { a: Listed; m: Installed; ui: Ui; close(
     <div className="sel scrolls" tabIndex={0}>{error ? <p>{error}</p> : !l ? <Busy>Loading…</Busy> : !l.length ? <p className="dim">This project has no release notes.</p> : l.map((r) => <section key={r.tag} style={{ marginBottom: 18 }}><h2>{r.tag}{r.published && <span className="dim small"> {new Date(r.published).toLocaleDateString(LANG, { dateStyle: "medium" })}</span>}</h2>{r.notes.trim() ? <Markdown text={r.notes} open={open} /> : <p className="dim">This release has no notes.</p>}</section>)}</div>
     <footer><button className="btn" onClick={() => open(a.key.startsWith("github.com/") ? `https://${a.key}/releases` : a.link)}><Icon n="external" />{a.key.startsWith("github.com/") ? "Open on GitHub" : "Open project page"}</button><button className="btn" onClick={close}>Close</button></footer></Modal>;
 }
-function Store({ s, ui }: { s: AppState; ui: Ui }) {
-  const [filter, setFilter] = useState<"all" | "installed" | "updates">("all"), only = filter !== "all"; // what is on the console, instead of the whole store
+/** Apps in the menu is this page with Installed chosen. */
+function Store({ s, ui, installed, go, reveal }: { s: AppState; ui: Ui; installed: boolean; /** To Apps, or to the Store. */ go(p: "library" | "store"): void; reveal(p: string): void }) {
+  const [late, setLate] = useState(false), filter = installed ? "installed" : late ? "updates" : "all", only = filter !== "all"; // only: what is on the console, instead of the whole store
+  const [trash, setTrash] = useState(false), [again, setAgain] = useState(0);
+  const hop = useRef(false); // the search stays when a filter leads to the other page, but not when the menu does
+  useEffect(() => { if (!hop.current) { setQ(""); setLate(false); } hop.current = false; }, [installed]);
+  const setFilter = (f: "all" | "installed" | "updates"): void => { hop.current = (f === "installed") !== installed; if (f !== "installed") setLate(f === "updates"); if (hop.current) go(f === "installed" ? "library" : "store"); };
   const [settings, setSettings] = useState(false);
   const [front, setFront] = useState<Storefront | null>(null);
   const [mine, setMine] = useState<Installed[] | null>(null);
@@ -679,7 +699,6 @@ function Store({ s, ui }: { s: AppState; ui: Ui }) {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("all");
   const [order, setOrder] = useOrder("store", "downloads", false);
-  const [mineOrder, setMineOrder] = useOrder("store.mine", "status");
   const [view, setView] = useView();
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -737,34 +756,28 @@ function Store({ s, ui }: { s: AppState; ui: Ui }) {
   const add = async (v: string): Promise<void> => { setBusy(true); const r = await ui.run(() => call("storeSource", "add", v)); setBusy(false); if (r) { ui.say(`${r.name}: ${r.count} apps, ${r.links} linked projects`); void load(); } };
   const addLink = async (): Promise<void> => { const r = await ui.ask({ title: "Add a source", body: "Any web address with a catalog, list or page, or a GitHub repository, user or gist. The format does not matter.", input: "", actions: [{ label: "Add", value: "y", style: "main-action" }] }); if (r) await add(r.text); };
   const change = async (...a: unknown[]): Promise<void> => { setBusy(true); await ui.run(() => call("storeSource", ...a)); setBusy(false); void load(); };
-  // Installed apps obey the same search, category and order. Updates come first. An app that the store does not know has no category.
-  const mineShown = sorted((mine ?? []).map((m) => ({ m, ...listing(m) })).filter(({ m, a }) => (filter !== "updates" || m.state === "update") && (cat === "all" || a?.category === cat) && q.toLowerCase().split(/\s+/).every((w) => `${m.title} ${m.path} ${a?.title ?? ""} ${a?.author ?? ""} ${a?.description ?? ""}`.toLowerCase().includes(w))), mineOrder, ({ m, a }, by) => (by === "version" ? m.version : by === "size" ? m.size : by === "status" ? `${m.state === "update" ? 0 : 1}${statusOf(m, a)}` : m.title), (x, y) => x.m.title.localeCompare(y.m.title));
-  const installed = ({ m, a, p }: (typeof mineShown)[number]): ReactNode => {
-    const i = p && s.installs[p.key];
-    const notes = <>{i?.error && <p className="small" style={{ color: "var(--bad)" }}>{i.error}</p>}
-      {m.switch2 === false && <p className="small" style={{ color: "var(--warn)" }}>Built for Switch 1. It can crash a Switch 2.</p>}
-      {m.skipped.length > 0 && <p className="small" style={{ color: "var(--warn)" }}>Left out, because they belong outside /switch: {m.skipped.slice(0, 3).join(", ")}{m.skipped.length > 3 && ` and ${m.skipped.length - 3} more`}</p>}</>;
+  const shop = (m: Installed): Known => {
+    const { a, p } = listing(m), i = p && s.installs[p.key], status = statusOf(m, a);
     const told = (t: ReactNode): ReactNode => (m.state === "update" && a ? <button className="link new" title="What's new" onClick={() => setNews({ a, m })}>{t}</button> : t);
-    const status = statusOf(m, a);
-    const version = <>{m.version}{m.state === "update" && <> → {told(m.latest)}</>}</>;
-    const buttons = <>{a && p && (m.state === "update" || m.state === "unknown" || i) && action(a, p)}
-      {!m.plugin && (m.tracked ? m.files === 1 : m.state === "unlisted" || m.state === "likely") && <button className="btn" title="Say which app in the Store this is, so that it gets updates" disabled={busy} onClick={() => { setPick(m); setPickQ(""); }}>{m.tracked ? "Change Store link" : "Link to Store"}</button>}
-      {(m.tracked || !m.plugin) && <IconBtn n="trash" label={`Remove ${m.title}`} danger disabled={busy} onClick={() => void remove(m)} />}</>;
-    return <Item key={m.path} art={<AppIcon a={a ?? { key: m.path, title: m.title, icon: null }} />} title={m.title} open={a && (() => setOpen(a.key))} sub={<span title={m.path}>{m.path}</span>} notes={notes}
-      tag={m.state === "update" ? told(<span className="tag up">Update</span>) : undefined} cells={[version, <span title={status}>{told(status)}</span>, size(m.size)]} facts={[[m.version && version, size(m.size)].filter(Boolean).map((x, k) => <Fragment key={k}>{k > 0 && ", "}{x}</Fragment>), m.state === "update" && !a?.blocked ? null : status]} actions={buttons} />;
+    return { m, open: a && (() => setOpen(a.key)), version: m.state === "update" ? <>{m.version} → {told(m.latest)}</> : m.version, status: <span title={status}>{told(status)}{!m.plugin && (m.tracked ? m.files === 1 : m.state === "unlisted" || m.state === "likely") && <><br /><button className="link small" title="Say which app in the Store this is, so that it gets updates" disabled={busy} onClick={() => { setPick(m); setPickQ(""); }}>{m.tracked ? "Change Store link" : "Link to Store"}</button></>}</span>, tag: m.state === "update" && view === "grid" ? told(<span className="tag up">Update</span>) : undefined,
+      notes: <>{i?.error && <p className="small" style={{ color: "var(--bad)" }}>{i.error}</p>}
+        {m.skipped.length > 0 && <p className="small" style={{ color: "var(--warn)" }}>Left out, because they belong outside /switch: {m.skipped.slice(0, 3).join(", ")}{m.skipped.length > 3 && ` and ${m.skipped.length - 3} more`}</p>}</>,
+      buttons: <>{a && p && (m.state === "update" || m.state === "unknown" || i) && action(a, p)}
+        {m.plugin && m.tracked && <IconBtn n="trash" label={`Remove ${m.title}`} danger disabled={busy} onClick={() => void remove(m)} />}</> };
   };
+  const choices = <><select aria-label="Category" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{["Games", "Emulators", "Media", "Tools", "System", "Network", "Other"].map((c) => <option key={c}>{c}</option>)}</select><div className="tabs" role="group" aria-label="Show">{([["all", "All"], ["installed", "Installed"], ["updates", "Updates Pending"]] as const).map(([k, t]) => <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{t}{k === "updates" && pending > 0 && <span className="badge">{pending}</span>}</button>)}</div></>;
 
-  return <><div className="head"><h1>Store</h1>{busy ? <span className="spin" role="status" aria-label="Working" /> : <Refresh onClick={() => void (async () => { setBusy(true); await load(true); await loadMine(); setBusy(false); })()} />}<IconBtn n="cog" label="Store sources" onClick={() => setSettings(true)} /></div>
+  return <><div className="head"><h1>{installed ? "Apps" : "Store"}</h1>{installed && on && <button className="btn" onClick={() => setTrash(true)}><Icon n="trash" />Trash</button>}{busy ? <span className="spin" role="status" aria-label="Working" /> : <Refresh onClick={() => void (async () => { setBusy(true); if (only) setAgain((n) => n + 1); await load(true); await loadMine(); setBusy(false); })()} />}<IconBtn n="cog" label="Store sources" onClick={() => setSettings(true)} /></div>
+    {trash && <TrashDialog ui={ui} close={() => setTrash(false)} changed={() => { setAgain((n) => n + 1); void loadMine(); }} />}
     <div className="body">
-      <ShelfBar what={!only || !mine ? "Search apps" : mine.length === 1 ? "Search 1 installed app" : `Search ${mine.length} installed apps`} q={q} setQ={setQ} view={view} setView={setView} order={only ? mineOrder : order} setOrder={only ? setMineOrder : setOrder} note={only ? updatable.length > 0 && <div className="inline wrap" style={{ marginBottom: 10 }}><button className="btn main-action" disabled={busy} onClick={() => void updateAll()}>{`Update ${updatable.length === 1 ? "1 app" : `all ${updatable.length} apps`}`}</button></div> : front && <p className="dim small" style={{ marginBottom: 8 }}>{shown.length} apps.{front.unread > 0 && ` ${front.unread} linked projects are still to be looked up on GitHub.`}{front.waitUntil && ` GitHub allows more lookups at ${new Date(front.waitUntil).toLocaleTimeString(LANG, { hour: "2-digit", minute: "2-digit" })}.`}{order.by === "rising" && " Weekly changes appear once the app has numbers from two days."}</p>} sorts={only ? [{ label: "Name", by: "name" }, ...MINE_HEADS] : [{ label: "Name", by: "name" }, ...STORE_HEADS, { label: "Rising this week", by: "rising", down: true }, { label: "Newest release", by: "newest", down: true }]}>
-        <select aria-label="Category" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{["Games", "Emulators", "Media", "Tools", "System", "Network", "Other"].map((c) => <option key={c}>{c}</option>)}</select><div className="tabs" role="group" aria-label="Show">{([["all", "All"], ["installed", "Installed"], ["updates", "Updates Pending"]] as const).map(([k, t]) => <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{t}{k === "updates" && pending > 0 && <span className="badge">{pending}</span>}</button>)}</div></ShelfBar>
+      {only && (!on ? <><ShelfBar what="Search apps" q={q} setQ={setQ} view={view} setView={setView} order={order} setOrder={setOrder} sorts={[{ label: "Name", by: "name" }]}>{choices}</ShelfBar><Empty icon="connect"><p>Connect to a console to see its apps.</p></Empty></>
+        : <Library s={s} ui={ui} reveal={reveal} mine={mine} shop={shop} fits={(m) => cat === "all" || (!!m && listing(m).a?.category === cat)} updates={filter === "updates"} q={q} setQ={setQ} choices={choices} again={again} changed={() => void loadMine()} note={updatable.length > 0 && <div className="inline wrap" style={{ marginBottom: 10 }}><button className="btn main-action" disabled={busy} onClick={() => void updateAll()}>{`Update ${updatable.length === 1 ? "1 app" : `all ${updatable.length} apps`}`}</button></div>} />)}
       {!only && <>
+        <ShelfBar what="Search apps" q={q} setQ={setQ} view={view} setView={setView} order={order} setOrder={setOrder} note={front && <p className="dim small" style={{ marginBottom: 8 }}>{shown.length} apps.{front.unread > 0 && ` ${front.unread} linked projects are still to be looked up on GitHub.`}{front.waitUntil && ` GitHub allows more lookups at ${new Date(front.waitUntil).toLocaleTimeString(LANG, { hour: "2-digit", minute: "2-digit" })}.`}{order.by === "rising" && " Weekly changes appear once the app has numbers from two days."}</p>} sorts={[{ label: "Name", by: "name" }, ...STORE_HEADS, { label: "Rising this week", by: "rising", down: true }, { label: "Newest release", by: "newest", down: true }]}>{choices}</ShelfBar>
         {!on && <p className="note">Connect to a console to install apps.</p>}
         {!front ? <Busy>Loading the catalogs…</Busy> : shown.length ? <Shelf view={view} first="App" heads={STORE_HEADS} order={order} setOrder={setOrder}>{shown.map((a) => { const has = a.packages.some((x) => have.has(x.key)), up = a.packages.some((x) => have.get(x.key)?.state === "update"), version = a.packages.length === 1 ? a.packages[0].version : null, old = up && version ? have.get(a.packages[0].key) : undefined, news = old && <button className="link new" title="What's new" onClick={() => setNews({ a, m: old })}>{version}</button>; return <Item key={a.key} art={<AppIcon a={a} />} title={a.title} open={() => setOpen(a.key)}
           sub={view === "grid" ? a.author : <span title={a.description}>{a.description || a.author}</span>} tag={has && <span className={`tag ${up ? "up" : ""}`}>{up ? "Update" : "Installed"}</span>} cells={[a.author, news ?? version, ...counts(a)]} facts={[news ?? version, <Numbers a={a} />]}
           actions={a.packages.length > 1 ? <button className="btn" onClick={() => setOpen(a.key)}>{a.packages.length} apps</button> : action(a, a.packages[0])} />; })}</Shelf> : <Empty icon="search"><p>No app matches.</p></Empty>}</>}
-      {only && (!on ? <Empty icon="connect"><p>Connect to a console to see its apps.</p></Empty> : !mine ? <Busy>Reading the SD card…</Busy> : !mine.length ? <Empty icon="store"><p>No homebrew found in /switch.</p></Empty> : <>
-        {mineShown.length ? <Shelf view={view} first="App" heads={MINE_HEADS} order={mineOrder} setOrder={setMineOrder}>{mineShown.map(installed)}</Shelf> : <Empty icon={filter === "updates" && !pending ? "check" : "search"}><p>{filter === "updates" && !pending ? "Everything is up to date." : "No installed app matches."}</p></Empty>}</>)}
     </div>
     {settings && <Modal wide label="Store sources" onClose={() => setSettings(false)}><h1>Store sources</h1><p className="dim">Everything is merged into one store with one entry per GitHub repository. Anyone can run a catalog: add only those you trust.</p>
         <div className="rows" style={{ maxHeight: "50vh", overflow: "auto" }}>{sources.map((x) => <div className="row" key={x.id}><input type="checkbox" aria-label={`Use ${x.name}`} checked={x.enabled} disabled={busy} onChange={(e) => void change("set", x.id, e.target.checked)} /><div className="grow"><b>{x.name}</b><p className="dim small cut" title={x.url}>{x.url}</p><p className="dim small">{x.enabled ? `${x.count} ${x.count === 1 ? "app" : "apps"}${x.links ? `, ${x.links} linked ${x.links === 1 ? "project" : "projects"}` : ""}${x.fetchedAt ? `, read ${new Date(x.fetchedAt).toLocaleString()}` : ""}` : "Off"}</p>{x.error && x.enabled && <p className="small" style={{ color: "var(--warn)" }}>{x.fetchedAt ? "Using the last copy" : "Not available"}: {x.error}</p>}</div>{!x.builtin && <button className="btn danger" disabled={busy} onClick={() => void change("remove", x.id)}>Remove</button>}</div>)}</div>
@@ -1204,7 +1217,7 @@ function App() {
     {s.status && !s.status.cable && s.usb.phase === "ready" && !s.connecting && <div className="note split" style={{ margin: "12px 20px 0" }}><span style={{ flex: 1 }}>A Switch 2 is connected by USB cable.</span><button className="link" onClick={() => void ui.run(() => call("connect", "usb"))}>Use the cable</button></div>}
     {st?.note && <div className="note split" style={{ margin: "12px 20px 0" }}><span>{st.note}</span>{st.cable && !st.host.startsWith("usb-") && s.usb.phase !== "ready" && <button className="link" disabled={!!s.connecting} onClick={() => void ui.run(() => call("connect", st.host))}>{s.connecting ? "Connecting…" : "Use the network"}</button>}{/SW2Transfer.*password/i.test(english(st.note)) && <button className="link" onClick={() => void ui.run(() => enterSw2Password(ui, st.host))}>Enter it</button>}</div>}
     {s.task && <div className="note split" style={{ margin: "12px 20px 0" }} role="status"><span className="cut">{s.task.what}: {s.task.detail}</span><button className="link" onClick={() => void call("taskCancel")}>Cancel</button></div>}
-    <Fence key={page}>{!st && !local ? <Connect s={s} ui={ui} /> : page === "store" ? <Store s={s} ui={ui} /> : page === "transfers" ? <Transfers s={s} ui={ui} /> : page === "log" ? <LogPage s={s} ui={ui} save={() => void exportLogs(ui)} /> : page === "credits" ? <Credits s={s} ui={ui} /> : page === "settings" ? <SettingsPage s={s} ui={ui} leave={() => void leave()} /> : page === "games" ? <Games s={s} ui={ui} /> : page === "home" ? <Home s={s} ui={ui} steps={<HelperPanel s={s} ui={ui} />} companion={<HelperSection s={s} ui={ui} showLog={() => setPage("log")} />} go={(p) => setPage(p as Page)} /> : page === "mods" ? <ModsPage s={s} ui={ui} /> : page === "cheats" ? <CheatsPage s={s} ui={ui} /> : page === "storage" ? <StoragePage s={s} ui={ui} show={reveal} /> : page === "captures" ? <Captures s={s} ui={ui} /> : page === "library" ? <Library s={s} ui={ui} reveal={reveal} /> : page === "plugins" ? <KaihenPage s={s} ui={ui} /> : page === "saves" ? <SavesPage s={s} ui={ui} /> : page === "backups" ? <Backups s={s} ui={ui} /> : <Files s={s} ui={ui} dir={dir} setDir={setDir} find={find} found={found} sent={() => setPage("transfers")} />}</Fence>
+    <Fence key={page === "library" ? "store" : page}>{!st && !local ? <Connect s={s} ui={ui} /> : page === "store" || page === "library" ? <Store s={s} ui={ui} installed={page === "library"} go={setPage} reveal={reveal} /> : page === "transfers" ? <Transfers s={s} ui={ui} /> : page === "log" ? <LogPage s={s} ui={ui} save={() => void exportLogs(ui)} /> : page === "credits" ? <Credits s={s} ui={ui} /> : page === "settings" ? <SettingsPage s={s} ui={ui} leave={() => void leave()} /> : page === "games" ? <Games s={s} ui={ui} /> : page === "home" ? <Home s={s} ui={ui} steps={<HelperPanel s={s} ui={ui} />} companion={<HelperSection s={s} ui={ui} showLog={() => setPage("log")} />} go={(p) => setPage(p as Page)} /> : page === "mods" ? <ModsPage s={s} ui={ui} /> : page === "cheats" ? <CheatsPage s={s} ui={ui} /> : page === "storage" ? <StoragePage s={s} ui={ui} show={reveal} /> : page === "captures" ? <Captures s={s} ui={ui} /> : page === "plugins" ? <KaihenPage s={s} ui={ui} /> : page === "saves" ? <SavesPage s={s} ui={ui} /> : page === "backups" ? <Backups s={s} ui={ui} /> : <Files s={s} ui={ui} dir={dir} setDir={setDir} find={find} found={found} sent={() => setPage("transfers")} />}</Fence>
   </main>
     {over === "palette" && <Palette commands={commands()} close={() => setOver(null)} />}{over === "keys" && <Shortcuts close={() => setOver(null)} />}
     {ask && <AskDialog key={ask.ask.title} ask={ask.ask} end={ask.end} />}

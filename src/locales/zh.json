@@ -214,7 +214,6 @@
  "Open nx2upload Companion from the homebrew menu and leave it on the screen. Then {0} can start from here.": "请从自制软件菜单打开 nx2upload Companion，并让它留在屏幕上。之后就能从这里启动 {0}。",
  "Version": "版本",
  "Made for": "适用机型",
- "View files": "显示文件",
  "Delete {0}": "删除 {0}",
  "Switch 2": "Switch 2",
  "Built for Switch 1. It can crash a Switch 2.": "为 Switch 1 制作，可能导致 Switch 2 崩溃。",
@@ -389,8 +388,6 @@
  "Store": "商店",
  "Working": "正在处理",
  "Store sources": "商店来源",
- "Search 1 installed app": "搜索 1 个已安装的应用",
- "Search {0} installed apps": "搜索 {0} 个已安装的应用",
  "Update {0}": "更新 {0}",
  "all {0} apps": "全部 {0} 个应用",
  "{0} apps.{1}{2}{3}": "{0} 个应用。{1}{2}{3}",
@@ -413,9 +410,6 @@
  "Loading the catalogs…": "正在加载目录…",
  "No app matches.": "没有匹配的应用。",
  "Connect to a console to see its apps.": "连接主机后即可查看其应用。",
- "Reading the SD card…": "正在读取 SD 卡…",
- "No homebrew found in /switch.": "在 /switch 中没有找到自制软件。",
- "No installed app matches.": "没有匹配的已安装应用。",
  "Everything is merged into one store with one entry per GitHub repository. Anyone can run a catalog: add only those you trust.": "所有内容合并为一个商店，每个 GitHub 仓库一个条目。任何人都可以运营目录：请只添加你信任的目录。",
  "Use {0}": "使用 {0}",
  ", {0} linked {1}": "，{0} 个关联{1}",
@@ -1627,5 +1621,7 @@
  "Show": "显示",
  "All": "全部",
  "Updates Pending": "待更新",
- "Everything is up to date.": "全部都是最新版本。"
+ "Everything is up to date.": "全部都是最新版本。",
+ "View files of {0}": "查看 {0} 的文件",
+ "Launch {0}": "启动 {0}"
 }

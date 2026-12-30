@@ -79,6 +79,7 @@ The app "nx2upload Companion" in the homebrew menu.
 - Live log of the helper, Companion, KaiCheat, kaiHEN's plugins, played games and this app, on the Log page
 - Plays clips from the card and the console while it reads them, without copying them first
 - Deletes apps with undo
+- Apps in the menu opens the Store at Installed: everything on the card, with updates, status, Launch, files and the trash. The filters lead from one to the other and keep the search
 - The same Apps page on the console: icons, versions, sizes, sorting, Launch, Files, Delete and the trash
 - Collects and checks dumps, or receives them straight from KaiDump (made with KaiDump)
 - Mods: add from an archive or folder, on and off per game, conflicts, undo. Shared with KaiMods

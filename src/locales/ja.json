@@ -214,7 +214,6 @@
  "Open nx2upload Companion from the homebrew menu and leave it on the screen. Then {0} can start from here.": "Homebrewメニューからnx2upload Companionを開き、画面に出したままにしてください。そうすると{0}をここから起動できます。",
  "Version": "バージョン",
  "Made for": "対応機種",
- "View files": "ファイルを表示",
  "Delete {0}": "{0}を削除",
  "Switch 2": "Switch 2",
  "Built for Switch 1. It can crash a Switch 2.": "Switch 1用です。Switch 2を強制終了させることがあります。",
@@ -389,8 +388,6 @@
  "Store": "ストア",
  "Working": "作業中",
  "Store sources": "ストアのソース",
- "Search 1 installed app": "インストール済みアプリ1個を検索",
- "Search {0} installed apps": "インストール済みアプリ{0}個を検索",
  "Update {0}": "{0}をアップデート",
  "all {0} apps": "{0}個のアプリすべて",
  "{0} apps.{1}{2}{3}": "アプリ{0}個。{1}{2}{3}",
@@ -413,9 +410,6 @@
  "Loading the catalogs…": "カタログを読み込んでいます…",
  "No app matches.": "一致するアプリがありません。",
  "Connect to a console to see its apps.": "本体のアプリを見るには接続してください。",
- "Reading the SD card…": "SDカードを読み込んでいます…",
- "No homebrew found in /switch.": "/switchにHomebrewがありません。",
- "No installed app matches.": "一致するインストール済みアプリがありません。",
  "Everything is merged into one store with one entry per GitHub repository. Anyone can run a catalog: add only those you trust.": "すべてを1つのストアにまとめ、GitHubリポジトリごとに1件表示します。カタログは誰でも運営できます。信頼できるものだけを追加してください。",
  "Use {0}": "{0}を使う",
  ", {0} linked {1}": "、リンクされた{1}{0}個",
@@ -1627,5 +1621,7 @@
  "Show": "表示",
  "All": "すべて",
  "Updates Pending": "アップデート待ち",
- "Everything is up to date.": "すべて最新です。"
+ "Everything is up to date.": "すべて最新です。",
+ "View files of {0}": "{0} のファイルを表示",
+ "Launch {0}": "{0} を起動"
 }

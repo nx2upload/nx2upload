@@ -214,7 +214,6 @@
  "Open nx2upload Companion from the homebrew menu and leave it on the screen. Then {0} can start from here.": "Abre nx2upload Companion desde el menú homebrew y déjalo en pantalla. Entonces {0} podrá abrirse desde aquí.",
  "Version": "Versión",
  "Made for": "Hecho para",
- "View files": "Ver archivos",
  "Delete {0}": "Borrar {0}",
  "Switch 2": "Switch 2",
  "Built for Switch 1. It can crash a Switch 2.": "Creado para Switch 1. Puede bloquear una Switch 2.",
@@ -389,8 +388,6 @@
  "Store": "Tienda",
  "Working": "Trabajando",
  "Store sources": "Fuentes de la tienda",
- "Search 1 installed app": "Buscar en 1 app instalada",
- "Search {0} installed apps": "Buscar en {0} apps instaladas",
  "Update {0}": "Actualizar {0}",
  "all {0} apps": "las {0} apps",
  "{0} apps.{1}{2}{3}": "{0} apps.{1}{2}{3}",
@@ -413,9 +410,6 @@
  "Loading the catalogs…": "Cargando los catálogos…",
  "No app matches.": "Ninguna app coincide.",
  "Connect to a console to see its apps.": "Conecta con una consola para ver sus apps.",
- "Reading the SD card…": "Leyendo la tarjeta SD…",
- "No homebrew found in /switch.": "No hay homebrew en /switch.",
- "No installed app matches.": "Ninguna app instalada coincide.",
  "Everything is merged into one store with one entry per GitHub repository. Anyone can run a catalog: add only those you trust.": "Todo se une en una sola tienda con una entrada por repositorio de GitHub. Cualquiera puede llevar un catálogo: añade solo los que sean de confianza.",
  "Use {0}": "Usar {0}",
  ", {0} linked {1}": ", {0} {1}",
@@ -1627,5 +1621,7 @@
  "Show": "Mostrar",
  "All": "Todas",
  "Updates Pending": "Actualizaciones pendientes",
- "Everything is up to date.": "Todo está actualizado."
+ "Everything is up to date.": "Todo está actualizado.",
+ "View files of {0}": "Ver los archivos de {0}",
+ "Launch {0}": "Abrir {0}"
 }

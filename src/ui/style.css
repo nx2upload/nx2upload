@@ -125,7 +125,7 @@ input[type=password] { background: var(--panel); border: 1px solid var(--line); 
 .acts > * { grid-row: 1; width: 100%; padding-left: 0; padding-right: 0; justify-content: center; } .acts > [aria-label^="Start order"] { grid-column: -3; } .acts > .danger { grid-column: -2; } .acts.live > [aria-label^="Restart"] { grid-column: 1; } .acts.live > .btn:not(.only) { grid-column: 2; }
 .stack > section { min-width: 0; }
 .pickrow { width: 100%; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; } .pickrow:hover { background: var(--side); } .inner { padding-left: 60px; background: var(--side); } .pad { padding: 10px 14px; }
-.wrap { flex-wrap: wrap; } .filters { margin-bottom: 12px; } .views { margin-left: auto; }
+.wrap { flex-wrap: wrap; } .filters { margin-bottom: 12px; } .filters .search { min-width: 200px; } .views { margin-left: auto; }
 .btn.filter[aria-pressed=true] { background: var(--soft); color: var(--accent-text); border-color: var(--accent); }
 /* Games, Apps, Saves and Store (shelf.tsx) */
 .hush { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .sum { margin-bottom: 10px; }
