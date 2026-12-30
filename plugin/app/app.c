@@ -36,7 +36,8 @@ static const uint32_t THEMES[2][COLORS] = {
     {RGB(244, 245, 246), RGB(236, 238, 240), RGB(255, 255, 255), RGB(246, 227, 223), RGB(217, 220, 223), RGB(27, 30, 33), RGB(93, 101, 109),
      RGB(191, 70, 50), RGB(166, 58, 40), RGB(255, 255, 255), RGB(28, 110, 58), RGB(133, 83, 0), RGB(168, 18, 63)},
 };
-static int g_light; // 1: the console's theme is the white one
+static int g_light; // 1: the colours are the light ones
+static int g_theme; // 0: the console's theme, 1: light, 2: dark
 #define BG THEMES[g_light][C_BG]
 #define SIDE THEMES[g_light][C_SIDE]
 #define CARD THEMES[g_light][C_CARD]
@@ -53,7 +54,7 @@ static int g_light; // 1: the console's theme is the white one
 
 enum { P_HOME, P_GAMES, P_APPS, P_STORE, P_PLUGINS, P_LOG, PAGES }; // the icons in icons.h have the same order
 static const char *const TITLES[PAGES] = {"Home", "Games", "Apps", "Store", "kaiHEN", "Log"};
-enum { R_HELPER = 1, R_AUTO, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL, R_SAVE, R_STORE };
+enum { R_HELPER = 1, R_AUTO, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL, R_SAVE, R_STORE, R_THEME };
 typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size, id; int64_t when, made; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
 #define ROWS_MAX 1024
 static row g_rows[ROWS_MAX];
@@ -424,6 +425,21 @@ static void home_files(void) { // read when the page opens and after each action
     if (v) { snprintf(g_ver, sizeof g_ver, "%s", v + 11); g_ver[strcspn(g_ver, "\"")] = '\0'; }
     free(j);
 }
+#define THEME_FILE CONFIG "/theme" // "light" or "dark"; not there: the console's theme
+static const char *const THEME_NAMES[] = {"", "light", "dark"};
+static void theme_read(void) {
+    char *t = slurp(THEME_FILE, 16, NULL);
+    for (int i = 1; t && i < 3; i++) if (!strncmp(t, THEME_NAMES[i], strlen(THEME_NAMES[i]))) g_theme = i;
+    free(t);
+}
+// Follows the choice on Home, or the console's theme, also when that changes while this app is open. The rows keep the colour of their mark.
+static void theme(void) {
+    int now = g_theme ? g_theme == 1 : sys_light();
+    if (now == g_light) return;
+    for (int i = 0; i < g_count; i++) for (int c = 0; c < COLORS; c++) if (g_rows[i].tone == THEMES[g_light][c]) { g_rows[i].tone = THEMES[now][c]; break; }
+    g_light = now;
+    g_dirty = true;
+}
 static void home_rows(void) {
     char t[200];
     g_count = 0;
@@ -444,6 +460,7 @@ static void home_rows(void) {
         if ((r = add(R_HELPER, -1, "Helper", t))) { if (!up) snprintf(r->button, sizeof r->button, "Start"); r->act = up; r->tone = up ? GOOD : WARN; }
         add(R_AUTO, g_auto, "Start with kaiHEN", g_auto ? "The helper starts each time kaiHEN does" : "Start it here when you need it");
     }
+    if ((r = add(R_THEME, -1, "Theme", g_theme == 1 ? "Light" : g_theme ? "Dark" : "Same as Console"))) snprintf(r->button, sizeof r->button, "Change");
 }
 static int by_title(const void *a, const void *b) { return strcasecmp(((const row *)a)->title, ((const row *)b)->title); }
 
@@ -1656,6 +1673,14 @@ static void press(row *r) {
         break;
     case R_AUTO: act(D_AUTO, HELPER); break;
     case R_INSTALL: offer(); break;
+    case R_THEME:
+        g_theme = (g_theme + 1) % 3;
+        note("theme: %s", g_theme ? THEME_NAMES[g_theme] : "the console's");
+        theme();
+        home_rows();
+        g_dirty = true;
+        if (g_theme ? !put_file(THEME_FILE, THEME_NAMES[g_theme], strlen(THEME_NAMES[g_theme])) : remove(full(THEME_FILE)) && errno != ENOENT) tell("This could not be saved", "The theme stays until this app closes. The SD card may be full.");
+        break;
     case R_OVERLAY: {
         make_home();
         FILE *f = is_file(OVERLAY) ? NULL : fopen(full(OVERLAY), "wb");
@@ -1902,15 +1927,8 @@ static bool own_changed(void) {
     struct stat s;
     return g_own.st_size && !stat(full(OWN), &s) && s.st_size && (s.st_size != g_own.st_size || s.st_mtime != g_own.st_mtime);
 }
-// Follows the console's theme, also when it changes while this app is open. The rows keep the colour of their mark.
-static void theme(void) {
-    int now = sys_light();
-    if (now == g_light) return;
-    for (int i = 0; i < g_count; i++) for (int c = 0; c < COLORS; c++) if (g_rows[i].tone == THEMES[g_light][c]) { g_rows[i].tone = THEMES[now][c]; break; }
-    g_light = now;
-    g_dirty = true;
-}
 void app_start(void) {
+    theme_read();
     theme();
     updates_repair();
     if (stat(full(OWN), &g_own)) memset(&g_own, 0, sizeof g_own);

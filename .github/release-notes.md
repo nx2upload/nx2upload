@@ -5,7 +5,7 @@
 - **Automatic save backups:** while the console is connected, every save that changed is copied to your computer, also those of nx2-flow and BreRun. The newest 10 automatic copies of each save stay.
 - **Storage page:** see what fills your SD card as rings and as a list, go into folders, and clean up.
 - **Preview in Files:** pictures and text files show beside the columns when you select them.
-- **Companion in light or dark:** it follows the theme in the console's System Settings.
+- **Companion in light or dark:** it follows the theme in the console's System Settings, or what you choose under **Theme** on its Home page.
 - **Home** shows the games you played last, your latest captures, and whether every save is backed up.
 
 ## Changes and clean-up

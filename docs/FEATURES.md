@@ -14,7 +14,7 @@
 
 ### On the console
 The app "nx2upload Companion" in the homebrew menu.
-- Light or dark, as the console's own theme, also when that changes while it is open
+- Light or dark, as the console's own theme, also when that changes while it is open. Theme on Home sets it to always light or always dark
 - Shows the console's address, whether a computer is connected, and the running transfer with speed and time left
 - Starts the helper when it opens. Stops and restarts it, and sets whether it starts with kaiHEN. Works in airplane mode
 - Reloads kaiHEN without a restart of the console
