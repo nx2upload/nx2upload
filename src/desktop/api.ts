@@ -33,7 +33,7 @@ import { sameContent, Usage, usage } from "../core/usage.js";
 import { CardTransport } from "../transport/card.js";
 import { watched } from "../transport/watched.js";
 import { findNetLoaders, sendByNetLoader } from "../transport/netloader.js";
-import { folderOf, inFolder, movedPath, oneFolder } from "../core/folder.js";
+import { folderOf, foldersFor, inFolder, movedPath, oneFolder } from "../core/folder.js";
 import { controlPlugin, deletePlugin, setFast, allowSsh, pairSsh, HelperBundle, helperMissing, HelperState, helperState, installHelper, installPlugins, listPlugins, NewPlugin, PluginAction, readBundle, readPlugins, packCard, removeHelper, restorePlugin, rollBackHelper, stopSsh, setPlugin } from "../core/plugins.js";
 import { Conflict, Job, Preview, TransferQueue } from "../core/queue.js";
 import { Session, SessionStatus, DEFAULT_PORTS, parseAddress } from "../core/session.js";
@@ -91,13 +91,26 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
   keepNames(shell.dataDir, shell.shrinkPicture);
   const settingsStore = new JsonStore<Partial<Settings>>(shell.dataDir, "settings.json", {});
   const consoleStore = new JsonStore<ConsoleProfile[]>(shell.dataDir, "consoles.json", []);
-  const kept = settingsStore.load(), folders = oneFolder(kept, shell);
-  if (folders.moved.length || folders.failed.length) log("one folder on this computer", { moved: folders.moved.length, failed: folders.failed });
+  const kept = settingsStore.load(), folders = foldersFor(kept, shell);
   let settings: Settings = {
     sshKeyPath: join(shell.home, ".ssh", "id_ed25519"), prefer: "auto", ftpReadBack: true, retries: 4, showTemp: false, backupSaves: true, stayAwake: true, agent: false, autoUpdate: true, updateIgnored: "",
-    libraryFolders: DEFAULT_FOLDERS, theme: "system", ...kept, downloadDir: folders.downloadDir, backupDir: folders.backupDir,
+    libraryFolders: DEFAULT_FOLDERS, theme: "system", ...kept, ...folders,
   };
-  if (folders.moved.length) settingsStore.save(settings);
+  /** Up to 0.1.3 the two folders were elsewhere. They move when the window is there, because macOS may first ask the
+   *  user about Documents. What needs the folders, a console first of all, waits for the end of it. */
+  let foldersReady: () => void = () => {};
+  const ready = new Promise<void>((r) => (foldersReady = r));
+  let moving = false;
+  const moveFolders = async (): Promise<void> => {
+    if (moving) return;
+    moving = true;
+    try {
+      const f = await oneFolder(kept, shell);
+      if (f.moved.length || f.failed.length) log("one folder on this computer", { moved: f.moved.length, failed: f.failed });
+      settings = { ...settings, downloadDir: f.downloadDir, backupDir: f.backupDir };
+      if (f.moved.length) { settingsStore.save(settings); queue.relocate((p) => movedPath(p, f.moved)); }
+    } catch (e) { log("the folders were not moved", errorOf(e)); } finally { foldersReady(); changed(); }
+  };
   const consoles = consoleStore.load(), UNNAMED = ["Switch 2", "Switch 2 by USB"];
   for (const c of consoles) if (c.name === c.host) c.name = UNNAMED[0];
   const hideConsoles = (): void => hide(consoles.map((c) => c.name).filter((n) => !UNNAMED.includes(n)), "<console>");
@@ -107,7 +120,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     hide(files.map((f) => /\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d (.+)\.zip$/.exec(basename(f))?.[1]).filter((n) => n !== "shared"), "<user>");
   };
   hideConsoles();
-  void hideUsers().then(cleanLogs).catch((e: Error) => log("the old logs were not cleaned", errorOf(e)));
+  void ready.then(hideUsers).then(cleanLogs).catch((e: Error) => log("the old logs were not cleaned", errorOf(e)));
   let session: Session | null = null;
   let status: SessionStatus | null = null;
   let connecting: string | null = null;
@@ -120,7 +133,6 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
   const need = (): Session => { if (!session) throw new Error("Connect to a console first."); return session; };
   let live: { host: string; t: Transport } | null = null;
   const jobStore = new JsonStore<Job[]>(shell.dataDir, "queue.json", []);
-  if (folders.moved.length) jobStore.save(jobStore.load().map((j) => ({ ...j, local: movedPath(j.local, folders.moved) })));
   const queue = new TransferQueue({
     transport: async (host, via) => {
       if (via === "kaidump") { if (!live?.t.alive || live.host !== host) { await live?.t.close(); live = { host, t: (await connectKaiDump(host, shell.kaidumpPort)).t }; } return live.t; }
@@ -495,6 +507,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       // From a cable that was pulled out to the network: the page stays, and the old connection ends only when the new one works.
       const stay = !link && session?.cable && session.profile.host === host ? session : null;
       try {
+        await ready;
         if (stay) await onNetwork(stay.profile);
         await drop();
         const known = consoles.find((c) => c.host === host);
@@ -1111,8 +1124,8 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     // ---- backups ----
     backupSources: async () => { const have = await backup.availableSources(await tx()); return backup.SOURCES.map((s) => ({ ...s, available: have.includes(s.id) })); },
     backupStart: async (ids: unknown) => backup.startBackup(queue, await tx(), need().profile.host, settings.backupDir, strs(ids, "choice")),
-    backups: async () => backup.listBackups(settings.backupDir),
-    backupItems: async () => { const l = await backup.listItems(settings.backupDir); hide(l.flatMap((i) => (i.user ? [i.user] : [])), "<user>"); return l; },
+    backups: async () => { await ready; return backup.listBackups(settings.backupDir); },
+    backupItems: async () => { await ready; const l = await backup.listItems(settings.backupDir); hide(l.flatMap((i) => (i.user ? [i.user] : [])), "<user>"); return l; },
     /** One version of one thing. "sent": its files are in the transfers now. */
     backupItemRestore: async (key: unknown, id: unknown): Promise<"sent" | "done"> => {
       const { item, version } = await backup.pickVersion(settings.backupDir, str(key, "item"), str(id, "version")), host = need().profile.host;
@@ -1137,6 +1150,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
 
     // ---- settings ----
     saveSettings: async (patch: Partial<Settings> & { /** Holds downloads and backups. */ folder?: string }) => {
+      await ready;
       const n = { ...settings };
       if (patch.folder !== undefined) { if (!isAbsolute(str(patch.folder, "folder"))) throw new Error("Use a full path."); Object.assign(n, inFolder(patch.folder)); }
       for (const k of ["downloadDir", "backupDir", "sshKeyPath"] as const) if (patch[k] !== undefined) { if (!isAbsolute(str(patch[k], k))) throw new Error("Use a full path."); n[k] = patch[k]!; }
@@ -1156,10 +1170,10 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       if (door !== null) await agentSwitch(door);
       changed();
     },
-    open: async (what: unknown) => shell.openPath(what === "logs" ? shell.logDir : what === "backups" ? settings.backupDir : what === "saves" ? await mkdir(savesRoot(settings.backupDir), { recursive: true }).then(() => savesRoot(settings.backupDir)) : what === "dumps" ? dumpDir() : settings.downloadDir),
+    open: async (what: unknown) => { if (what !== "logs") await ready; return shell.openPath(what === "logs" ? shell.logDir : what === "backups" ? settings.backupDir : what === "saves" ? await mkdir(savesRoot(settings.backupDir), { recursive: true }).then(() => savesRoot(settings.backupDir)) : what === "dumps" ? dumpDir() : settings.downloadDir); },
     joinPath: async (d: unknown, n: unknown) => { const p = joinSd(str(d, "folder"), str(n, "name")); assertSdPath(p); if (String(n).includes("/")) throw new Error("A name cannot contain /."); return p; },
   };
   const busy = (): boolean => !queue.idle || !!kaihen.job || !!mods.job || !!task;
-  return { api, refresh, startUsb: () => { if (shell.cable) usb = new UsbTunnel(shell.cable(), usbChanged); }, watchUpdates: () => updater.start(() => settings.autoUpdate), clip: (url: string, range: string | null) => clips.answer(url, range), replacing: () => !!kaihen.job || !!mods.job, poll: () => void saves(false).catch(() => {}), busy, canPoll: () => !!session && (queue.idle || status?.kind !== "s2xfer"), async shutdown() { updater.end(); usb?.close(); quit.abort(); await agent.stop(); await rm(dragRoot, { recursive: true, force: true }).catch(() => {}); await live?.t.close(); if (!queue.idle) queue.pauseAll(); await drop(); } };
+  return { api, refresh, moveFolders, startUsb: () => { if (shell.cable) usb = new UsbTunnel(shell.cable(), usbChanged); }, watchUpdates: () => updater.start(() => settings.autoUpdate), clip: (url: string, range: string | null) => clips.answer(url, range), replacing: () => !!kaihen.job || !!mods.job, poll: () => void saves(false).catch(() => {}), busy, canPoll: () => !!session && (queue.idle || status?.kind !== "s2xfer"), async shutdown() { updater.end(); usb?.close(); quit.abort(); await agent.stop(); await rm(dragRoot, { recursive: true, force: true }).catch(() => {}); await live?.t.close(); if (!queue.idle) queue.pauseAll(); await drop(); } };
 }
 export type Api = ReturnType<typeof createApi>["api"];

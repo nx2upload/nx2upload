@@ -119,6 +119,9 @@ function start(): void {
   // No Reload: it would throw away what is open. The page handles that shortcut as Refresh.
   Menu.setApplicationMenu(process.platform === "darwin" ? Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { label: "View", submenu: [{ role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "togglefullscreen" }] }, { role: "windowMenu" }]) : null);
   open();
+  // After the page: a question of macOS about the folders must not hold up the window.
+  win!.webContents.once("did-finish-load", () => void core.moveFolders());
+  setTimeout(() => void core.moveFolders(), 15_000).unref(); // also when the page is slow
   core.startUsb();
   if (app.isPackaged) core.watchUpdates();
   app.on("activate", () => { if (!win || win.isDestroyed()) open(); });

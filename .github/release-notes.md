@@ -1,6 +1,17 @@
 ## New features
 
 - [DESKTOP] **Small updates.** From this version on, most updates of the Mac app and of the installed Windows app load about 4 MB instead of 125 MB. An update that brings a new Electron is still a large one, and so is this one.
+- [DESKTOP] The preview of a picture or a text fills the whole panel, and the details stay at the bottom.
+- [COMPANION] **Games look like Apps and Store:** filters, search, sort, and columns for version and size.
+
+## Changes and clean-up
+
+- [DESKTOP] "Start with kaiHEN" works with kaiHEN 1.0.0, which keeps this setting in another place. Plugins that you turned off stay off when nx2upload updates kaiHEN.
+- [COMPANION] The same for the switch on the kaiHEN page.
+
+## Bug fixes
+
+- [DESKTOP] The window opens at once on the first start after 0.1.3, also while macOS asks about the Documents folder.
 
 ## Good to know
 

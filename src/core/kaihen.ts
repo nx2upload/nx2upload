@@ -11,7 +11,8 @@ import { AbortedError, dirnameSd, EntryType, Transport } from "../transport/type
 import { downloadFile, readSmall, safeLocalName, uploadFile, writeSmall } from "./files.js";
 import type { GitHub } from "./github.js";
 import { isSwitch2Nro, readNro } from "./library.js";
-import { assertCompleteNso } from "./plugins.js";
+import { log } from "./log.js";
+import { assertCompleteNso, carryStarts } from "./plugins.js";
 import { JsonStore } from "./store.js";
 import { unzip } from "./unzip.js";
 
@@ -344,6 +345,8 @@ export class Kaihen {
       }
     } catch (e) { await t.del(STAGE, true).catch(() => {}); throw e; }
     signal.throwIfAborted();
+    const lost = await carryStarts(t); // 1.0.0 and the builds before it keep this in different places
+    if (lost.length) log("the start setting of some plugins was not noted", { lost });
     targets.sort((a, b) => rank(a) - rank(b));
     const j: Journal = { version: 1, label, targets, rec: now };
     await writeSmall(t, JOURNAL, Buffer.from(JSON.stringify(j)));

@@ -102,6 +102,8 @@ jobs:
       - run: xvfb-run -a npm run test:storage
         if: ${{ !cancelled() }}
         env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf, SHOTS: "${{ github.workspace }}/shots" }
+      - run: xvfb-run -a npm run test:first
+        if: ${{ !cancelled() }}
       - run: npm run test:updates
         if: ${{ !cancelled() }}
         env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf, SHOTS: "${{ github.workspace }}/shots" }

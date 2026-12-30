@@ -284,6 +284,8 @@ export class TransferQueue extends EventEmitter<{ change: []; finished: [Job] }>
     if (j.state === "waiting") { this.changed(); void this.pump(); } else this.resume(id);
   }
   /** Removes a job from the list. A partial file stays, for a later resume or cleanup. */
+  /** The files on this computer have moved. */
+  relocate(to: (local: string) => string): void { for (const j of this.jobs) j.local = to(j.local); this.changed(); }
   remove(id: string): void { const j = this.find(id); if (this.running?.job === j) this.running.abort.abort(); this.jobs = this.jobs.filter((x) => x !== j); this.changed(); }
   clearFinished(): void { this.jobs = this.jobs.filter((j) => j.state !== "done" && j.state !== "skipped"); this.changed(); }
   private find(id: string): Job { const j = this.jobs.find((x) => x.id === id); if (!j) throw new Error("no such transfer"); return j; }

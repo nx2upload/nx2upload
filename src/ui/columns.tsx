@@ -53,7 +53,8 @@ export function FileCard({ c, children }: { c: Cell; children: ReactNode }) {
     return () => { live = false; clearTimeout(w); };
   }, [c.path, c.size]);
   const long = (ms: number): string => new Date(ms).toLocaleString(REGION, { dateStyle: "full", timeStyle: "short" });
-  return <div className="column about-file">{seen && "picture" in seen ? <img className="look" src={seen.picture} alt="" onError={() => setSeen(null)} /> : seen && seen.text.trim() ? <pre className="look sel">{seen.text}{seen.more && "\n…"}</pre> : <span className="big"><Icon n={fileIcon(c.name)} size={30} /></span>}<div><b className="name sel">{c.name}</b><p className="dim num">{size(c.size)}</p></div>
+  return <div className="column about-file"><div className="show">{seen && "picture" in seen ? <img className="look" src={seen.picture} alt="" onError={() => setSeen(null)} /> : seen && seen.text.trim() ? <pre className="look sel">{seen.text}{seen.more && "\n…"}</pre> : <span className="big"><Icon n={fileIcon(c.name)} size={30} /></span>}</div>
+    <div className="under"><div><b className="name sel">{c.name}</b><p className="dim num">{size(c.size)}</p></div>
     {(!t || t.made || t.saved) && <section><h3>Information</h3><dl>{(!t || t.made) && <div><dt>Created</dt><dd className="sel">{t?.made ? long(t.made) : "…"}</dd></div>}{(!t || t.saved) && <div><dt>Modified</dt><dd className="sel">{t?.saved ? long(t.saved) : "…"}</dd></div>}</dl></section>}
-    <div className="inline wrap">{children}</div></div>;
+    <div className="inline wrap">{children}</div></div></div>;
 }

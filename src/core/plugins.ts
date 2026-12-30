@@ -21,6 +21,31 @@ export interface PluginInfo {
 export interface PluginList { plugins: PluginInfo[]; statusText: string; /** Why plugins cannot be started and stopped now, or null when they can. */ noControl: string | null }
 
 type Toolbox = Record<string, unknown>;
+/** Whether kaiHEN reads flags/manual.flag. Up to the builds of December 2026, whose versions are dates, the plugin's
+ *  toolbox.json said if it starts with kaiHEN ("auto_start"). From 1.0.0 on this file does, and auto_start is ignored. */
+async function flagRule(t: Transport): Promise<boolean> {
+  const p = "/kaihen/system.json";
+  if ((await t.stat(p)).type !== EntryType.File) return false; // older builds have no such file
+  try { const v = String((JSON.parse((await readSmall(t, p, 65536)).toString("utf8")) as { version?: unknown }).version ?? "0"), d = /^\d{8}(?!\d)/.exec(v); return v !== "0" && (!d || Number(d[0]) >= 20261229); } catch { return false; }
+}
+const flagOf = (name: string): string => `${ROOT}/${name}/flags/manual.flag`;
+const hasFlag = async (t: Transport, name: string): Promise<boolean> => (await t.stat(flagOf(name))).type === EntryType.File;
+/** Both marks are written, so that the choice survives a change of kaiHEN in either direction. */
+async function setFlag(t: Transport, name: string, start: boolean): Promise<void> {
+  if ((await hasFlag(t, name)) !== start) return;
+  if (start) await t.del(flagOf(name)); else await writeSmall(t, flagOf(name), Buffer.from("This plugin starts only by hand.\n"));
+}
+/** Before kaiHEN is replaced: what starts now is noted in the way of the other builds too. Returns the plugins that could not be noted. */
+export async function carryStarts(t: Transport): Promise<string[]> {
+  const bad: string[] = [];
+  for (const p of (await listPlugins(t)).plugins) {
+    if (p.loose) continue;
+    try {
+      if (((await readToolbox(t, p.name)).auto_start !== false) !== p.autoStart || (await hasFlag(t, p.name)) === p.autoStart) await setPlugin(t, p.name, { autoStart: p.autoStart });
+    } catch (e) { if (!t.alive) throw e; bad.push(p.name); }
+  }
+  return bad;
+}
 async function readToolbox(t: Transport, name: string): Promise<Toolbox> {
   const p = `${ROOT}/${name}/toolbox.json`;
   if ((await t.stat(p)).type !== EntryType.File) return {};
@@ -35,7 +60,7 @@ export async function listPlugins(t: Transport): Promise<PluginList> {
   const statusText = await readSmall(t, "/kaihen/plugin-status.txt", 65536).then((b) => b.toString("utf8"), () => "");
   const lines = statusText.split(/\r?\n/);
   const statusOf = (n: string): string | null => lines.find((l) => l.toLowerCase().startsWith(n.toLowerCase() + ":"))?.slice(n.length + 1).trim() ?? null;
-  const plugins: PluginInfo[] = [];
+  const plugins: PluginInfo[] = [], flags = await flagRule(t);
   for (const e of await t.list(ROOT)) {
     if (e.name.startsWith(".") || e.name === "__MACOSX") continue;
     if (e.type === EntryType.File) {
@@ -45,7 +70,7 @@ export async function listPlugins(t: Transport): Promise<PluginList> {
     const nso = (await t.list(joinSd(ROOT, e.name))).find((f) => f.name.toLowerCase() === `${e.name}.nso`.toLowerCase());
     if (!nso) continue;
     const tb = await readToolbox(t, e.name);
-    plugins.push({ name: e.name, size: nso.size, autoStart: tb.auto_start !== false, priority: typeof tb.load_priority === "number" ? tb.load_priority : 50, status: statusOf(e.name), loose: false, ...now(e.name) });
+    plugins.push({ name: e.name, size: nso.size, autoStart: flags ? !(await hasFlag(t, e.name)) : tb.auto_start !== false, priority: typeof tb.load_priority === "number" ? tb.load_priority : 50, status: statusOf(e.name), loose: false, ...now(e.name) });
   }
   // Some apps, SeedSwap for one, put a fresh copy beside the folder every time. That is the same plugin, not a second one.
   const one = plugins.filter((p) => {
@@ -91,6 +116,7 @@ export async function setPlugin(t: Transport, name: string, set: { autoStart?: b
   const json = JSON.stringify({ ...(await readToolbox(t, name)), ...(set.autoStart !== undefined && { auto_start: set.autoStart }), ...(set.priority !== undefined && { load_priority: set.priority }) }, null, 4) + "\n";
   if (Buffer.byteLength(json) > 1024) throw new Error("toolbox.json would exceed kaiHEN's 1 KiB limit");
   await writeSmall(t, joinSd(dir, "toolbox.json"), Buffer.from(json));
+  if (set.autoStart !== undefined) await setFlag(t, name, set.autoStart);
 }
 
 /** The check that kaiHEN makes before it starts a plugin. */
