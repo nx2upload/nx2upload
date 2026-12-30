@@ -3,7 +3,7 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { accessSync, constants, createWriteStream, existsSync } from "node:fs";
-import { chmod, mkdtemp, readdir, rename, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, readFile, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { Readable, Transform } from "node:stream";
@@ -11,6 +11,7 @@ import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import { errorOf, log } from "./log.js";
 import { compareVersions } from "./plugins.js";
+import { readSmall, smallMac, smallName, smallWindows } from "./small.js";
 
 const REPO = "nx2upload/nx2upload", BUNDLE = "org.nx2upload.app", EVERY = 6 * 3_600_000, WORK = ".nx2upload-update-";
 const run = promisify(execFile);
@@ -24,7 +25,7 @@ export interface UpdateState {
 /** What this copy of the app is and how it is replaced. */
 export type Copy = { kind: "mac"; app: string } | { kind: "setup"; exe: string } | { kind: "portable"; exe: string } | { kind: "appimage"; exe: string } | { kind: "other"; why: string };
 interface Asset { name: string; url: string; size: number; sha256: string }
-interface Host { version: string; arch: string; copy: Copy; fetcher: typeof fetch; changed(): void; /** Transfers or changes on the card are running. */ busy(): boolean; quit(): void }
+interface Host { version: string; arch: string; copy: Copy; /** Its Electron and packaging (small.ts); null: not known, so every update is a whole one. */ shell: string | null; fetcher: typeof fetch; changed(): void; /** Transfers or changes on the card are running. */ busy(): boolean; quit(): void; /** Tests: the new version is put in place at once and not opened. */ stay?: boolean }
 
 export function thisCopy(packaged: boolean, platform: NodeJS.Platform, exe: string, env: NodeJS.ProcessEnv): Copy {
   if (!packaged) return { kind: "other", why: "This copy runs from its source code." };
@@ -46,6 +47,11 @@ export function wanted(copy: Copy, arch: string): string | null {
     default: return null;
   }
 }
+const forMe = (exe: string): boolean => !!process.env.LOCALAPPDATA && exe.toLowerCase().startsWith(process.env.LOCALAPPDATA.toLowerCase());
+/** The end of the name of the small update that fits this copy. An installation for all users of Windows needs its installer. */
+export function wantedSmall(copy: Copy, shell: string | null): string | null {
+  return !shell ? null : copy.kind === "mac" ? smallName("mac", shell) : copy.kind === "setup" && forMe(copy.exe) ? smallName("win", shell) : null;
+}
 /** Why the folder of this copy cannot be changed, or null. */
 function blocked(copy: Copy): string | null {
   if (copy.kind === "other") return copy.why;
@@ -58,6 +64,8 @@ function blocked(copy: Copy): string | null {
 export class Updater {
   state: UpdateState = { phase: "idle", version: null, notes: "", page: `https://github.com/${REPO}/releases`, done: 0, total: 0, error: "", byHand: null };
   private asset: Asset | null = null;
+  private small: Asset | null = null;
+  private whole = false; // a small update did not work here
   private timer: NodeJS.Timeout | null = null;
   private stop: AbortController | null = null;
   constructor(private readonly host: Host) {}
@@ -86,11 +94,15 @@ export class Updater {
       const list = ((await r.json()) as Array<Record<string, unknown>>).filter((x) => x.draft === false && x.prerelease === false && /^v?\d+\.\d+\.\d+$/.test(String(x.tag_name)))
         .map((x) => ({ x, v: String(x.tag_name).replace(/^v/, "") })).filter((x) => compareVersions(x.v, this.host.version) > 0).sort((a, b) => compareVersions(b.v, a.v));
       if (this.working && this.state.phase !== "checking") return; // an update began meanwhile
-      if (!list.length) { this.asset = null; this.set({ phase: "current", version: null, notes: "", error: "" }); return; }
+      if (!list.length) { this.asset = this.small = null; this.set({ phase: "current", version: null, notes: "", error: "" }); return; }
       const top = list[0], end = wanted(this.host.copy, this.host.arch), prefix = `https://github.com/${REPO}/releases/download/`;
-      const a = end === null ? undefined : (Array.isArray(top.x.assets) ? (top.x.assets as Array<Record<string, unknown>>) : []).find((f) => String(f.name).endsWith(end));
-      const sha = /^sha256:([0-9a-f]{64})$/.exec(String(a?.digest))?.[1], url = String(a?.browser_download_url);
-      this.asset = a && sha && url.startsWith(prefix) ? { name: basename(String(a.name)), url, size: Number(a.size) || 0, sha256: sha } : null;
+      const pick = (end: string | null): Asset | null => {
+        const a = end === null ? undefined : (Array.isArray(top.x.assets) ? (top.x.assets as Array<Record<string, unknown>>) : []).find((f) => String(f.name).endsWith(end));
+        const sha = /^sha256:([0-9a-f]{64})$/.exec(String(a?.digest))?.[1], url = String(a?.browser_download_url);
+        return a && sha && url.startsWith(prefix) ? { name: basename(String(a.name)), url, size: Number(a.size) || 0, sha256: sha } : null;
+      };
+      this.asset = pick(end);
+      this.small = pick(wantedSmall(this.host.copy, this.host.shell));
       const notes = list.map(({ x, v }) => `${list.length > 1 ? `# ${v}\n\n` : ""}${String(x.body ?? "").slice(0, 20_000).trim()}`).join("\n\n");
       this.set({ phase: "available", version: top.v, notes, page: `https://github.com/${REPO}/releases/tag/${encodeURIComponent(String(top.x.tag_name))}`, error: "",
         byHand: blocked(this.host.copy) ?? (this.asset ? null : "This release has no file for this computer yet.") });
@@ -111,6 +123,14 @@ export class Updater {
     const target = copy.kind === "mac" ? copy.app : copy.exe;
     let dir = "";
     this.stop = new AbortController();
+    if (this.small && !this.whole) {
+      try { await this.installSmall(this.small, copy, version, wait); this.host.quit(); return; }
+      catch (e) {
+        log("the small update did not work", errorOf(e));
+        if (this.stop.signal.aborted || this.host.busy()) { this.set({ phase: "failed", error: `${this.stop.signal.aborted ? "The update was cancelled." : `The update failed. ${(e as Error).message}`} This copy was not changed.` }); return; }
+        this.whole = true;
+      }
+    }
     this.set({ phase: "downloading", done: 0, total: a.size, error: "" });
     try {
       // Next to the app, so that putting it in place is a rename. The Windows installer runs from the temporary folder.
@@ -122,7 +142,7 @@ export class Updater {
       log("update: downloaded and checked", { version, file: a.name });
       if (copy.kind === "setup") {
         // An installation for this user only needs no questions. One for all users shows the installer, because Windows asks for an administrator.
-        const mine = !!process.env.LOCALAPPDATA && target.toLowerCase().startsWith(process.env.LOCALAPPDATA.toLowerCase());
+        const mine = forMe(target);
         await started(spawn(file, mine ? ["--updated", "/S", "--force-run"] : ["--updated"], { detached: true, stdio: "ignore" }));
       } else {
         const fresh = copy.kind === "mac" ? await unpackMac(file, dir, version) : file;
@@ -136,6 +156,27 @@ export class Updater {
       if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {});
       this.set({ phase: "failed", error: `${this.stop.signal.aborted ? "The update was cancelled." : `The update failed. ${(e as Error).message}`} This copy was not changed.` });
     }
+  }
+  /** Only this app's own files. When anything is not as expected, this copy stays as it is and the whole download follows. */
+  private async installSmall(a: Asset, copy: Copy, version: string, wait: () => void): Promise<void> {
+    if (copy.kind !== "mac" && copy.kind !== "setup") throw new Error("This kind of copy has no small updates.");
+    const target = copy.kind === "mac" ? copy.app : copy.exe;
+    this.set({ phase: "downloading", done: 0, total: a.size, error: "" });
+    const dir = await mkdtemp(join(dirname(target), WORK));
+    try {
+      const file = join(dir, a.name);
+      if ((await this.download(a, file)) !== a.sha256) throw new Error("The download does not match its checksum.");
+      wait();
+      this.set({ phase: "installing" });
+      const s = await readSmall(await readFile(file), version, this.host.shell!);
+      log("small update: downloaded and checked", { version, file: a.name, bytes: a.size });
+      if (copy.kind === "setup") { await (this.host.stay ? smallWindows(target, s, dir, 0, false) : smallWindows(target, s, dir)); return; }
+      const fresh = await smallMac(target, s, dir);
+      wait();
+      await swap(target, fresh, join(dir, "old"));
+      if (this.host.stay) { await rm(dir, { recursive: true, force: true }); return; }
+      await reopen("mac", target, dir).catch((e) => log("update: the new version is in place, but could not be opened", errorOf(e)));
+    } catch (e) { await rm(dir, { recursive: true, force: true }).catch(() => {}); throw e; }
   }
   cancel(): void { if (this.state.phase === "downloading") this.stop?.abort(); }
 
@@ -163,8 +204,13 @@ export class Updater {
   private async tidy(): Promise<void> {
     const c = this.host.copy;
     if (c.kind === "other") return;
-    const at = c.kind === "setup" ? tmpdir() : dirname(c.kind === "mac" ? c.app : c.exe);
-    for (const n of await readdir(at).catch(() => [] as string[])) if (n.startsWith(WORK)) await rm(join(at, n), { recursive: true, force: true }).catch(() => {});
+    const own = dirname(c.kind === "mac" ? c.app : c.exe);
+    for (const at of c.kind === "setup" ? [own, tmpdir()] : [own]) for (const n of await readdir(at).catch(() => [] as string[])) {
+      if (!n.startsWith(WORK)) continue;
+      const why = await readFile(join(at, n, "failed"), "utf8").catch(() => null); // small.ts, on Windows
+      if (why !== null) { this.whole = true; log("the last small update was put back", { why: why.slice(0, 300) }); }
+      await rm(join(at, n), { recursive: true, force: true }).catch(() => {});
+    }
   }
 }
 

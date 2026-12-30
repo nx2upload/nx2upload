@@ -5,6 +5,7 @@ import { dirname, extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { explain } from "../core/explain.js";
 import { errorOf, log, logTo } from "../core/log.js";
+import { shellOf } from "../core/small.js";
 import { thisCopy } from "../core/update.js";
 import { type AppState, createApi } from "./api.js";
 import { closeUsbWindow, tcpCable, usbCable } from "./cable.js";
@@ -74,7 +75,7 @@ function start(): void {
   app.dock?.setIcon(icon); // also when packaged: macOS keeps showing an old icon after an update
   const core = createApi({
     dataDir: app.getPath("userData"), downloads: app.getPath("downloads"), documents: app.getPath("documents"), home: app.getPath("home"), version, logDir,
-    helperDir, copy: thisCopy(app.isPackaged, process.platform, process.execPath, process.env), quit: () => app.quit(),
+    helperDir, shell: shellOf(join(here, "..", "..")), copy: thisCopy(app.isPackaged, process.platform, process.execPath, process.env), quit: () => app.quit(),
     saveAs: async (name) => {
       const ext = extname(name).slice(1);
       const r = await dialog.showSaveDialog(win!, { defaultPath: join(saveDir ?? app.getPath("downloads"), name), filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }] : [] });

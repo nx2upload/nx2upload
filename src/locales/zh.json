@@ -1623,5 +1623,10 @@
  "Updates Pending": "待更新",
  "Everything is up to date.": "全部都是最新版本。",
  "View files of {0}": "查看 {0} 的文件",
- "Launch {0}": "启动 {0}"
+ "Launch {0}": "启动 {0}",
+ "The small update is for a different copy.": "这个小更新适用于其他副本。",
+ "The small update is damaged.": "小更新已损坏。",
+ "The disk did not keep the update.": "磁盘未能正确保存更新。",
+ "This copy has other files than expected.": "此副本的文件与预期不同。",
+ "This kind of copy has no small updates.": "这种副本没有小更新。"
 }

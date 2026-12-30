@@ -1623,5 +1623,10 @@
  "Updates Pending": "업데이트 대기 중",
  "Everything is up to date.": "모두 최신 상태입니다.",
  "View files of {0}": "{0}의 파일 보기",
- "Launch {0}": "{0} 실행"
+ "Launch {0}": "{0} 실행",
+ "The small update is for a different copy.": "이 작은 업데이트는 다른 복사본용입니다.",
+ "The small update is damaged.": "작은 업데이트가 손상되었습니다.",
+ "The disk did not keep the update.": "디스크에 업데이트가 제대로 저장되지 않았습니다.",
+ "This copy has other files than expected.": "이 복사본의 파일이 예상과 다릅니다.",
+ "This kind of copy has no small updates.": "이 종류의 복사본에는 작은 업데이트가 없습니다."
 }

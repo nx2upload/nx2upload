@@ -54,7 +54,7 @@ export interface Shell {
   openPath(p: string): Promise<void>;
   /** Hands files to the system's drag and drop. */ startDrag?(files: string[]): void;
   /** Opens the way to the USB cable. */ cable?(): Cable;
-  /** How this copy of the app was installed. */ copy: Copy; quit(): void;
+  /** How this copy of the app was installed. */ copy: Copy; /** Its Electron and packaging, for small updates. */ shell: string | null; quit(): void;
   /** For checks. */ agentPort?: number;
   /** For checks. */ kaidumpPort?: number; galleryPort?: number;
   openLink(url: string): Promise<void>;
@@ -181,7 +181,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     if (steps.size > queue.jobs.length + 1000) { const have = new Set(queue.jobs.map((j) => j.id)); for (const id of steps.keys()) if (!have.has(id)) steps.delete(id); }
   };
   const changed = (): void => push(state());
-  const updater = new Updater({ version: shell.version, arch: process.arch, copy: shell.copy, fetcher: (...a) => fetch(...a), changed, busy: () => busy(), quit: shell.quit });
+  const updater = new Updater({ version: shell.version, arch: process.arch, copy: shell.copy, shell: shell.shell, fetcher: (...a) => fetch(...a), changed, busy: () => busy(), quit: shell.quit });
   const store = new Homebrew({ dataDir: shell.dataDir, queue, meta: nroMeta, changed, news: () => { storeTick++; changed(); }, finished: () => lookForUpdates(), thumb: shell.shrinkPicture && ((b) => shell.shrinkPicture!(b, 64)), log }, async (host) => { if (session?.profile.host !== host) throw new Error(`not connected to ${host}`); return session.main(); });
 
   const kaihen = new Kaihen({ dataDir: shell.dataDir, backupDir: () => settings.backupDir, github: store.github, changed: () => changed() });

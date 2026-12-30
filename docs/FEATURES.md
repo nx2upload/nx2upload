@@ -39,6 +39,7 @@ The app "nx2upload Companion" in the homebrew menu.
 ### Updates of this app
 - Looks for a new version when it starts and every six hours, and shows what is new. Can be turned off in Settings
 - Updates with one click: downloads, checks the checksum, replaces itself and reopens. Settings stay
+- Small updates of about 4 MB on a Mac and for Windows installed for one user, as long as Electron stays the same. Each file is checked, and if anything is not as expected, the whole version is loaded instead
 - The Linux .deb leads to the download page instead
 
 ### Files

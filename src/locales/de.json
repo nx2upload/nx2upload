@@ -1623,5 +1623,10 @@
  "Updates Pending": "Updates ausstehend",
  "Everything is up to date.": "Alles ist aktuell.",
  "View files of {0}": "Dateien von {0} anzeigen",
- "Launch {0}": "{0} starten"
+ "Launch {0}": "{0} starten",
+ "The small update is for a different copy.": "Das kleine Update ist für eine andere Kopie.",
+ "The small update is damaged.": "Das kleine Update ist beschädigt.",
+ "The disk did not keep the update.": "Der Datenträger hat das Update nicht richtig gespeichert.",
+ "This copy has other files than expected.": "Diese Kopie hat andere Dateien als erwartet.",
+ "This kind of copy has no small updates.": "Für diese Art von Kopie gibt es keine kleinen Updates."
 }

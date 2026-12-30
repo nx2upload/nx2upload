@@ -29,6 +29,7 @@ There are no dates: this is made in spare time, and plans change. Is something m
 
 | What | Release |
 |---|---|
+| **Small updates** of the Mac app and the installed Windows app | 0.1.5 |
 | **Update apps on the console without a computer**, from nx2upload Companion | 0.1.4 |
 | **Store in nx2upload Companion**, online and offline, and the filters All, Installed and Updates Pending | 0.1.4 |
 | **Automatic backups of saves**: every save that changed is copied to the computer | 0.1.4 |

@@ -1623,5 +1623,10 @@
  "Updates Pending": "アップデート待ち",
  "Everything is up to date.": "すべて最新です。",
  "View files of {0}": "{0} のファイルを表示",
- "Launch {0}": "{0} を起動"
+ "Launch {0}": "{0} を起動",
+ "The small update is for a different copy.": "この小さい更新は別のコピー用です。",
+ "The small update is damaged.": "小さい更新が壊れています。",
+ "The disk did not keep the update.": "ディスクに更新を正しく保存できませんでした。",
+ "This copy has other files than expected.": "このコピーのファイルは想定と異なります。",
+ "This kind of copy has no small updates.": "この種類のコピーには小さい更新がありません。"
 }

@@ -1,27 +1,6 @@
 ## New features
 
-- [DESKTOP] **Automatic save backups.** While the console is connected, every save that changed is copied to your computer, also those of nx2-flow and BreRun. The newest 10 automatic copies of each save stay.
-- [DESKTOP] **Storage page.** See what fills your SD card as rings and as a list, go into folders, and clean up.
-- [DESKTOP] **Preview in Files.** Pictures and text files show beside the columns when you select them.
-- [DESKTOP] **Apps and Store in one page**, with the filters **All**, **Installed** and **Updates Pending**. Apps opens it at Installed.
-- [DESKTOP] **A fuller Home**, with the games you played last, your latest captures, and whether every save is backed up.
-- [COMPANION] **Update apps without a computer.** Open Apps and choose **Look for updates**. This needs the console online, so it asks first.
-- [COMPANION] **Store.** Search, install and update apps on the console, with the same filters. Online it loads the newest list, offline it uses the one from your computer, which then installs what you chose when it connects.
-- [COMPANION] **Light or dark.** It follows the theme in the console's System Settings, or what you choose under **Theme** on its Home page.
-- [COMPANION] **Icons on the Games page.** They come from the NUP file, or from the console when it knows the game.
-
-## Changes and clean-up
-
-- [DESKTOP] **One folder on your computer.** `nx2upload` in your home folder now holds `Downloads` and `Backups`. The app moves the old folders there by itself. A folder that you chose stays where it is.
-- [DESKTOP] **Saves** shows where each save is from, and leaves out games that have saved nothing yet.
-- [DESKTOP] **Exports of JKSV and Checkpoint** are no longer copied, because the app has its own save backups. Exports that were copied before stay on your computer.
-- [COMPANION] **Only the version number** shows in releases, without a build ID.
-
-## Bug fixes
-
-- [DESKTOP] Programs that you give access to the app (off by default) can no longer read the app's own folder on the console, as was meant. In 0.1.3 they could, including the password for SW2Transfer.
-- [DESKTOP] The app's own keys are left out of downloads again.
-- [COMPANION] Rows no longer turn red while you scroll with a finger.
+- [DESKTOP] **Small updates.** From this version on, most updates of the Mac app and of the installed Windows app load about 4 MB instead of 125 MB. An update that brings a new Electron is still a large one, and so is this one.
 
 ## Good to know
 
@@ -62,6 +41,7 @@ New here? Follow the [three steps in the README](https://github.com/nx2upload/nx
 | `…-linux-amd64.deb` | Debian and Ubuntu |
 | `…-linux-arm64.AppImage`, `…-linux-arm64.deb` | Linux on ARM computers |
 | `…-mac-arm64.zip`, `…-mac-x64.zip` | You don't need these. The Mac app uses them to update itself |
+| `…-mac-small-….br`, `…-win-small-….br` | You don't need these. The app uses them for small updates |
 | `SHA256SUMS.txt` | Checksums, to check a download |
 | Source code | For developers |
 

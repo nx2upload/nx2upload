@@ -136,6 +136,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: console-programs, path: plugin }
       - run: ${{ matrix.run }}
+      - name: Small updates, tried with this app
+        if: matrix.os != 'ubuntu-latest'
+        run: node test/small.mjs ${{ matrix.os == 'macos-latest' && 'release/mac-arm64/nx2upload.app' || 'release/win-unpacked' }}
       - name: The console's one file
         if: matrix.os == 'ubuntu-latest'
         run: cp plugin/nx2upload.nro "release/nx2upload-$(cat plugin/VERSION)-switch2-companion.nro"
@@ -146,6 +149,7 @@ jobs:
           path: |
             release/*.dmg
             release/*.zip
+            release/*.br
             release/*.exe
             release/*.AppImage
             release/*.deb

@@ -1,6 +1,6 @@
 {
   "name": "nx2upload",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "description": "Desktop app and console companion for a Switch 2 with kaiHEN: files, homebrew, mods, cheats, saves and captures.",
   "author": {
@@ -16,6 +16,7 @@
   "type": "module",
   "scripts": {
     "test:usb": "node test/usb.mjs",
+    "test:small": "node test/small.mjs",
     "test:storage": "electron --no-sandbox test/storage.mjs",
     "test:updates": "node test/updates.mjs",
     "test:saves": "node test/saves.mjs",
