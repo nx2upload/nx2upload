@@ -4,9 +4,12 @@
 <p align="center"><a href="https://github.com/nx2upload/nx2upload/releases"><b>Download</b></a> · <a href="#getting-started">Getting started</a> · <a href="#help">Help</a> · <a href="#credits"><b>Credits</b></a></p>
 
 <p align="center">
-<img src="docs/images/desktop.png" width="49%" alt="nx2upload on a computer: the Home page with the state of the console, recently played games and the latest captures">
-<img src="docs/images/companion.png" width="49%" alt="nx2upload Companion on the Switch 2: the list of installed apps">
-<br><sub>On your computer, and nx2upload Companion on the console</sub></p>
+<img src="docs/images/desktop-light.png" width="49%" alt="nx2upload on a computer, in the light theme: the Home page with the state of the console, recently played games and the latest captures">
+<img src="docs/images/desktop-dark.png" width="49%" alt="nx2upload on a computer, in the dark theme: the Home page with the state of the console, recently played games and the latest captures">
+<br><sub>On your computer, in light or dark</sub></p>
+<p align="center">
+<img src="docs/images/companion.png" width="70%" alt="nx2upload Companion on the Switch 2: the list of installed apps">
+<br><sub>nx2upload Companion on the console</sub></p>
 
 > **You need a Switch 2 that already runs [kaiHEN](https://github.com/ouncebrew/kaihen).** nx2upload does not jailbreak a console.
 
