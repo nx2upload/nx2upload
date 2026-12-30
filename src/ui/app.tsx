@@ -465,7 +465,7 @@ async function launchApp(ui: Ui, path: string, title: string, switch1 = false): 
     if (!(await ui.ask({ title: o.state === "closed" ? "Open nx2upload Companion first" : `${title} did not open`, body: o.state === "closed" ? `Open nx2upload Companion from the homebrew menu and leave it on the screen. Then ${title} can start from here.` : o.why, actions: [{ label: "Try again", value: "y", style: "main-action" }] }))) return;
   }
 }
-const APP_HEADS: Head[] = [{ label: "Version", by: "version" }, { label: "Status", by: "status" }, { label: "Made for", by: "for", down: true, wide: true }, { label: "Size", by: "size", down: true, num: true, wide: true }];
+const APP_HEADS: Head[] = [{ label: "Version", by: "version" }, { label: "Status", by: "status" }, { label: "Made for", by: "for", down: true, wide: true }, { label: "Size", by: "size", down: true, num: true, wide: "most" }];
 const metaKey = (i: LibraryItem): string => `${i.path}\n${i.size}`;
 const COMPANION = "/switch/nx2upload/nx2upload.nro";
 interface EntryActions { busy: boolean; launch(it: LibraryItem, title: string, switch1: boolean): void; reveal(p: string): void; remove(it: LibraryItem, title: string): void }

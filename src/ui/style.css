@@ -135,7 +135,7 @@ table.shelf { table-layout: auto; } .shelf th, .shelf td { padding: 7px 10px; } 
 .shelf td .icon { width: 44px; height: 44px; }
 .shelf .tile { grid-template-rows: auto 1fr auto; } .shelf .tile .about { display: grid; gap: 2px; align-content: start; } .shelf .tile .about > * { min-width: 0; } .shelf .tile .num { text-align: left; } .shelf .tile .tag { margin-left: 0; } .shelf .acting { min-height: 34px; }
 .shelf .art { display: block; width: 100%; padding: 0; border: 0; font: inherit; color: var(--dim); } .shelf button.art { cursor: pointer; } .shelf .art .icon { width: 100%; height: 100%; border-radius: 0; font-size: 40px; background: none; }
-@media (max-width: 1000px) { .shelf .wide-only { display: none; } }
+@media (max-width: 1000px) { .shelf .wide-only { display: none; } } @media (max-width: 1280px) { .shelf .most-only { display: none; } }
 th button { color: inherit; font: inherit; white-space: nowrap; } th button:hover { color: var(--text); } th[aria-sort$=ending] { color: var(--text); } .way { display: inline-block; width: 13px; text-align: right; } .sorter { gap: 2px; }
 @media (max-width: 960px) { .shelf th, .shelf td { padding: 7px 7px; } .shelf th:first-child { min-width: 140px; } .shelf td { max-width: 120px; } .shelf .way { width: 10px; } .shelf .end .btn { padding: 5px 9px; } }
 @media (max-width: 960px) { .plugins { min-width: 0 !important; } .plugins col:nth-child(3), .plugins col:nth-child(4), .plugins th:nth-child(3), .plugins th:nth-child(4), .plugins td:nth-child(3), .plugins td:nth-child(4) { display: none; } }

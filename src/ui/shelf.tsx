@@ -3,8 +3,8 @@
 import { createContext, ReactNode, useContext, useLayoutEffect, useRef } from "react";
 import { IconBtn, Search, useKept, View, ViewToggle } from "./kit.js";
 
-/** wide: left out when the window is narrow. by: what a click on it sorts by. down: that starts with the highest. */
-export interface Head { label: string; by: string; down?: boolean; num?: boolean; wide?: boolean }
+/** wide: left out when the window is narrow. "most": already when it is not wide. by: what a click on it sorts by. down: that starts with the highest. */
+export interface Head { label: string; by: string; down?: boolean; num?: boolean; wide?: boolean | "most" }
 export interface Order { by: string; up: boolean }
 export type SetOrder = (o: Order) => void;
 type Key = string | number | null | undefined;
@@ -21,7 +21,7 @@ export function SortHead({ h, order, set, className }: { h: Pick<Head, "label" |
   return <th className={className} aria-sort={on ? (order.up ? "ascending" : "descending") : "none"}><button title={`Sort by ${h.label.toLowerCase()}`} onClick={() => set(pick(h, order))}>{h.label}<span className="way" aria-hidden="true">{on ? (order.up ? "↑" : "↓") : ""}</span></button></th>;
 }
 const Shape = createContext<{ view: View; heads: Head[] }>({ view: "grid", heads: [] });
-const kind = (h?: Head): string => `${h?.num ? "num" : ""} ${h?.wide ? "wide-only" : ""}`.trim();
+const kind = (h?: Head): string => `${h?.num ? "num" : ""} ${h?.wide === "most" ? "most-only" : h?.wide ? "wide-only" : ""}`.trim();
 
 /** Stays at the top while the page scrolls. The heads of the table below it stay under it: they get its height. */
 export function Pinned({ children }: { children: ReactNode }) {
