@@ -5,24 +5,27 @@ There are no dates: this is made in spare time, and plans change. Is something m
 
 ## Planned
 
-| What | Release |
-|---|---|
-| **Open a folder**: manage a copy of your SD card on the computer, or a card in a reader, like a console | 0.2.0 |
-| **Sync that folder to the console**: one way, shows the changes first, never deletes by itself, leaves saves, captures and `/Nintendo` alone | 0.2.0 |
-| **Android app** (APK), to manage the console from a phone or tablet | Later |
-| **Web version** for Docker and home servers: open nx2upload in a browser, with a login, and send files from the server | Later |
-| USB while a game runs | Later |
-| USB on Windows without setting up a driver by hand | Later |
-| Start games from the computer. Apps can be started already | Later |
-| Signed installers, so that macOS and Windows stop warning about them | Later |
-| Full command line tool | Later |
-| More automated tests | Later |
-| More of what ps5upload can do: see [PORTING.md](PORTING.md) | Later |
+| What |
+|---|
+| **Open a folder**: manage a copy of your SD card on the computer, or a card in a reader, like a console |
+| **Sync that folder to the console**: one way, shows the changes first, never deletes by itself, leaves saves, captures and `/Nintendo` alone |
+| **Android app** (APK), to manage the console from a phone or tablet |
+| **Web version** for Docker and home servers: open nx2upload in a browser, with a login, and send files from the server |
+| USB while a game runs |
+| USB on Windows without setting up a driver by hand |
+| Start games from the computer. Apps can be started already |
+| Signed installers, so that macOS and Windows stop warning about them |
+| Full command line tool |
+| More automated tests |
+| More of what ps5upload can do: see [PORTING.md](PORTING.md) |
 
 ## Completed
 
 | What | Release |
 |---|---|
+| Faster transfers on by default | 0.1.3 |
+| Touch scrolling in nx2upload Companion | 0.1.3 |
+| One folder on the SD card for everything of this app | 0.1.3 |
 | The app in German, Spanish, Japanese, Korean and Chinese (Simplified) | 0.1.3 |
 | Files in columns with drag and drop between them, all actions as buttons | 0.1.3 |
 | **One table of saves per game**, on the console and the computer, also before a game starts: user, HOME or nx2-flow, created, last saved. The last played comes first. Delete a save, or copy one to HOME, with a backup | 0.1.3 |
