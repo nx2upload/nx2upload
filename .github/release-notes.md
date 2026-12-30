@@ -14,6 +14,7 @@
 ## Bug fixes
 
 - [DESKTOP] The window opens at once on the first start after 0.1.3, also while macOS asks about the Documents folder.
+- [COMPANION] Lists fill the page to the bottom. A gap there looked like the end of the list.
 
 ## Good to know
 

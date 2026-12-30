@@ -1405,7 +1405,8 @@ static void load(void) { // the rows of a page
     }
     if (g_sel[g_page] >= g_count) g_sel[g_page] = g_count ? g_count - 1 : 0;
 }
-static void open_page(int p) { if (p >= 0 && p < PAGES && p != g_page) { g_unseen = false; if (!g_hop) { g_find[0] = '\0'; g_typing = false; } if (g_tab.on) { g_tab.on = false; g_sel[g_page] = g_tab.was; g_top[g_page] = g_tab.top; } g_page = p; if (g_mode) g_sel[P_APPS] = g_was; g_mode = A_LIST; load(); } }
+static float g_shift; // how many pixels of its first row a list that moves is past
+static void open_page(int p) { if (p >= 0 && p < PAGES && p != g_page) { g_shift = 0; g_unseen = false; if (!g_hop) { g_find[0] = '\0'; g_typing = false; } if (g_tab.on) { g_tab.on = false; g_sel[g_page] = g_tab.was; g_top[g_page] = g_tab.top; } g_page = p; if (g_mode) g_sel[P_APPS] = g_was; g_mode = A_LIST; load(); } }
 static bool shelf(void) { return g_page == P_STORE || (g_page == P_APPS && !g_mode); } // the two pages with filters and a search
 static bool bar(void) { return shelf() || (g_page == P_GAMES && !g_tab.on); } // and the games, which look the same
 static int filter_now(void) { return g_page == P_GAMES ? g_games : g_page == P_APPS ? F_MINE : g_filter; }
@@ -1781,7 +1782,6 @@ static void press(row *r) {
 #define X0 (NAV_W + 36)
 #define W0 (SCREEN_W - X0 - 36)
 #define ROW_H 74
-static float g_shift; // how many pixels of its first row a list that moves is past
 static int list_y(void) { return g_page == P_HOME ? 296 : g_tab.on ? 164 : g_page == P_APPS ? g_mode ? 124 : 164 : g_page == P_GAMES ? 164 : g_page == P_STORE ? 138 : 96; }
 #define SORT_RECT ((rect){X0 + W0 - 296, 24, 172, 44})
 #define LOOK_RECT ((rect){X0 + W0 - 480, 24, 172, 44})
@@ -1797,9 +1797,11 @@ static bool anew(int i) { return i >= 0 && i < g_count && g_rows[i].what == R_SA
 static bool strip(int i) { return anew(i) || (i >= 0 && i < g_count && g_rows[i].what == R_OVERLAY); } // a setting of the page, below its list
 static int listed(void) { return g_count - strip(g_count - 1); }
 #define KEYS_Y 408
-static int visible(void) { return ((g_typing ? KEYS_Y : SCREEN_H - 64) - list_y() - (anew(g_count - 1) ? NEW_H : strip(g_count - 1) ? STRIP_H : 0)) / ROW_H; }
+// The height of the list. It shows the beginning of the row that follows, so that no gap looks like its end.
+static int room(void) { return (g_typing ? KEYS_Y : SCREEN_H - 64) - list_y() - (anew(g_count - 1) ? NEW_H : strip(g_count - 1) ? STRIP_H : 0); }
+static int below(void) { return g_top[g_page] + ((int)g_shift + room() + ROW_H - 1) / ROW_H; } // the first row that is out of sight
 static rect row_rect(int i) {
-    if (anew(i)) { int n = listed() < visible() ? listed() : visible(); return (rect){X0, n ? list_y() + n * ROW_H + 16 : 124, W0, 68}; }
+    if (anew(i)) { int h = listed() * ROW_H; return (rect){X0, h ? list_y() + (h < room() ? h : room()) + 16 : 124, W0, 68}; }
     return strip(i) ? (rect){X0, SCREEN_H - 64 - STRIP_H + 6, W0, STRIP_H - 6} : (rect){X0, list_y() + (i - g_top[g_page]) * ROW_H - (int)g_shift, W0, ROW_H - 8};
 }
 static rect ctl_rect(rect b, const control *c) {
@@ -1858,7 +1860,7 @@ static void draw_keys(void) {
 // list along, and the list glides on for a moment, to the start of a row.
 static float unit(void) { return g_page == P_LOG ? 21 : ROW_H; }
 static float list_pos(void) { return (float)g_top[g_page] * unit() + g_shift; }
-static float list_end(void) { int n = g_page == P_LOG ? g_log_lines - LOG_LINES : listed() - visible(); return n > 0 ? (float)n * unit() : 0; }
+static float list_end(void) { int h = g_page == P_LOG ? (g_log_lines - LOG_LINES) * 21 : listed() * ROW_H - room(); return h > 0 ? (float)h : 0; }
 static void list_to(float p) {
     if (p < 0) p = 0;
     if (p > list_end()) p = list_end();
@@ -1866,7 +1868,7 @@ static void list_to(float p) {
     g_shift = g_page == P_LOG ? 0 : p - (float)g_top[g_page] * unit();
     g_dirty = true;
     if (g_page == P_LOG || strip(g_sel[g_page])) return;
-    int first = g_top[g_page] + (g_shift > 0), last = g_top[g_page] + visible() - 1, *sel = &g_sel[g_page], was = *sel; // the chosen row stays in view
+    int first = g_top[g_page] + (g_shift > 0), last = ((int)p + room()) / ROW_H - 1, *sel = &g_sel[g_page], was = *sel; // the chosen row stays in view
     if (last >= listed()) last = listed() - 1;
     if (*sel > last) *sel = last;
     if (*sel < first) *sel = first;
@@ -1876,7 +1878,7 @@ static bool touch(sys_input *in) { // true: a tap, at in->x, in->y
     uint64_t now = sys_ms();
     float dt = (float)(now - g_finger.at);
     g_finger.at = now;
-    if (in->keys && (g_finger.held || g_finger.glide)) { g_finger.moved = true; g_finger.list = g_finger.glide = false; g_shift = 0; g_dirty = true; }
+    if (in->keys && (g_finger.held || g_finger.glide)) { g_finger.moved = true; g_finger.list = g_finger.glide = false; g_dirty = true; }
     if (in->touch && !g_finger.held) {
         g_finger.moved = g_finger.glide; // it stops a list that glides, no more
         g_finger.held = true;
@@ -2110,8 +2112,8 @@ bool app_step(sys_input in) {
     else if (step && g_sel[g_page] + step >= 0 && g_sel[g_page] + step < g_count) g_sel[g_page] += step;
     for (int i = 0; tap && i < PAGES; i++) if (in_rect(nav_rect(i), in.x, in.y)) { open_page(i); g_focus = 0; tap = false; }
     if (g_page == P_LOG) { if ((in.keys & KEY_A && !g_focus) || (tap && in_rect(EXPORT_RECT, in.x, in.y))) export_logs(); return true; }
-    int *top = &g_top[g_page], sel = g_sel[g_page], n = visible(), all = listed();
-    for (int i = 0; tap && i < g_count; i++) if (((i >= *top && i < *top + n) || strip(i)) && in_rect(row_rect(i), in.x, in.y)) {
+    int sel = g_sel[g_page];
+    for (int i = 0; tap && i < g_count; i++) if ((strip(i) || (i >= g_top[g_page] && i < below() && in.y >= list_y() && in.y < list_y() + room())) && in_rect(row_rect(i), in.x, in.y)) {
         g_sel[g_page] = sel = i;
         g_focus = 0;
         int m = controls(&g_rows[i], c);
@@ -2119,17 +2121,19 @@ bool app_step(sys_input in) {
         for (int j = 0; j < m; j++) { rect k = ctl_rect(row_rect(i), &c[j]); if (in.x >= k.x - 6 && in.x < k.x + k.w + 6) { was = g_page * ROWS_MAX + i; g_ctl = j; in.keys |= KEY_A; } }
     }
     if (was != g_page * ROWS_MAX + sel) g_ctl = -1;
-    if (sel < *top) *top = sel;
-    if (sel >= *top + n && !strip(sel)) *top = sel - n + 1;
-    if (*top > all - n) *top = all > n ? all - n : 0;
+    float pos = list_pos(), to = pos; // the chosen row is seen whole
+    if (!strip(sel) && to < (float)((sel + 1) * ROW_H - room())) to = (float)((sel + 1) * ROW_H - room());
+    if (!strip(sel) && to > (float)(sel * ROW_H)) to = (float)(sel * ROW_H);
+    if (to > list_end()) to = list_end();
+    if (to != pos) list_to(to);
     if (in.keys & KEY_A && sel < g_count) press(&g_rows[sel]);
-    else if ((g_page == P_APPS || g_page == P_STORE) && !g_finger.held && !g_finger.glide) for (int i = *top; i < g_count && i < *top + n; i++) if ((g_rows[i].what == R_APP || g_rows[i].what == R_STORE) && !g_rows[i].looked) {
+    else if ((g_page == P_APPS || g_page == P_STORE) && !g_finger.held && !g_finger.glide) for (int i = g_top[g_page]; i < g_count && i < below(); i++) if ((g_rows[i].what == R_APP || g_rows[i].what == R_STORE) && !g_rows[i].looked) {
         row *r = &g_rows[i];
         if (r->what == R_STORE && (r->icon = store_icon(&g_store[r->id], ICON))) { r->looked = true; g_dirty = true; }
         else if (r->what == R_APP || r->act) read_icon(r); else r->looked = true;
         break;
     }
-    if (g_page == P_GAMES && !g_tab.on && !g_dlg.open && !(in.keys & KEY_A) && !g_finger.held && !g_finger.glide) for (int i = *top; i < g_count && i < *top + n; i++) if (g_rows[i].what == R_GAME && !g_rows[i].looked) {
+    if (g_page == P_GAMES && !g_tab.on && !g_dlg.open && !(in.keys & KEY_A) && !g_finger.held && !g_finger.glide) for (int i = g_top[g_page]; i < g_count && i < below(); i++) if (g_rows[i].what == R_GAME && !g_rows[i].looked) {
         bool first = !g_rows[i].made;
         game_icon(&g_rows[i]);
         g_rows[i].made = 1;
@@ -2202,9 +2206,10 @@ static void draw_home(void) {
     gfx_text((float)c.x + 26, c.y + 142, 19, DIM, c.w - 52, more);
 }
 static void draw_rows(void) {
-    int n = visible(), top = g_top[g_page], all = listed();
-    if (all > n) gfx_clip(list_y(), list_y() + n * ROW_H - 8);
-    for (int i = top; i < all && i < top + n + (g_shift > 0); i++) {
+    int all = listed();
+    bool more = list_end() > 0;
+    if (more) gfx_clip(list_y(), list_y() + room());
+    for (int i = g_top[g_page]; i < all && i < below(); i++) {
         row *r = &g_rows[i];
         rect b = row_rect(i);
         bool on = !g_focus && !g_unseen && !g_typing && i == g_sel[g_page];
@@ -2314,8 +2319,8 @@ static void draw_rows(void) {
         gfx_text((float)b.x + gfx_width(r->title, 18) + 18, mid, 16, DIM, right - 64 - b.x - (int)gfx_width(r->title, 18) - 18, r->text);
         if (on) gfx_round((rect){b.x, b.y, (int)gfx_width(r->title, 18), 3}, 1, ACCENT);
     }
-    if (all > n) {
-        int h = n * ROW_H - 8, k = h * n / all;
+    if (more) {
+        int h = room() - 8, k = h * room() / (all * ROW_H);
         gfx_round((rect){SCREEN_W - 22, list_y() + (int)((float)(h - k) * list_pos() / list_end()), 5, k}, 2, LINE);
     }
 }
