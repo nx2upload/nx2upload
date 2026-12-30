@@ -78,9 +78,12 @@ do.
 ## The homebrew store
 
 - This computer downloads the packages. The console needs no internet.
-- Companion can update the apps itself. It goes online only when you choose **Look for updates**, asks before the first
-  time, and talks to GitHub only, with checked certificates. An update must match GitHub's SHA-256 and carry the
-  Switch 2 marker, and the old file is kept until the new one was read back from the card.
+- Companion can update and install apps itself. It talks to GitHub only, with checked certificates. **Look for
+  updates** asks before the first time. The Store page loads the newest list when it opens, but only when the console
+  is online already. Offline it shows the list saved on the card. A download must match its SHA-256 and carry the
+  Switch 2 marker, and an old file is kept until the new one was read back from the card. Apps go only under `/switch`.
+- What Companion cannot check or unpack, it leaves to the computer: it notes the app in
+  `/switch/nx2upload/data/wanted.txt`, and the computer installs it with the checks below.
 - A download must match the SHA-256 from the catalog, or GitHub's own when the catalog has none.
   Without either, the user has to agree first. A checksum shows that a file is the one that was
   listed. It does not show that the program is harmless.

@@ -1623,5 +1623,9 @@
  "SW2Transfer gives SHA-256 checksums only": "SW2Transfer solo da sumas SHA-256",
  "unsafe SD path ({0}): {1}": "ruta de SD insegura ({0}): {1}",
  "a frame is not whole": "una trama está incompleta",
- "Refused: {0}. {1}": "Rechazado: {0}. {1}"
+ "Refused: {0}. {1}": "Rechazado: {0}. {1}",
+ "Show": "Mostrar",
+ "All": "Todas",
+ "Updates Pending": "Actualizaciones pendientes",
+ "Everything is up to date.": "Todo está actualizado."
 }

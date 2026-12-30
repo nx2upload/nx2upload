@@ -30,6 +30,7 @@ There are no dates: this is made in spare time, and plans change. Is something m
 | What | Release |
 |---|---|
 | **Update apps on the console without a computer**, from nx2upload Companion | 0.1.4 |
+| **Store in nx2upload Companion**, online and offline, and the filters All, Installed and Updates Pending | 0.1.4 |
 | **Automatic backups of saves**: every save that changed is copied to the computer | 0.1.4 |
 | **Storage page**: what fills the SD card, as rings and as a list | 0.1.4 |
 | Home with the games played last, the latest captures, and whether every save is backed up | 0.1.4 |

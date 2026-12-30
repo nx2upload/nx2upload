@@ -2,6 +2,7 @@
 // The nx2upload app on the console: pages, what their rows do, and how they look.
 #include "jpeg.h"
 #include "app.h"
+#include "store.h"
 #include "updates.h"
 #include "../source/crypto.h"
 #include "gfx.h"
@@ -50,11 +51,11 @@ static int g_light; // 1: the console's theme is the white one
 #define WARN THEMES[g_light][C_WARN]
 #define BAD THEMES[g_light][C_BAD]
 
-enum { P_HOME, P_GAMES, P_APPS, P_PLUGINS, P_LOG, PAGES }; // the icons in icons.h have the same order
-static const char *const TITLES[PAGES] = {"Home", "Games", "Apps", "kaiHEN", "Log"};
-enum { R_HELPER = 1, R_AUTO, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL, R_SAVE };
+enum { P_HOME, P_GAMES, P_APPS, P_STORE, P_PLUGINS, P_LOG, PAGES }; // the icons in icons.h have the same order
+static const char *const TITLES[PAGES] = {"Home", "Games", "Apps", "Store", "kaiHEN", "Log"};
+enum { R_HELPER = 1, R_AUTO, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_FILE, R_TRASHED, R_INSTALL, R_SAVE, R_STORE };
 typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size, id; int64_t when, made; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
-#define ROWS_MAX 256
+#define ROWS_MAX 1024
 static row g_rows[ROWS_MAX];
 static bool g_unseen; // a finger moved the list: no row is marked until a button is pressed or something is tapped
 static int g_count, g_page, g_sel[PAGES], g_top[PAGES], g_focus; // g_focus 1: the page list has the cursor
@@ -65,17 +66,25 @@ static int g_mode, g_sort, g_was; // g_was: the row to come back to
 static char g_dir[512];
 // The saves of one game, on the page Games (before it starts) or Saves.
 static struct { bool on; uint64_t id; char title[96], path[512]; int was, top; } g_tab;
+// The Store page: which apps, which kind, and the order.
+enum { F_ALL, F_MINE, F_UPDATES, FILTERS };
+static int g_filter, g_kind, g_order;
+static const char *const KINDS[] = {"All categories", "Games", "Emulators", "Media", "Tools", "System", "Network", "Other"};
+static int g_fresh; // updates in the store's list
+static update g_pick;
+static char g_pick_from[40];
+static struct { pthread_t t; bool running; volatile bool stop, done; const char *why; uint64_t at; } g_live; // the newest list, on its way
 static bool g_dirty = true, g_over, g_dead, g_apps_cut;
 
 // ---- a question, or the result of something ----
 typedef struct { bool open; char title[96], text[512], b[5][24]; int count, sel, act[5]; char arg[512]; } dialog;
 static dialog g_dlg;
-enum { D_CLOSE, D_START, D_RESTART, D_STOP, D_AUTO, D_RELOAD, D_LAUNCH, D_PLAY, D_ASK, D_USE, D_TABLE, D_DROP, D_DROP2, D_HOME, D_HOME0, D_HOME1, D_HOME2, D_HOME3, D_FILES, D_DELETE, D_ONE, D_FOLDER, D_TRASH, D_GONE, D_BACK, D_INSTALL, D_LOOK, D_GET, D_GETALL, D_END };
+enum { D_CLOSE, D_START, D_RESTART, D_STOP, D_AUTO, D_RELOAD, D_LAUNCH, D_PLAY, D_ASK, D_USE, D_TABLE, D_DROP, D_DROP2, D_HOME, D_HOME0, D_HOME1, D_HOME2, D_HOME3, D_FILES, D_DELETE, D_ONE, D_FOLDER, D_TRASH, D_GONE, D_BACK, D_INSTALL, D_LOOK, D_GET, D_GETALL, D_SHOP, D_ABOUT, D_END };
 
 // ---- one job at a time, on a thread of its own ----
 static struct { pthread_mutex_t lock; pthread_t t; bool running, done, reload, ok, dead, still; int act; uint64_t save; int web; char name[512], text[512]; uint64_t t0; uint32_t rc; } g_job = {.lock = PTHREAD_MUTEX_INITIALIZER};
 #define RELOAD_LIMIT 90000
-enum { WEB_LOOK = 1, WEB_GET };
+enum { WEB_LOOK = 1, WEB_GET, WEB_SHOP };
 
 // ---- what the console says ----
 static nx2d_status g_st;
@@ -224,7 +233,7 @@ static void *work(void *a) {
     bool ok, dead = false, still = false;
     uint32_t rc = 0;
     if (g_job.web) {
-        const char *why = g_job.web == WEB_LOOK ? updates_look() : updates_get(g_job.name);
+        const char *why = g_job.web == WEB_LOOK ? updates_look() : g_job.web == WEB_SHOP ? updates_install(&g_pick, g_pick_from) : updates_get(g_job.name);
         ok = !why;
         snprintf(text, sizeof text, "%s", why ? why : "");
     }
@@ -245,8 +254,16 @@ static void *work(void *a) {
     return NULL;
 }
 static void job_go(void);
+static void live_end(void) { // one thing at a time on the network
+    if (!g_live.running) return;
+    g_live.stop = true;
+    pthread_join(g_live.t, NULL);
+    g_live.running = false;
+    if (g_live.why) g_live.at = 0; // it starts again on the Store page
+}
 static void job(bool reload, const char *name, int act) {
     if (g_job.running) return;
+    live_end();
     g_job.save = 0; g_job.web = 0;
     g_job.reload = reload; g_job.act = act; g_job.done = false; g_job.running = true; g_job.t0 = sys_ms();
     snprintf(g_job.name, sizeof g_job.name, "%s", name);
@@ -260,6 +277,7 @@ static void save_job(int what, uint64_t id, const char *folder) {
 }
 static void web_job(int what, const char *path) {
     if (g_job.running) return;
+    live_end();
     memset(&g_up_job, 0, sizeof g_up_job);
     g_job.reload = false; g_job.save = 0; g_job.act = 0; g_job.web = what; g_job.done = false; g_job.running = true; g_job.t0 = sys_ms();
     snprintf(g_job.name, sizeof g_job.name, "%s", path);
@@ -270,6 +288,17 @@ static void web_done(void) {
     size_t k = 0;
     int ready = 0, other = 0, blind = 0, unknown = 0;
     load();
+    if (g_job.web == WEB_SHOP) {
+        if (!g_job.ok) { tell(g_pick.have[0] ? "The update was not finished" : "The app was not installed", g_job.text); return; }
+        char q[96];
+        snprintf(q, sizeof q, "%.70s is %s", g_pick.title, g_job.name[0] ? "up to date" : "installed");
+        note("%s: %s", q, g_pick.path);
+        ask(q, "Open it from here, or later on the Apps page.");
+        choice("Open", D_LAUNCH); choice("Close", D_CLOSE);
+        g_dlg.sel = 1;
+        snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", g_pick.path);
+        return;
+    }
     if (!g_job.ok) { tell(g_job.web == WEB_LOOK ? "Updates could not be looked up" : "The update was not finished", g_job.text); return; }
     if (g_job.web == WEB_GET) { tell("Updated", "The new version starts when you open the app the next time."); return; }
     for (int i = 0; i < g_ups; i++) {
@@ -1114,6 +1143,134 @@ static void ask_delete(const char *path) { // where to
     choice("Move to trash", D_TRASH); choice("Delete for good", D_GONE); choice("Cancel", D_CLOSE);
     snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", path);
 }
+// ---- the Store page (store.h) ----
+static struct { bool held, moved, list, dialog, glide; int x, y, from; float pos, speed; uint64_t at; } g_finger; // touch, below
+static int by_popular(const void *a, const void *b) { const row *x = a, *y = b; return x->size != y->size ? (x->size < y->size ? 1 : -1) : by_title(a, b); }
+static void whole(char *t) { // takes away a letter that was cut at the end
+    size_t n = strlen(t), k = n;
+    while (k && (t[k - 1] & 0xc0) == 0x80) k--;
+    if (!k || !(t[k - 1] & 0x80)) return;
+    unsigned char c = (unsigned char)t[k - 1];
+    if (n - k < (c >= 0xf0 ? 3u : c >= 0xe0 ? 2u : 1u)) t[k - 1] = '\0';
+}
+static void store_card(void) { // the lists, and what is on the card now
+    store_load();
+    scan("/switch", 1);
+    for (int i = 0; i < g_count; i++) store_seen(g_rows[i].path, g_rows[i].ver);
+    store_judge();
+    g_count = 0;
+    g_apps_cut = false;
+}
+static void store_rows(void) {
+    g_count = g_fresh = 0;
+    for (int i = 0; i < g_stores; i++) {
+        const store_app *a = &g_store[i];
+        char t[200];
+        g_fresh += a->update;
+        if ((g_filter == F_MINE && !a->installed) || (g_filter == F_UPDATES && !a->update) || (g_kind && strcmp(KINDS[g_kind], a->category))) continue;
+        snprintf(t, sizeof t, "%s%s%.120s", a->author, a->author[0] && a->about[0] ? ".  " : "", a->about);
+        whole(t);
+        for (char *c = t; *c; c++) if ((unsigned char)*c < 32) *c = ' ';
+        row *r = add(R_STORE, -1, a->title, t);
+        if (!r) { g_apps_cut = true; break; }
+        r->id = (uint64_t)i;
+        r->size = a->downloads;
+        snprintf(r->ver, sizeof r->ver, "%.16s", a->version);
+        snprintf(r->path, sizeof r->path, "%s", a->installed ? a->path : a->key);
+        r->act = a->installed ? a->update ? 2 : 1 : 0;
+        r->sw = -1;
+        if (!a->installed || a->update) r->when = store_waits(a->key);
+    }
+    qsort(g_rows, (size_t)g_count, sizeof *g_rows, g_order ? by_title : by_popular);
+}
+static void store_again(void) { // after a change of the filter
+    for (int i = 0; i < ROWS_MAX; i++) { free(g_rows[i].icon); g_rows[i].icon = NULL; }
+    g_sel[P_STORE] = g_top[P_STORE] = 0;
+    g_ctl = -1;
+    g_unseen = false;
+    g_dirty = true;
+    store_rows();
+}
+static void *live_work(void *a) { (void)a; g_live.why = store_fetch(&g_live.stop); g_live.done = true; return NULL; }
+static void live_start(void) { // at most every half hour
+    if (g_live.running || g_job.running || !g_net || (g_live.at && sys_ms() - g_live.at < (g_live.why ? 60000u : 1800000u))) return;
+    pthread_attr_t at;
+    pthread_attr_init(&at);
+    pthread_attr_setstacksize(&at, 0x40000);
+    g_live.stop = g_live.done = false;
+    g_live.why = NULL;
+    g_live.at = sys_ms();
+    make_home();
+    g_live.running = !pthread_create(&g_live.t, &at, live_work, NULL);
+    pthread_attr_destroy(&at);
+    g_dirty = true;
+}
+static void load(void);
+static bool store_step(void) { // true: the rows are new
+    static uint64_t next;
+    static struct stat was[2];
+    static bool known;
+    if (g_live.running && g_live.done) {
+        pthread_join(g_live.t, NULL);
+        g_live.running = false;
+        note(g_live.why ? "the store's newest list did not come: %s" : "the store's newest list is here%s", g_live.why ? g_live.why : "");
+        g_dirty = true;
+        if (!g_live.why && g_page == P_STORE) { load(); return true; }
+    }
+    if (g_page != P_STORE || g_dlg.open) return false;
+    live_start();
+    if (sys_ms() < next || g_finger.held || g_finger.glide) return false;
+    next = sys_ms() + 2000;
+    static const char *const FILES[2] = {CONFIG "/installed.json", CONFIG "/store.json"}; // the computer installed something, or sent a new list
+    bool changed = false;
+    for (int i = 0; i < 2; i++) {
+        struct stat s;
+        if (stat(full(FILES[i]), &s)) memset(&s, 0, sizeof s);
+        if (s.st_mtime != was[i].st_mtime || s.st_size != was[i].st_size) changed = known;
+        was[i] = s;
+    }
+    known = true;
+    if (changed) load();
+    return changed;
+}
+static const store_app *shop_at(const char *key) { for (int i = 0; i < g_stores; i++) if (!strcmp(g_store[i].key, key)) return &g_store[i]; return NULL; }
+static void shop(const char *key) { // install or update; without the internet, or for an archive, the computer does it
+    const store_app *a = shop_at(key);
+    if (!a) return;
+    if (store_waits(key)) { store_wait(key, false); load(); return; }
+    if (!a->direct || !g_net) {
+        make_home();
+        if (!store_wait(key, true)) { tell("It could not be noted", "The SD card is full, or it cannot be written to."); return; }
+        load();
+        tell("Your computer installs it", !a->direct ? "This one comes as an archive or without a checksum. nx2upload on your computer installs it as soon as the console is connected to it." : "The console is offline. nx2upload on your computer installs it as soon as the console is connected to it.");
+        return;
+    }
+    memset(&g_pick, 0, sizeof g_pick);
+    snprintf(g_pick.key, sizeof g_pick.key, "%s", a->key);
+    snprintf(g_pick.title, sizeof g_pick.title, "%s", a->title);
+    snprintf(g_pick.path, sizeof g_pick.path, "%s", a->installed ? a->path : a->target);
+    snprintf(g_pick.have, sizeof g_pick.have, "%s", a->installed ? a->have : "");
+    snprintf(g_pick.tag, sizeof g_pick.tag, "%s", a->version);
+    snprintf(g_pick.url, sizeof g_pick.url, "%s", a->url);
+    snprintf(g_pick.sha, sizeof g_pick.sha, "%s", a->sha);
+    snprintf(g_pick_from, sizeof g_pick_from, "%s", a->source);
+    g_pick.size = a->size;
+    make_home();
+    web_job(WEB_SHOP, a->installed ? "update" : "");
+}
+static void shop_about(const char *key) {
+    const store_app *a = shop_at(key);
+    if (!a) return;
+    char t[512], s[32];
+    size_text(a->size, s, sizeof s);
+    snprintf(t, sizeof t, "%.60s, %s%s%.30s%s%s.  %.330s", a->author, a->category, a->version[0] ? ", version " : "", a->version, a->size ? ", " : "", a->size ? s : "", a->about[0] ? a->about : "No description.");
+    whole(t);
+    ask(a->title, t);
+    if (a->installed && !a->update) { choice("Open", D_LAUNCH); snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", a->path); }
+    else { choice(store_waits(key) ? "Do not install" : a->update ? "Update" : "Install", D_SHOP); snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", key); }
+    choice("Close", D_CLOSE);
+    g_dlg.sel = 1;
+}
 static void load(void) { // the rows of a page
     for (int i = 0; i < ROWS_MAX; i++) { free(g_rows[i].icon); g_rows[i].icon = NULL; }
     g_count = 0;
@@ -1133,6 +1290,7 @@ static void load(void) { // the rows of a page
         if (g_mode == A_FILES) scan_files(); else if (g_mode == A_TRASH) scan_trash(); else scan("/switch", 1);
         qsort(g_rows, (size_t)g_count, sizeof *g_rows, g_mode == A_FILES ? by_file : g_mode == A_TRASH ? by_age : by_sort);
     }
+    if (g_page == P_STORE) { store_card(); store_rows(); }
     if (g_page == P_PLUGINS) {
         DIR *d = opendir(full(PLUGINS));
         struct dirent *e;
@@ -1274,7 +1432,7 @@ static void arrived(void) {
 static void act(int a, const char *arg) {
     static const char *const DOES[D_END] = {[D_START] = "start", [D_RESTART] = "restart", [D_STOP] = "stop", [D_AUTO] = "start with kaiHEN, change", [D_RELOAD] = "reload kaiHEN", [D_LAUNCH] = "open", [D_PLAY] = "play",
         [D_USE] = "play with the save", [D_DROP2] = "delete the save", [D_HOME0] = "copy to HOME", [D_HOME1] = "copy to HOME", [D_HOME2] = "copy to HOME", [D_HOME3] = "copy to HOME",
-        [D_TRASH] = "move to the trash", [D_GONE] = "delete for good", [D_BACK] = "put back", [D_INSTALL] = "install the helper", [D_GET] = "update", [D_GETALL] = "update all apps"};
+        [D_TRASH] = "move to the trash", [D_GONE] = "delete for good", [D_BACK] = "put back", [D_INSTALL] = "install the helper", [D_GET] = "update", [D_GETALL] = "update all apps", [D_SHOP] = "from the store"};
     if (a > D_CLOSE && a < D_END && DOES[a]) note("%s: %s", DOES[a], arg);
     g_dlg.open = false;
     g_dirty = true;
@@ -1285,6 +1443,8 @@ static void act(int a, const char *arg) {
     if (a == D_END) g_over = true;
     if (a == D_LOOK) { note("looks for updates on GitHub"); web_job(WEB_LOOK, ""); }
     if (a == D_GET || a == D_GETALL) web_job(WEB_GET, a == D_GET ? arg : "");
+    if (a == D_SHOP) { char k[512]; snprintf(k, sizeof k, "%s", arg); shop(k); return; }
+    if (a == D_ABOUT) { char k[512]; snprintf(k, sizeof k, "%s", arg); shop_about(k); return; }
     if (a == D_INSTALL) {
         bool was = g_there;
         const char *why = install_helper();
@@ -1392,6 +1552,7 @@ static int controls(const row *r, control *c) {
     bool self = !strcasecmp(r->path, HELPER);
     if (r->what == R_HELPER && r->act) { c[n++] = (control){"Restart", D_RESTART, 1}; c[n++] = (control){"Stop", D_STOP, 0}; }
     if (r->what == R_APP) { c[n++] = (control){"Launch", D_LAUNCH, 2}; c[n++] = update_of(r->path) ? (control){"Update", D_GET, 1} : (control){"Files", D_FILES, 1}; c[n++] = (control){"Delete", D_DELETE, 0}; }
+    if (r->what == R_STORE) { c[n++] = r->act == 1 ? (control){"Open", D_LAUNCH, 0} : (control){r->when ? "Waiting" : r->act ? "Update" : "Install", D_SHOP, 0}; c[n++] = (control){"About", D_ABOUT, 1}; }
     if (r->what == R_SAVE) {
         bool none = !strcmp(r->path, "none"), home = !strncmp(r->path, "home:", 5);
         if (none) { c[n++] = (control){"Start", D_USE, 0}; return n; }
@@ -1420,7 +1581,7 @@ static void press(row *r) {
     int n = controls(r, c);
     if (n) {
         control k = c[chosen(r)];
-        const char *name = r->what == R_HELPER ? HELPER : r->path;
+        const char *name = r->what == R_HELPER ? HELPER : r->what == R_STORE && k.act != D_LAUNCH ? g_store[r->id].key : r->path;
         bool helper = !strcasecmp(name, HELPER);
         if (busy && helper && (k.act == D_RESTART || k.act == D_STOP)) { // the only case with something to lose
             ask("A transfer is running", "It stops, and the computer can continue it afterwards.");
@@ -1471,6 +1632,7 @@ static void press(row *r) {
         choice("Reload", D_RELOAD); choice("Cancel", D_CLOSE);
         g_dlg.sel = 1;
         break;
+    case R_STORE: snprintf(t, sizeof t, "%s", r->path); act(D_LAUNCH, t); break;
     case R_APP:
         if (r->tone != WARN) { snprintf(t, sizeof t, "%s", r->path); act(D_LAUNCH, t); break; }
         snprintf(t, sizeof t, "%s was made for Switch 1. Such programs can crash a Switch 2.", r->title);
@@ -1507,9 +1669,12 @@ static void press(row *r) {
 #define W0 (SCREEN_W - X0 - 36)
 #define ROW_H 74
 static float g_shift; // how many pixels of its first row a list that moves is past
-static int list_y(void) { return g_page == P_HOME ? 296 : g_tab.on ? 164 : g_page == P_APPS ? 124 : 96; }
+static int list_y(void) { return g_page == P_HOME ? 296 : g_tab.on ? 164 : g_page == P_APPS ? 124 : g_page == P_STORE ? 138 : 96; }
 #define SORT_RECT ((rect){X0 + W0 - 296, 24, 172, 44})
 #define LOOK_RECT ((rect){X0 + W0 - 480, 24, 172, 44})
+#define KIND_RECT ((rect){X0 + W0 - 330, 24, 178, 44})
+#define ORDER_RECT ((rect){X0 + W0 - 140, 24, 140, 44})
+static rect filter_rect(int i) { static const int W[FILTERS] = {64, 112, 212}; int x = X0; for (int k = 0; k < i; k++) x += W[k] + 8; return (rect){x, 84, W[i], 40}; }
 #define STOP_RECT ((rect){SCREEN_W / 2 - 90, 438, 180, 52})
 #define TRASH_RECT ((rect){X0 + W0 - 112, 24, 112, 44})
 #define STRIP_H 58
@@ -1536,7 +1701,6 @@ static bool in_rect(rect r, int x, int y) { return x >= r.x && y >= r.y && x < r
 // ---- touch ----
 // A finger that stays in place chooses what is below it when it leaves. One that moves takes the
 // list along, and the list glides on for a moment, to the start of a row.
-static struct { bool held, moved, list, dialog, glide; int x, y, from; float pos, speed; uint64_t at; } g_finger;
 static float unit(void) { return g_page == P_LOG ? 21 : ROW_H; }
 static float list_pos(void) { return (float)g_top[g_page] * unit() + g_shift; }
 static float list_end(void) { int n = g_page == P_LOG ? g_log_lines - LOG_LINES : listed() - visible(); return n > 0 ? (float)n * unit() : 0; }
@@ -1682,6 +1846,7 @@ void app_start(void) {
     sys_usb(true, usb_says);
 }
 void app_end(void) { // an update on its way is given up; what is on the card stays
+    live_end();
     if (!g_job.running || !g_job.web) return;
     g_up_job.stop = true;
     pthread_join(g_job.t, NULL);
@@ -1701,6 +1866,7 @@ bool app_step(sys_input in) {
         if (g_page == P_HOME) { if (fresh) home_files(); home_rows(); if (g_sel[P_HOME] >= g_count) g_sel[P_HOME] = g_count - 1; }
         if (g_page == P_PLUGINS) for (int i = 0; i < g_count; i++) if (g_rows[i].what == R_PLUGIN) { row o = g_rows[i]; plugin_text(&g_rows[i]); if (strcmp(o.text, g_rows[i].text)) g_dirty = true; }
     }
+    if (!g_job.running && !g_dead) store_step();
     bool tap = touch(&in);
     if (in.keys || tap) g_dirty = true;
     if (g_job.running) {
@@ -1763,6 +1929,13 @@ bool app_step(sys_input in) {
             return true;
         }
     }
+    if (g_page == P_STORE) {
+        int f = in.keys & KEY_Y ? (g_filter + 1) % FILTERS : -1;
+        for (int i = 0; tap && i < FILTERS; i++) if (in_rect(filter_rect(i), in.x, in.y)) f = i;
+        if (f >= 0) { g_filter = f; store_again(); return true; }
+        if (in.keys & KEY_X || (tap && in_rect(ORDER_RECT, in.x, in.y))) { g_order = !g_order; store_again(); return true; }
+        if (in.keys & KEY_MINUS || (tap && in_rect(KIND_RECT, in.x, in.y))) { g_kind = (g_kind + 1) % (int)(sizeof KINDS / sizeof *KINDS); store_again(); return true; }
+    }
     if (in.keys & KEY_L) open_page(g_page - 1);
     if (in.keys & KEY_R) open_page(g_page + 1);
     if (tap) g_unseen = false;
@@ -1795,7 +1968,12 @@ bool app_step(sys_input in) {
     if (sel >= *top + n && !strip(sel)) *top = sel - n + 1;
     if (*top > all - n) *top = all > n ? all - n : 0;
     if (in.keys & KEY_A && sel < g_count) press(&g_rows[sel]);
-    else if (g_page == P_APPS && !g_finger.held && !g_finger.glide) for (int i = *top; i < g_count && i < *top + n; i++) if (g_rows[i].what == R_APP && !g_rows[i].looked) { read_icon(&g_rows[i]); break; }
+    else if ((g_page == P_APPS || g_page == P_STORE) && !g_finger.held && !g_finger.glide) for (int i = *top; i < g_count && i < *top + n; i++) if ((g_rows[i].what == R_APP || g_rows[i].what == R_STORE) && !g_rows[i].looked) {
+        row *r = &g_rows[i];
+        if (r->what == R_STORE && (r->icon = store_icon(&g_store[r->id], ICON))) { r->looked = true; g_dirty = true; }
+        else if (r->what == R_APP || r->act) read_icon(r); else r->looked = true;
+        break;
+    }
     return !g_over;
 }
 
@@ -1900,7 +2078,7 @@ static void draw_rows(void) {
             right -= 70;
         }
         int x = b.x + 22;
-        if (r->what == R_APP) { // name, version and size in columns
+        if (r->what == R_APP || r->what == R_STORE) { // name, version and size in columns
             char s[32];
             x = b.x + 12;
             if (r->icon) gfx_image(x, b.y + (b.h - ICON) / 2, ICON, ICON, r->icon);
@@ -1912,11 +2090,18 @@ static void draw_rows(void) {
                 gfx_center(x + ICON / 2, b.y + b.h / 2, 24, DIM, 0, s);
             }
             x += ICON + 14;
+            if (r->what == R_STORE) {
+                const char *mark = r->act == 2 ? "Update" : r->act ? "Installed" : "";
+                gfx_text((float)right - 96, b.y + b.h / 2, 17, r->act == 2 ? ACCENT_INK : GOOD, 96, mark);
+                gfx_text((float)right - 206, b.y + b.h / 2, 18, r->act == 2 ? ACCENT_INK : DIM, 100, r->ver);
+                right -= 218;
+            } else {
             size_text(r->size, s, sizeof s);
             gfx_text((float)right - gfx_width(s, 18), b.y + b.h / 2, 18, DIM, 0, s);
             const update *u = update_of(r->path);
             gfx_text((float)right - 194, b.y + b.h / 2, 18, u ? ACCENT_INK : DIM, 96, u ? u->tag : r->ver);
             right -= 206;
+            }
         }
         if (r->what == R_SAVE && r->ver[0]) { // user and size, origin, created, last saved
             char s[32];
@@ -1932,7 +2117,7 @@ static void draw_rows(void) {
         gfx_text((float)x, b.y + 47, 17, r->tone, right - x, r->text);
     }
     gfx_clip(0, SCREEN_H);
-    if (!g_count) gfx_text(X0, list_y() + 30, 20, DIM, W0, g_page == P_APPS ? g_mode == A_TRASH ? "No app is in the trash." : g_mode ? "This folder is empty." : "No homebrew was found in /switch." : g_tab.on ? "There is no save of this game." : g_page == P_GAMES ? "No NUP, NSP or XCI was found. Send one to /games from your computer." : "No plugins were found.");
+    if (!g_count) gfx_text(X0, list_y() + 30, 20, DIM, W0, g_page == P_STORE ? !g_stores ? g_live.running ? "Loading the list" : "There is no list yet. Connect the console to the internet, or to nx2upload on your computer." : g_filter == F_UPDATES && !g_fresh ? "Everything is up to date." : "No app matches." : g_page == P_APPS ? g_mode == A_TRASH ? "No app is in the trash." : g_mode ? "This folder is empty." : "No homebrew was found in /switch." : g_tab.on ? "There is no save of this game." : g_page == P_GAMES ? "No NUP, NSP or XCI was found. Send one to /games from your computer." : "No plugins were found.");
     if (anew(all)) { // an outline and a plus: not one of the saves
         row *r = &g_rows[all];
         rect b = row_rect(all);
@@ -2019,7 +2204,7 @@ void app_draw(uint32_t *px, size_t stride) {
     }
     if (g_page == P_APPS) {
         static const char *const SORTS[] = {"Sort: name", "Sort: size", "Sort: newest"};
-        if (g_apps_cut) gfx_text(X0 + 90, 50, 17, WARN, W0 - 580, "Only the first 256 are listed");
+        if (g_apps_cut) gfx_text(X0 + 90, 50, 17, WARN, W0 - 580, "Only the first 1024 are listed");
         if (!g_mode) {
             gfx_round(SORT_RECT, 9, LINE);
             gfx_center(SORT_RECT.x + SORT_RECT.w / 2, SORT_RECT.y + SORT_RECT.h / 2, 18, INK, 0, SORTS[g_sort]);
@@ -2030,11 +2215,32 @@ void app_draw(uint32_t *px, size_t stride) {
         gfx_round(TRASH_RECT, 9, LINE);
         gfx_center(TRASH_RECT.x + TRASH_RECT.w / 2, TRASH_RECT.y + TRASH_RECT.h / 2, 18, INK, 0, g_mode ? "Back" : "Trash");
     }
+    if (g_page == P_STORE) {
+        static const char *const SHOW[FILTERS] = {"All", "Installed", "Updates Pending"};
+        char t[120], d[32];
+        for (int i = 0; i < FILTERS; i++) {
+            rect f = filter_rect(i);
+            gfx_round(f, 9, i == g_filter ? ACCENT : LINE);
+            if (i == F_UPDATES && g_fresh) snprintf(t, sizeof t, "%s  %d", SHOW[i], g_fresh); else snprintf(t, sizeof t, "%s", SHOW[i]);
+            gfx_center(f.x + f.w / 2, f.y + f.h / 2, 18, i == g_filter ? ON : INK, 0, t);
+        }
+        gfx_round(KIND_RECT, 9, LINE);
+        gfx_center(KIND_RECT.x + KIND_RECT.w / 2, KIND_RECT.y + KIND_RECT.h / 2, 18, INK, 0, KINDS[g_kind]);
+        gfx_round(ORDER_RECT, 9, LINE);
+        gfx_center(ORDER_RECT.x + ORDER_RECT.w / 2, ORDER_RECT.y + ORDER_RECT.h / 2, 18, INK, 0, g_order ? "Sort: name" : "Sort: popular");
+        if (g_stores) {
+            day(g_store_at, false, d, sizeof d);
+            snprintf(t, sizeof t, "%d app%s.  %s%s", g_count, g_count == 1 ? "" : "s", g_live.running ? "Loading the newest list" : g_net && g_live.at && !g_live.why ? "Newest list" : "Saved list, ", g_live.running || (g_net && g_live.at && !g_live.why) ? "" : d);
+            int w = (int)gfx_width(t, 17);
+            gfx_text((float)(X0 + W0 - w), 104, 17, DIM, 0, t);
+        }
+    }
     if (g_page == P_HOME) draw_home();
     if (g_page == P_LOG) draw_log(); else draw_rows();
     float x = X0;
     if (g_page != P_LOG && g_count) x = hint(x, "A", "Choose");
     if (g_page == P_APPS && !g_mode) x = hint(hint(hint(x, "-", "Updates"), "X", "Sort"), "Y", "Trash");
+    if (g_page == P_STORE) x = hint(hint(hint(x, "Y", "Filter"), "-", "Category"), "X", "Sort");
     if ((g_page == P_APPS && g_mode) || g_tab.on) x = hint(x, "B", "Back");
     if (g_page == P_LOG) {
         gfx_round(EXPORT_RECT, 9, ACCENT);
@@ -2053,7 +2259,7 @@ void app_draw(uint32_t *px, size_t stride) {
             uint64_t done = g_up_job.done, total = g_up_job.total;
             int at = g_up_job.at, of = g_up_job.of;
             double p = g_job.web == WEB_LOOK ? (of ? (double)at / of : 0) : total ? (double)done / (double)total : 0;
-            gfx_center(d.x + d.w / 2, d.y + 70, 30, INK, d.w - 60, g_up_job.stop ? "Stopping" : g_job.web == WEB_LOOK ? "Asking GitHub" : "Updating");
+            gfx_center(d.x + d.w / 2, d.y + 70, 30, INK, d.w - 60, g_up_job.stop ? "Stopping" : g_job.web == WEB_LOOK ? "Asking GitHub" : g_job.web == WEB_SHOP && !g_job.name[0] ? "Installing" : "Updating");
             snprintf(t, sizeof t, "%d of %d", at < of ? at + 1 : of, of);
             gfx_center(d.x + d.w / 2, d.y + 118, 20, DIM, d.w - 60, of ? t : "Connecting");
             gfx_round((rect){d.x + 60, d.y + 160, d.w - 120, 12}, 6, LINE);

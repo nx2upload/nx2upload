@@ -1,6 +1,7 @@
 ## New features
 
 - **Update apps without a computer:** in nx2upload Companion, open Apps and choose **Look for updates**. This needs the console online, so it asks first.
+- **Store in Companion:** find, install and update apps on the console. Online it loads the newest list, offline it uses the one from your computer. Both Stores now have the filters **All**, **Installed** and **Updates Pending**.
 - **Automatic save backups:** while the console is connected, every save that changed is copied to your computer, also those of nx2-flow and BreRun. The newest 10 automatic copies of each save stay.
 - **Storage page:** see what fills your SD card as rings and as a list, go into folders, and clean up.
 - **Preview in Files:** pictures and text files show beside the columns when you select them.

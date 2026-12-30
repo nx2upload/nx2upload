@@ -5,6 +5,7 @@
 #include "updates.h"
 #include "../source/crypto.h"
 #include "https.h"
+#include "json.h"
 #include "sys.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -12,6 +13,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <time.h>
 
 #define OWN_AT "/switch/nx2upload/nx2upload.nro"
 #define OWN_REPO "nx2upload/nx2upload"
@@ -19,74 +21,10 @@ update g_up[UPDATES_MAX];
 int g_ups;
 update_job g_up_job;
 
-// ---- JSON: just enough to find a member and to step over a value ----
-static const char *blank(const char *p) { return p + strspn(p, " \t\r\n"); }
-static const char *past_text(const char *p) { // p at the opening quote
-    for (p++; *p && *p != '"'; p++) if (*p == '\\' && p[1]) p++;
-    return *p ? p + 1 : NULL;
-}
-static const char *past(const char *p) { // any value
-    int depth = 0;
-    do {
-        p = blank(p);
-        if (*p == '"') { if (!(p = past_text(p))) return NULL; }
-        else if (*p == '{' || *p == '[') { depth++; p++; continue; }
-        else if (*p == '}' || *p == ']') { depth--; p++; }
-        else if (*p == ',' || *p == ':') { if (!depth) return NULL; p++; continue; }
-        else { size_t n = strcspn(p, " \t\r\n,:]}\"[{"); if (!n) return NULL; p += n; }
-    } while (depth > 0);
-    return p;
-}
-static bool text_of(const char *p, char *o, size_t cap) { // a string; what is not plain becomes ?
-    size_t k = 0;
-    if (!p || *p != '"') { o[0] = '\0'; return false; }
-    for (p++; *p && *p != '"'; p++) {
-        char c = *p;
-        if (c == '\\' && p[1]) { c = *++p; if (c == 'u') { c = '?'; for (int i = 0; i < 4 && p[1]; i++) p++; } else if (c == 'n' || c == 't' || c == 'r' || c == 'b' || c == 'f') c = ' '; }
-        if (k + 1 >= cap) { o[0] = '\0'; return false; }
-        o[k++] = c;
-    }
-    o[k] = '\0';
-    return true;
-}
-// The next member of an object, or the next item of a list (name NULL). *p starts after the bracket.
-static const char *member(const char **p, char *name, size_t cap) {
-    const char *q = blank(*p);
-    if (*q == ',') q = blank(q + 1);
-    if (!*q || *q == '}' || *q == ']') return NULL;
-    if (name) {
-        if (*q != '"') return NULL;
-        text_of(q, name, cap);
-        if (!(q = past_text(q)) || *(q = blank(q)) != ':') return NULL;
-        q = blank(q + 1);
-    }
-    return (*p = past(q)) ? q : NULL;
-}
-static const char *find(const char *object, const char *want) {
-    char name[256];
-    const char *p = object && *object == '{' ? object + 1 : NULL, *v;
-    while (p && (v = member(&p, name, sizeof name))) if (!strcmp(name, want)) return v;
-    return NULL;
-}
-
-// ---- versions ----
-static int digits(const char *v, unsigned long o[4]) { // "v1.12.0-beta" is 1 12 0
-    int n = 0;
-    v += strcspn(v, "0123456789");
-    while (n < 4 && isdigit((unsigned char)*v)) { char *e; o[n++] = strtoul(v, &e, 10); v = *e == '.' ? e + 1 : ""; }
-    return n;
-}
-static bool newer(const char *tag, const char *have) {
-    unsigned long a[4] = {0}, b[4] = {0};
-    if (!digits(tag, a) || !digits(have, b)) return false;
-    for (int i = 0; i < 4; i++) if (a[i] != b[i]) return a[i] > b[i];
-    return false;
-}
-
 // ---- files ----
 static void full(char *o, size_t cap, const char *path, const char *end) { snprintf(o, cap, "%s%s%s", sys_root(), path, end); }
 static bool there(const char *p) { struct stat s; return !stat(p, &s) && S_ISREG(s.st_mode); }
-static char *read_all(const char *path) {
+char *updates_read(const char *path) {
     FILE *f = fopen(path, "rb");
     char *b = NULL;
     if (!f) return NULL;
@@ -128,7 +66,7 @@ static void installed(void) {
     strcpy(me->path, OWN_AT);
     snprintf(me->have, sizeof me->have, "%s", sys_version());
     record(p, sizeof p);
-    char *all = read_all(p), key[256];
+    char *all = updates_read(p), key[256];
     const char *apps = all ? find(blank(all), "apps") : NULL, *at = apps && *apps == '{' ? apps + 1 : NULL, *v;
     while (at && g_ups < UPDATES_MAX && (v = member(&at, key, sizeof key))) {
         update *u = &g_up[g_ups];
@@ -153,7 +91,7 @@ void updates_repair(void) {
     installed();
     char p[1100];
     record(p, sizeof p);
-    char *all = read_all(p), key[256], path[512]; // also those that installed() leaves out, because they are not there
+    char *all = updates_read(p), key[256], path[512]; // also those that installed() leaves out, because they are not there
     const char *apps = all ? find(blank(all), "apps") : NULL, *at = apps && *apps == '{' ? apps + 1 : NULL, *v;
     while (at && (v = member(&at, key, sizeof key))) if (text_of(find(v, "exe"), path, sizeof path) && plain(path) && is_nro(path)) repair(path);
     free(all);
@@ -176,6 +114,12 @@ static bool into_bag(void *c, const void *d, size_t n) {
     memcpy(b->b + b->n, d, n);
     b->b[b->n += n] = '\0';
     return true;
+}
+char *updates_fetch(const char *url, volatile bool *stop, const char **why) {
+    bag b = {0};
+    https_get_t g = {.take = into_bag, .ctx = &b, .stop = stop};
+    if ((*why = https_get(url, &g))) { free(b.b); return NULL; }
+    return b.b;
 }
 static void judge(update *u, const char *rel) {
     char name[256], url[700], digest[80], was[65];
@@ -273,14 +217,33 @@ static char *with(char *all, const char *key, const char *name, const char *valu
     free(all);
     return o;
 }
-static void remember(const update *u) {
+// A new app gets an entry like those that the computer writes.
+static char *entry(char *all, const update *u, const char *source) {
+    char title[96], *o;
+    if (!all && !(all = strdup("{\"version\":1,\"apps\":{}}"))) return NULL;
+    const char *apps = find(blank(all), "apps");
+    if (!apps || *apps != '{' || strpbrk(u->key, "\"\\") || strpbrk(source, "\"\\") || strpbrk(u->path, "\"\\")) return all;
+    snprintf(title, sizeof title, "%s", u->title);
+    for (char *c = title; *c; c++) if (*c == '"' || *c == '\\' || (unsigned char)*c < 32) *c = '\'';
+    size_t cap = strlen(all) + 3000;
+    if (!(o = malloc(cap))) return all;
+    snprintf(o, cap, "%.*s\"%s\":{\"title\":\"%s\",\"version\":\"\",\"sha256\":\"\",\"exe\":\"%s\",\"files\":[\"%s\"],\"installedAt\":%lld,\"source\":\"%s\",\"skipped\":[]}%s%s",
+        (int)(apps + 1 - all), all, u->key, title, u->path, u->path, (long long)time(NULL) * 1000, source, *blank(apps + 1) == '}' ? "" : ",", apps + 1);
+    free(all);
+    return o;
+}
+static void remember(const update *u, const char *source) {
     char p[1100], tmp[1110];
     record(p, sizeof p);
-    char *all = u->key[0] ? read_all(p) : NULL;
+    if (!u->key[0]) return;
+    char *all = updates_read(p);
+    if (!all && there(p)) return; // it cannot be read: better left alone
+    if (source && !find(find(all ? blank(all) : NULL, "apps"), u->key)) all = entry(all, u, source);
     if (!all) return;
     // The computer writes 1.2 for the tag v1.2 when the version had no v before.
     all = with(all, u->key, "version", isdigit((unsigned char)u->have[0]) ? u->tag + strcspn(u->tag, "0123456789") : u->tag);
     all = with(all, u->key, "sha256", u->sha);
+    all = with(all, u->key, "exe", u->path);
     snprintf(tmp, sizeof tmp, "%s.new", p);
     FILE *f = fopen(tmp, "wb");
     size_t n = strlen(all);
@@ -289,7 +252,15 @@ static void remember(const update *u) {
     if (ok) { remove(p); rename(tmp, p); } else remove(tmp);
     free(all);
 }
-static const char *get(update *u) {
+static bool folders(const char *path) { // that the file needs
+    char p[1100];
+    full(p, sizeof p, path, "");
+    for (char *c = strchr(p + strlen(sys_root()) + 1, '/'); c; c = strchr(c + 1, '/')) { *c = '\0'; mkdir(p, 0777); *c = '/'; }
+    struct stat s;
+    *strrchr(p, '/') = '\0';
+    return !stat(p, &s) && S_ISDIR(s.st_mode);
+}
+static const char *get(update *u, const char *source) {
     char tmp[1100];
     home_path(tmp, sizeof tmp, "/update.new");
     if (u->size > 256u << 20) return "The update is too large.";
@@ -316,10 +287,11 @@ static const char *get(update *u) {
     if (!why && !sys_switch2_program(s->head, sizeof s->head)) why = "The newest release is for Switch 1. Nothing was changed.";
     if (!why && !reads_as(tmp, u->sha)) why = "The SD card did not keep the download as it was. Nothing was changed.";
     if (!why && g_up_job.stop) why = "It was stopped.";
+    if (!why && !folders(u->path)) why = "The folder for the app could not be made.";
     if (!why && !swap_in(tmp, u->path)) why = "The app could not be replaced. The old one is still there.";
     free(s);
     if (why) { remove(tmp); return why; }
-    remember(u);
+    remember(u, source);
     snprintf(u->have, sizeof u->have, "%s", u->tag);
     u->state = UP_CURRENT;
     return NULL;
@@ -333,10 +305,18 @@ const char *updates_get(const char *path) {
     for (int k = 1; k <= g_ups; k++) {
         update *u = &g_up[k % g_ups];
         if (u->state != UP_READY || (path[0] && strcasecmp(path, u->path))) continue;
-        const char *why = get(u);
+        const char *why = get(u, NULL);
         if (why) { snprintf(text, sizeof text, "%.90s: %s%s", u->title, why, n ? " The ones before it are updated." : ""); return text; }
         n++;
         g_up_job.at = n;
     }
     return n ? NULL : "There is no update for this.";
+}
+const char *updates_install(update *u, const char *source) {
+    static char text[400];
+    if (!plain(u->path) || !is_nro(u->path) || strlen(u->sha) != 64 || !u->size) return "This app cannot be installed from here.";
+    g_up_job.of = 1;
+    const char *why = get(u, source);
+    if (why) snprintf(text, sizeof text, "%.90s: %s", u->title, why);
+    return why ? text : NULL;
 }

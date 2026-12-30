@@ -58,7 +58,7 @@ export interface Shell {
   /** For checks. */ agentPort?: number;
   /** For checks. */ kaidumpPort?: number; galleryPort?: number;
   openLink(url: string): Promise<void>;
-  /** A small JPEG of a picture; null when it is not whole or not a picture. */ shrinkPicture?(b: Buffer): Buffer | null;
+  /** A small JPEG of a picture; null when it is not whole or not a picture. */ shrinkPicture?(b: Buffer, width?: number): Buffer | null;
 }
 export interface PublicConsole { host: string; name: string; paired: boolean; lastSeen: number }
 export interface AppState {
@@ -139,6 +139,14 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
   };
   let updatesAt = 0;
   const lookForUpdates = (): void => { if (session) void api.storeInstalled().catch((e: Error) => log("updates of apps", errorOf(e))); };
+  let asking = false;
+  /** What the user chose in Companion's Store, for this computer to install. */
+  const fromConsole = async (): Promise<void> => {
+    if (asking || !session || session.kind !== "nx2d" || !queue.idle || kaihen.job || mods.job) return;
+    asking = true;
+    try { const s = session, n = await store.wanted(s.profile.host, await s.main()); if (n) log("apps that were chosen on the console", { started: n }); }
+    catch (e) { log("the list of apps that were chosen on the console", errorOf(e)); } finally { asking = false; }
+  };
   let storeTick = 0, helperTick = 0, helperRestarting = false;
   let gameCheck: AppState["gameCheck"] = null;
   let gameAbort: AbortController | null = null;
@@ -174,7 +182,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
   };
   const changed = (): void => push(state());
   const updater = new Updater({ version: shell.version, arch: process.arch, copy: shell.copy, fetcher: (...a) => fetch(...a), changed, busy: () => busy(), quit: shell.quit });
-  const store = new Homebrew({ dataDir: shell.dataDir, queue, meta: nroMeta, changed, news: () => { storeTick++; changed(); }, finished: () => lookForUpdates() }, async (host) => { if (session?.profile.host !== host) throw new Error(`not connected to ${host}`); return session.main(); });
+  const store = new Homebrew({ dataDir: shell.dataDir, queue, meta: nroMeta, changed, news: () => { storeTick++; changed(); }, finished: () => lookForUpdates(), thumb: shell.shrinkPicture && ((b) => shell.shrinkPicture!(b, 64)), log }, async (host) => { if (session?.profile.host !== host) throw new Error(`not connected to ${host}`); return session.main(); });
 
   const kaihen = new Kaihen({ dataDir: shell.dataDir, backupDir: () => settings.backupDir, github: store.github, changed: () => changed() });
   let current: KaihenState | null = null;
@@ -322,6 +330,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     void toCable();
     if (session === s) void toNetwork(s);
     if (session === s && !lost && !busy()) void saves(false).catch(() => {}); // a save made since then, every ten minutes
+    if (session === s && !lost && !busy()) void fromConsole();
     if (session === s && !lost && !busy() && Date.now() - updatesAt > 3_600_000) lookForUpdates(); // the number in the menu stays right
   };
   /** Plugging the cable in is the wish to use it: once each time, and never away from another console or from work in progress. */
@@ -710,6 +719,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       const n = l.filter((a) => a.state === "update" && !a.manual).length;
       const p = consoles.find((c) => c.host === s.profile.host);
       if (p && p.updates !== n) { p.updates = n; consoleStore.save(consoles); changed(); }
+      if (queue.idle && s.kind === "nx2d") void store.toCard(s.profile.host, () => { if (session !== s) throw new Error("Not connected"); return s.main(); }).catch((e: Error) => log("the list for Companion's Store was not sent", errorOf(e)));
       return l;
     },
     storeAdopt: async (items: unknown): Promise<number> => { if (!Array.isArray(items) || !items.length) throw new Error("missing apps"); return store.adopt(await tx(), items.map((i: { path?: unknown; key?: unknown }) => ({ path: str(i?.path, "path"), key: str(i?.key, "app") }))); },

@@ -14,3 +14,6 @@ extern update_job g_up_job;
 const char *updates_look(void);
 const char *updates_get(const char *path); // path "": all that are ready
 void updates_repair(void);                 // after a replacement that was cut off
+const char *updates_install(update *u, const char *source); // key, title, path, have, tag, url, sha and size are set
+char *updates_fetch(const char *url, volatile bool *stop, const char **why); // a text of at most 4 MB, to free
+char *updates_read(const char *path);      // a whole file as text, to free

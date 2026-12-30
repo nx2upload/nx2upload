@@ -84,7 +84,7 @@ function start(): void {
     },
     pick: async (kind) => { const r = await dialog.showOpenDialog(win!, { properties: kind === "folder" ? ["openDirectory"] : ["openFile", "multiSelections"] }); return r.canceled ? [] : r.filePaths; },
     startDrag: (files) => win?.webContents.startDrag({ file: files[0], files, icon: nativeImage.createFromPath(icon).resize({ width: 48 }) }),
-    shrinkPicture: (b) => { const i = nativeImage.createFromBuffer(b); return i.isEmpty() ? null : (i.getSize().width > 256 ? i.resize({ width: 256, quality: "best" }) : i).toJPEG(88); },
+    shrinkPicture: (b, width = 256) => { const i = nativeImage.createFromBuffer(b); return i.isEmpty() ? null : (i.getSize().width > width ? i.resize({ width, quality: "best" }) : i).toJPEG(88); },
     openLink: async (url) => { await shell.openExternal(url); }, // checked by the API: https only
     cable: () => (process.env.NX2_USB_TCP ? tcpCable(Number(process.env.NX2_USB_TCP)) : usbCable(here)),
     openPath: async (p) => { await mkdir(p, { recursive: true }); const e = await shell.openPath(p); if (e) throw new Error(e); },

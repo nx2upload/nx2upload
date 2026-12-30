@@ -128,6 +128,7 @@ Choose **Export logs** on the **Log** page, then [open an issue](https://github.
 | **[libounce](https://github.com/ouncebrew/libounce)** | ouncebrew, and the authors of libnx | The system library inside the helper. It comes from the ounce devkit when the helper is built. |
 | **[sshd-switch2](https://github.com/shubshub/sshd-switch2)** | shubshub | SSH in the helper follows it: login, host key, line editor and library settings. |
 | **[wolfSSL](https://github.com/wolfSSL/wolfssl)** | wolfSSL Inc. | Encryption for SSH in the helper, and for the updates that Companion gets from GitHub. The needed files are in vendor/wolfssl, unchanged. |
+| **[allnrostore-catalog](https://github.com/theeteempire/allnrostore-catalog)** | theeteempire | The public list of apps that Companion's Store loads. It is downloaded, not included. |
 | **[wolfSSH](https://github.com/wolfSSL/wolfssh)** | wolfSSL Inc. | The SSH protocol in the helper. The needed files are in vendor/wolfssh, unchanged. |
 | **[SeedSwap](https://github.com/Hinoaaaaaf212/SeedSwap)** | Hinoaaaaaf212 | Installs the dumps that this app sends. |
 

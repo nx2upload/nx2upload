@@ -1623,5 +1623,9 @@
  "SW2Transfer gives SHA-256 checksums only": "SW2Transfer 只提供 SHA-256 校验和",
  "unsafe SD path ({0}): {1}": "不安全的 SD 路径（{0}）：{1}",
  "a frame is not whole": "数据帧不完整",
- "Refused: {0}. {1}": "已拒绝：{0}。{1}"
+ "Refused: {0}. {1}": "已拒绝：{0}。{1}",
+ "Show": "显示",
+ "All": "全部",
+ "Updates Pending": "待更新",
+ "Everything is up to date.": "全部都是最新版本。"
 }

@@ -20,6 +20,7 @@ The app "nx2upload Companion" in the homebrew menu.
 - Reloads kaiHEN without a restart of the console
 - Starts, stops and restarts other plugins
 - Updates the apps on the card from GitHub without a computer, itself too, when you choose **Look for updates**. It knows the apps that nx2upload installed, and those that the computer recognised on the card
+- Store page: the same list as on the computer, with All, Installed and Updates Pending, categories and sorting. Online it loads the newest list from GitHub, offline it uses the saved one. Installs single programs itself. Archives, and everything chosen offline, are installed by the computer at the next connection
 - Lists the homebrew on the card and opens it. Asks first for programs made for Switch 1
 - Shows the helper's log. Buttons and touch: tap to choose, swipe to scroll
 
@@ -61,7 +62,7 @@ The app "nx2upload Companion" in the homebrew menu.
 
 ### Homebrew
 - Apps with names and icons, shown at once from the last visit while the card is read again.
-- Store that merges sources in any format by GitHub repository, with stars, downloads and trend
+- Store that merges sources in any format by GitHub repository, with stars, downloads and trend. Shows all apps, the installed ones, or those with an update pending
 - Install, update one or all, and remove apps, also those that something else installed
 - Refuses Switch 1 builds, and downloads whose checksum is wrong
 

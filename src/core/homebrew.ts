@@ -16,6 +16,8 @@ import { JsonStore } from "./store.js";
 import { unzip } from "./unzip.js";
 
 const RECORD = "/switch/nx2upload/data/installed.json";
+/** The list that nx2upload Companion shows when the console is offline, and what the user chose there for this computer to install. */
+export const CARD_LIST = "/switch/nx2upload/data/store.json", WANTED = "/switch/nx2upload/data/wanted.txt";
 const MAX_CATALOG = 8 * 1024 * 1024;
 const MAX_PACKAGE = 1024 ** 3;
 const FRESH_MS = 60 * 60_000;
@@ -37,7 +39,7 @@ export interface Storefront { apps: Listed[]; /** Linked projects that GitHub ha
 export const ownPack = (p: string): boolean => /^\/switch\/nx2upload\/nx2(upload|-game)\.nro$/i.test(p);
 type Status = Pick<SourceState, "count" | "links" | "error" | "fetchedAt">;
 interface Copy { at: number; url: string; body: string; extra?: string }
-interface Deps { dataDir: string; queue: TransferQueue; /** Install progress. */ changed: () => void; /** New catalog data or numbers. */ news: () => void; /** An app was installed. */ finished?: () => void; meta: (t: Transport, path: string, size: number) => Promise<NroMeta | null>; fetch?: typeof fetch }
+interface Deps { dataDir: string; queue: TransferQueue; /** Install progress. */ changed: () => void; /** New catalog data or numbers. */ news: () => void; /** An app was installed. */ finished?: () => void; /** A small JPEG for the console. */ thumb?: (b: Buffer) => Buffer | null; log?: (what: string, x: Record<string, unknown>) => void; meta: (t: Transport, path: string, size: number) => Promise<NroMeta | null>; fetch?: typeof fetch }
 
 export class Homebrew {
   installs: Record<string, InstallState> = {};
@@ -49,6 +51,10 @@ export class Homebrew {
   readonly github: GitHub;
   private readonly heads: JsonStore<Record<string, boolean>>;
   private readonly switch2: Record<string, boolean>;
+  private readonly thumbStore: JsonStore<Record<string, string>>;
+  private readonly thumbs: Record<string, string>;
+  private readonly sent = new Map<string, string>(); // host: the hash of the list on its card
+  private sending: Promise<void> | null = null;
   private readonly fetcher: typeof fetch;
   private loading: Promise<void> | null = null;
   private loadedAt = 0;
@@ -67,6 +73,8 @@ export class Homebrew {
     this.github = new GitHub(new JsonStore(d.dataDir, "github.json", {}), this.fetcher);
     this.heads = new JsonStore(d.dataDir, "checked.json", {});
     this.switch2 = this.heads.load();
+    this.thumbStore = new JsonStore(d.dataDir, "thumbs.json", {});
+    this.thumbs = this.thumbStore.load();
     this.pendingStore = new JsonStore(d.dataDir, "installs.json", []);
     const known = new Set(d.queue.jobs.map((j) => j.group));
     this.pending = this.pendingStore.load().filter((p) => known.has(p.group));
@@ -251,6 +259,58 @@ export class Homebrew {
       this.icons.set(url, p);
     }
     return p;
+  }
+
+  // ---------------------------------------------------------------- the store in nx2upload Companion
+
+  private cardList(): string {
+    const apps = this.apps.filter((a) => !a.blocked).flatMap((a) => {
+      const downloads = this.github.popularity(a.key).downloads ?? a.downloads ?? 0, about = a.description || (this.github.repo(a.key)?.description ?? "");
+      return a.packages.filter((p) => p.kind !== "plugin").map((p) => ({
+        key: p.key, title: p.title, author: a.author, about: about.slice(0, 400), category: a.category, version: p.version, source: p.source, downloads,
+        // Without a checksum, or as an archive, only this computer can install it.
+        ...(p.kind === "nro" && p.sha256 && p.size ? { url: p.url, sha256: p.sha256, size: p.size } : { size: p.size ?? 0 }), target: p.kind === "nro" ? p.target : `${p.target}/${exeName(p)}`, icon: (a.icon && this.thumbs[a.icon]) || "",
+      }));
+    });
+    return JSON.stringify({ version: 1, /** Projects that need a manual install. */ no: this.apps.filter((a) => a.blocked).map((a) => a.key), apps });
+  }
+  /** Puts the list on the card when it differs from the one there. Pictures that are missing are fetched afterwards. */
+  toCard(host: string, open: () => Promise<Transport>): Promise<void> {
+    return (this.sending ??= (async () => {
+      await this.load(false);
+      const put = async (): Promise<void> => {
+        const text = this.cardList(), hash = createHash("sha256").update(text).digest("hex");
+        if (!this.apps.length || this.sent.get(host) === hash) return;
+        const t = await open(), old = this.sent.has(host) ? null : await readSmall(t, CARD_LIST, 8 * 1024 * 1024).catch(() => null);
+        if (!old || createHash("sha256").update(old).digest("hex") !== hash) await writeSmall(t, CARD_LIST, Buffer.from(text));
+        this.sent.set(host, hash);
+      };
+      await put();
+      const left = this.d.thumb ? [...new Set(this.apps.flatMap((a) => (a.icon && this.thumbs[a.icon] === undefined ? [a.icon] : [])))] : [];
+      if (!left.length) return;
+      await Promise.all(Array.from({ length: 6 }, async () => {
+        for (let u = left.pop(); u; u = left.pop()) {
+          const b = await this.fetchBytes(u, 1024 * 1024).catch(() => null);
+          if (b) { const j = this.d.thumb!(b); this.thumbs[u] = j && j.length < 8192 ? j.toString("base64") : ""; }
+        }
+      }));
+      this.thumbStore.save(this.thumbs);
+      await put();
+    })().finally(() => { this.sending = null; }));
+  }
+  /** Installs what the user chose in Companion. Each is taken off the list first, so that nothing is tried again and again. */
+  async wanted(host: string, t: Transport): Promise<number> {
+    if ((await t.stat(WANTED)).type !== EntryType.File) return 0;
+    const keys = [...new Set((await readSmall(t, WANTED, 64 * 1024)).toString("utf8").split("\n").map((l) => l.trim()).filter(Boolean))];
+    await t.del(WANTED);
+    await this.load(false);
+    let n = 0;
+    for (const key of keys.slice(0, 100)) {
+      const p = this.pkg(key);
+      if (!p || p.kind === "plugin") { this.d.log?.("an app that was chosen on the console is not in the store", { key: key.slice(0, 200) }); continue; }
+      try { await this.install(p.key, host, t, false, false); n++; } catch (e) { this.d.log?.("an app that was chosen on the console was not installed", { key: p.key, why: (e as Error).message }); }
+    }
+    return n;
   }
 
   // ---------------------------------------------------------------- installing
