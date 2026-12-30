@@ -8,7 +8,7 @@ import { Head, Item, Shelf, ShelfBar, sorted, useOrder } from "./shelf.js";
 
 type Lists = { home: GameSave[]; card: FlowSave[] };
 interface Game { app: string; title: string; icon: string | null; home: GameSave[]; card: FlowSave[]; backups: SaveBackup[]; saved: number; bytes: number }
-const HEADS: Head[] = [{ label: "Saves", by: "count", down: true }, { label: "Last saved", by: "saved", down: true }, { label: "Size", by: "size", down: true, num: true }, { label: "Last backup", by: "backup", down: true }];
+const HEADS: Head[] = [{ label: "Origin", by: "origin" }, { label: "Saves", by: "count", down: true }, { label: "Last saved", by: "saved", down: true }, { label: "Size", by: "size", down: true, num: true }, { label: "Last backup", by: "backup", down: true }];
 const who = (g: GameSave): string => (g.type === 3 ? "All users" : g.user || "Unknown user");
 const slot = (c: FlowSave): string => c.user || (c.origin === "BreRun" ? `Slot ${c.path.slice(-1)}` : "Unknown user");
 const at = (s: number | undefined): string => (s ? when(s * 1000) : "");
@@ -61,7 +61,7 @@ export function SavesPage({ s, ui }: { s: AppState; ui: Ui }) {
   };
   const last = (g: Game): number => g.backups[0]?.created ?? 0, games = byGame(list ?? { home: [], card: [] }), count = (g: Game): number => g.home.length + g.card.length;
   const from1 = (g: Game): string => [g.home.length && "HOME", ...["nx2-flow", "BreRun"].map((o) => g.card.some((c) => c.origin === o) && o)].filter(Boolean).join(", ");
-  const shown = sorted(games.filter((g) => `${g.title} ${[...g.home, ...g.card].map((x) => x.user).join(" ")}`.toLowerCase().includes(q.toLowerCase())), order, (g, by) => (by === "count" ? count(g) : by === "size" ? g.bytes : by === "saved" ? g.saved || null : by === "backup" ? last(g) || null : g.title), (a, b) => a.title.localeCompare(b.title) || a.app.localeCompare(b.app));
+  const shown = sorted(games.filter((g) => `${g.title} ${[...g.home, ...g.card].map((x) => x.user).join(" ")}`.toLowerCase().includes(q.toLowerCase())), order, (g, by) => (by === "count" ? count(g) : by === "origin" ? from1(g) : by === "size" ? g.bytes : by === "saved" ? g.saved || null : by === "backup" ? last(g) || null : g.title), (a, b) => a.title.localeCompare(b.title) || a.app.localeCompare(b.app));
   const all = [...(list?.home ?? []), ...(list?.card ?? [])], never = shown.filter((g) => !g.backups.length).length, from = (list?.home ?? []).find((g) => g.id === open), it = games.find((g) => g.app === game);
   // the last played first, as in nx2upload Companion before a game starts
   const rows = it ? [...it.home, ...it.card].sort((a, b) => (b.saved ?? 0) - (a.saved ?? 0)) : [];
@@ -70,9 +70,9 @@ export function SavesPage({ s, ui }: { s: AppState; ui: Ui }) {
       <ShelfBar what="Search saves" q={q} setQ={setQ} view={view} setView={setView} sorts={[{ label: "Name", by: "name" }, ...HEADS]} order={order} setOrder={setOrder} note={!!list && shown.length > 0 && <p className="dim small sum">{shown.length} {shown.length === 1 ? "game" : "games"}, {size(shown.reduce((n, g) => n + g.bytes, 0))}{never > 0 && `, ${never} never backed up`}</p>} />
       {busy && <div className="note" role="status">{busy}…</div>}
       {list === undefined ? <Busy>Asking the console for its saves…</Busy> : list === null ? <Empty icon="saves"><p>Saves need the current nx2upload helper. Install or update it on the Home page, then restart it.</p></Empty> : !shown.length ? <Empty icon="saves"><p>{q ? "No save matches." : "The console has no game saves yet."}</p></Empty> : <>
-        <Shelf view={view} first="Game" heads={HEADS} order={order} setOrder={setOrder}>{shown.map((g) => <Item key={g.app} art={<div className="icon" aria-hidden="true">{g.icon ? <img src={g.icon} alt="" /> : g.title.slice(0, 1)}</div>} title={g.title} open={() => setGame(g.app)} sub={from1(g)}
+        <Shelf view={view} first="Game" heads={HEADS} order={order} setOrder={setOrder}>{shown.map((g) => <Item key={g.app} art={<div className="icon" aria-hidden="true">{g.icon ? <img src={g.icon} alt="" /> : g.title.slice(0, 1)}</div>} title={g.title} open={() => setGame(g.app)}
           notes={g.home.some((x) => x.broken) && <p className="small" style={{ color: "var(--bad)" }}>A restore was cut off. Open the game and choose Undo restore before you play.</p>}
-          cells={[count(g), at(g.saved), size(g.bytes), g.backups.length ? when(last(g)) : <span className="dim">Never</span>]} facts={[`${count(g)} ${count(g) === 1 ? "save" : "saves"}, ${size(g.bytes)}`, g.saved ? `Last saved ${at(g.saved)}` : null, g.backups.length ? `Backed up ${when(last(g))}` : "Never backed up"]}
+          cells={[from1(g), count(g), at(g.saved), size(g.bytes), g.backups.length ? when(last(g)) : <span className="dim">Never</span>]} facts={[from1(g), `${count(g)} ${count(g) === 1 ? "save" : "saves"}, ${size(g.bytes)}`, g.saved ? `Last saved ${at(g.saved)}` : null, g.backups.length ? `Backed up ${when(last(g))}` : "Never backed up"]}
           actions={<><button className="btn" disabled={!!busy} onClick={() => void many([...g.home, ...g.card])}>Back up</button><button className="btn" onClick={() => setGame(g.app)}>Open</button></>} />)}</Shelf></>}
     </div>
     {it && !from && <Modal wide label={`Saves of ${it.title}`} onClose={() => setGame(null)}><div><h1>{it.title}</h1><p className="dim">{rows.length === 1 ? "One save." : `${rows.length} saves. The one saved last comes first.`}</p></div>

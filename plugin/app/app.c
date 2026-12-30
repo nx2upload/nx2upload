@@ -258,7 +258,7 @@ static void web_job(int what, const char *path) {
 static void web_done(void) {
     char t[512] = "";
     size_t k = 0;
-    int ready = 0, other = 0, blind = 0;
+    int ready = 0, other = 0, blind = 0, unknown = 0;
     load();
     if (!g_job.ok) { tell(g_job.web == WEB_LOOK ? "Updates could not be looked up" : "The update was not finished", g_job.text); return; }
     if (g_job.web == WEB_GET) { tell("Updated", "The new version starts when you open the app the next time."); return; }
@@ -267,11 +267,17 @@ static void web_done(void) {
         ready += u->state == UP_READY; other += u->state == UP_COMPUTER; blind += u->state == UP_UNKNOWN;
         if (u->state == UP_READY && ready < 5) k += (size_t)snprintf(t + k, sizeof t - k, "%s%.40s %.16s", ready > 1 ? ", " : "", u->title, u->tag);
     }
+    for (int i = 0; i < g_count && g_page == P_APPS; i++) if (g_rows[i].what == R_APP) {
+        bool known = false;
+        for (int j = 0; j < g_ups; j++) known |= !strcasecmp(g_up[j].path, g_rows[i].path);
+        unknown += !known;
+    }
     if (ready > 4) k += (size_t)snprintf(t + k, sizeof t - k, " and %d more", ready - 4);
     if (ready) k += (size_t)snprintf(t + k, sizeof t - k, ". ");
     if (other) k += (size_t)snprintf(t + k, sizeof t - k, "%d more can be updated from nx2upload on your computer. ", other);
-    if (blind) k += (size_t)snprintf(t + k, sizeof t - k, "%d could not be compared.", blind);
-    if (!ready) { tell(other ? "Nothing to update here" : "Everything is up to date", k ? t : "Only apps that nx2upload installed or linked are looked up."); return; }
+    if (blind) k += (size_t)snprintf(t + k, sizeof t - k, "%d could not be compared. ", blind);
+    if (unknown) k += (size_t)snprintf(t + k, sizeof t - k, unknown == 1 ? "1 other app was not looked up. nx2upload on your computer may know it." : "%d other apps were not looked up. nx2upload on your computer may know them.", unknown);
+    if (!ready) { tell(other || blind || unknown ? "Nothing to update here" : "Everything is up to date", k ? t : "GitHub has nothing newer."); return; }
     char q[60];
     snprintf(q, sizeof q, ready == 1 ? "1 update" : "%d updates", ready);
     note("says: %s. %s", q, t);

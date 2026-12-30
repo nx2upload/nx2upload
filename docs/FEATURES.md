@@ -18,7 +18,7 @@ The app "nx2upload Companion" in the homebrew menu.
 - Starts the helper when it opens. Stops and restarts it, and sets whether it starts with kaiHEN. Works in airplane mode
 - Reloads kaiHEN without a restart of the console
 - Starts, stops and restarts other plugins
-- Updates the apps on the card from GitHub without a computer, itself too, when you choose **Look for updates**
+- Updates the apps on the card from GitHub without a computer, itself too, when you choose **Look for updates**. It knows the apps that nx2upload installed, and those that the computer recognised on the card
 - Lists the homebrew on the card and opens it. Asks first for programs made for Switch 1
 - Shows the helper's log. Buttons and touch: tap to choose, swipe to scroll
 
@@ -48,6 +48,7 @@ The app "nx2upload Companion" in the homebrew menu.
 - Columns as in Finder, or a list. Drag between columns, onto folders, and to or from the computer; hold a drag over a folder to open it, hold Alt to copy
 - A button for every action, a right-click menu, pinned and recent folders
 - Copy on the console
+- Preview of pictures (JPEG, PNG) and text files beside the columns
 - Storage page: what fills the card as rings and as a list. Go into a folder, show it in Files or move it to the trash. Large files, leftovers, the same file twice, the trash
 
 ### Home and getting around

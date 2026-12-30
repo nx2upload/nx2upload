@@ -8,7 +8,7 @@ import type { KaihenState } from "../core/kaihen.js";
 import type { PluginList } from "../core/plugins.js";
 import type { FlowSave, GameSave } from "../core/saves.js";
 import { Icon, IconName } from "./icons.js";
-import { Busy, call, Empty, IconBtn, Refresh, size, Tabs, ToolInstall, Ui, useKept, when } from "./kit.js";
+import { Busy, call, Empty, IconBtn, keep, Refresh, size, Tabs, takeKept, ToolInstall, Ui, useKept, when } from "./kit.js";
 import { Pinned } from "./shelf.js";
 import { clipStill, Front, Viewer } from "./extra.js";
 
@@ -77,7 +77,7 @@ export function Home({ s, ui, go, steps, companion }: { s: AppState; ui: Ui; go(
   if (st.freeBytes !== null) cards.push({ tone: low ? "warn" : "good", n: "card", title: `${size(st.freeBytes)} free`, text: low ? "The card is almost full" : st.totalBytes ? `Of ${size(st.totalBytes)}` : "On the SD card", page: "storage" });
   if (failed || paused) cards.push({ tone: failed ? "bad" : "warn", n: failed ? "warn" : "pause", title: failed ? `${failed} failed ${failed === 1 ? "transfer" : "transfers"}` : `${paused} paused ${paused === 1 ? "transfer" : "transfers"}`, text: failed ? "Open to try again" : "Open to resume", page: "transfers" });
   const copy = s.autoSaves, open = copy ? copy.total - copy.safe : 0;
-  if (!s.settings.autoSaves) cards.push({ tone: "warn", n: "saves", title: "Saves are not backed up", text: "Automatic backups are off", page: "settings" });
+  if (!s.settings.backupSaves) cards.push({ tone: "warn", n: "saves", title: "Saves are not backed up", text: "Automatic backups are off", page: "settings" });
   else if (copy?.now !== undefined && copy?.now !== null) cards.push({ tone: "", n: "saves", title: "Backing up saves", text: copy.now || "Looking for changes", page: "saves", wait: true });
   else if (copy?.failed.length) cards.push({ tone: "warn", n: "warn", title: copy.failed.length === 1 ? "1 save not backed up" : `${copy.failed.length} saves not backed up`, text: copy.failed.join(", "), page: "saves" });
   else if (copy && copy.total) cards.push(open ? { tone: "", n: "saves", title: `${copy.safe} of ${copy.total} saves backed up`, text: "The rest follows when the console is idle", page: "saves" } : { tone: "good", n: "check", title: copy.total === 1 ? "1 save backed up" : `${copy.total} saves backed up`, text: `Looked at ${when(copy.at)}`, page: "saves" });
@@ -90,7 +90,7 @@ export function Home({ s, ui, go, steps, companion }: { s: AppState; ui: Ui; go(
     <section className="quick"><button className="btn main-action" onClick={() => go("files")}><Icon n="upload" />Send files</button><button className="btn" onClick={() => go("mods")}><Icon n="mods" />Add a mod</button><button className="btn" onClick={() => go("store")}><Icon n="store" />Find apps</button></section>
     <section><h2>{problems ? `${problems} ${problems === 1 ? "thing needs" : "things need"} attention` : loading && !apps ? "Checking the console" : "Everything looks good"}</h2><div className="cards">{cards.map((c) => <button className="card" key={c.title + c.page} onClick={() => go(c.page)}><span className={`mark ${c.tone}`}>{c.wait ? <span className="spin" /> : <Icon n={c.n} />}</span><span className="grow"><b>{c.title}</b><span className="dim small">{c.text}</span></span></button>)}</div></section>
     {recent.length > 0 && <section><div className="split"><h2>Recently played</h2><button className="link small" onClick={() => go("saves")}>All saves</button></div><div className="played">{recent.map((g) => <button className="card" key={g.app} onClick={() => go("saves")}><span className="icon" aria-hidden="true">{g.icon ? <img src={g.icon} alt="" /> : g.title.slice(0, 1)}</span><span className="grow"><b className="cut">{g.title}</b><span className="dim small">{when(g.saved * 1000)}</span></span></button>)}</div></section>}
-    {shots && shots.length > 0 && <section><div className="split"><h2>Latest captures</h2><button className="link small" onClick={() => go("captures")}>All captures</button></div><div className="shots few">{shots.map((c) => <Shot key={c.key} c={c} open={() => go("captures")} />)}</div></section>}
+    {shots && shots.length > 0 && <section><div className="split"><h2>Latest captures</h2><button className="link small" onClick={() => go("captures")}>All captures</button></div><div className="shots few">{shots.map((c) => <Shot key={c.key} c={c} open={() => { keep("captures.open", c.key); keep("captures.tab2", "all"); go("captures"); }} />)}</div></section>}
     {companion}
   </div></div></>;
 }
@@ -137,6 +137,8 @@ export function Captures({ s, ui }: { s: AppState; ui: Ui }) {
   }, [tab, year]);
   useEffect(() => { void load(); }, [load]);
   const [view, setView] = useState<number | null>(null);
+  const want = useRef(takeKept("captures.open")); // chosen on Home: closing it leaves this page
+  useEffect(() => { if (!items || !want.current) return; const i = items.findIndex((c) => c.key === want.current); want.current = null; if (i >= 0) setView(i); }, [items]);
   const idle = !!items && view === null && !on.size && !s.helperRestarting; // the list keeps still while it is in use
   useEffect(() => {
     if (!idle) return;

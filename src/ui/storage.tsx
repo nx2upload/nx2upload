@@ -1,5 +1,5 @@
 // Page: Storage. What fills the SD card, as rings and as a list: a click goes into a folder.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AppState } from "../desktop/api.js";
 import type { Node, Usage } from "../core/usage.js";
 import { fileIcon, Icon } from "./icons.js";
@@ -47,6 +47,9 @@ export function StoragePage({ s, ui, show }: { s: AppState; ui: Ui; show(path: s
     if (!(await ui.ask({ title, body: <><p>{body}</p><p>This frees the space at once, so it does not go to the trash. It cannot be undone.</p><p className="dim small">{paths.slice(0, 6).join(", ")}{paths.length > 6 && ` and ${paths.length - 6} more`}</p></>, actions: [{ label: "Delete", value: "y", style: "danger" }] }))) return;
     if ((await ui.run(async () => { await call("remove", paths, false); return true; }, "Deleted")) && use) { const gone = new Set(paths), stay = <T extends { path: string }>(l: T[]): T[] => l.filter((x) => !gone.has(x.path)); setUse({ ...use, leftovers: stay(use.leftovers), large: stay(use.large), twins: use.twins.map(stay).filter((g) => g.length > 1) }); setSame((x) => x?.map((g) => g.filter((p) => !gone.has(p))).filter((g) => g.length > 1) ?? null); }
   };
+  // Each time the page opens: what was found before is shown meanwhile. A running transfer comes first.
+  const looked = useRef(false);
+  useEffect(() => { if (!busy && !looked.current) { looked.current = true; void look(); } });
   const here = use ? find(use.tree, at) ?? use.tree : null, path = (p: string[]): string => `/${p.join("/")}`;
   const drop = async (p: string[], n: Node): Promise<void> => {
     const full = path(p), ok = await clearance(ui, [full], "remove");

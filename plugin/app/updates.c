@@ -219,8 +219,15 @@ const char *updates_look(void) {
         g_up_job.at = i;
         snprintf(url, sizeof url, "https://api.github.com/repos/%s/releases/latest", g_up[i].repo);
         const char *why = https_get(url, &g);
+        if (why && g.status == 404 && !g_up_job.stop) { // a project with pre-releases only has no "latest"
+            free(b.b);
+            b = (bag){0};
+            g = (https_get_t){.take = into_bag, .ctx = &b, .stop = &g_up_job.stop};
+            snprintf(url, sizeof url, "https://api.github.com/repos/%s/releases?per_page=1", g_up[i].repo);
+            why = https_get(url, &g);
+        }
         g_up[i].state = UP_UNKNOWN;
-        if (!why && b.b) { judge(&g_up[i], blank(b.b)); answers++; }
+        if (!why && b.b) { const char *rel = blank(b.b); judge(&g_up[i], *rel == '[' ? blank((char *)rel + 1) : rel); answers++; }
         free(b.b);
         if (g_up_job.stop) return "It was stopped.";
         if (why && g.status != 404) { last = why; if (!answers || g.status == 403 || g.status == 429) return why; }

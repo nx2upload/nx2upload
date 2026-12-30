@@ -82,6 +82,7 @@ const str = (v: unknown, what: string): string => { if (typeof v !== "string" ||
 const strs = (v: unknown, what: string): string[] => { if (!Array.isArray(v) || !v.length) throw new Error(`missing ${what}`); return v.map((x) => str(x, what)); };
 const hostOf = (v: unknown): string => parseAddress(str(v, "address")).host;
 const TEXT_MAX = 256 * 1024;
+const PICTURE_FILE = /\.(jpe?g|png)$/i, TEXT_FILE = /\.(txt|ini|json|cfg|conf|log|md|xml|toml|ya?ml|markdown)$|\/(readme|license|changelog)$/i;
 export interface LocalEntry { name: string; path: string; dir: boolean; size: number }
 /** Free bytes in a folder of this computer, or in the nearest folder above it that exists. */
 const freeIn = async (dir: string): Promise<number | null> => { for (let d = dir; ; d = dirname(d)) { try { const s = await statfs(d); return s.bavail * s.bsize; } catch { if (dirname(d) === d) return null; } } };
@@ -93,7 +94,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
   const kept = settingsStore.load(), folders = oneFolder(kept, shell);
   if (folders.moved.length || folders.failed.length) log("one folder on this computer", { moved: folders.moved.length, failed: folders.failed });
   let settings: Settings = {
-    sshKeyPath: join(shell.home, ".ssh", "id_ed25519"), prefer: "auto", ftpReadBack: true, retries: 4, showTemp: false, autoSaves: true, stayAwake: true, agent: false, autoUpdate: true, updateIgnored: "",
+    sshKeyPath: join(shell.home, ".ssh", "id_ed25519"), prefer: "auto", ftpReadBack: true, retries: 4, showTemp: false, backupSaves: true, stayAwake: true, agent: false, autoUpdate: true, updateIgnored: "",
     libraryFolders: DEFAULT_FOLDERS, theme: "system", ...kept, downloadDir: folders.downloadDir, backupDir: folders.backupDir,
   };
   if (folders.moved.length) settingsStore.save(settings);
@@ -226,18 +227,18 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
   const seenSaves = new JsonStore<SeenSaves>(shell.dataDir, "saves.json", {});
   const saves = async (force: boolean): Promise<AutoSaves | null> => {
     if (copying) return copying;
-    if (!session || session.kind !== "nx2d" || (!force && (!settings.autoSaves || !queue.idle || kaihen.job || mods.job || Date.now() - savesAt < 30 * 60_000))) return null;
+    if (!session || session.kind !== "nx2d" || (!force && (!settings.backupSaves || !queue.idle || kaihen.job || mods.job || Date.now() - savesAt < 10 * 60_000))) return null;
     savesAt = Date.now();
     const s = session;
     return (copying = (async () => {
       const t = await s.installer("saves"), start = settings.backupDir;
       copies = { safe: 0, total: 0, copied: 0, failed: [], at: 0, now: "" };
       try {
-        const r = await autoSaves(t, savesRoot(start), seenSaves, () => session === s && settings.backupDir === start && (force || (settings.autoSaves && queue.idle && !kaihen.job && !mods.job)), (title) => { if (copies) copies = { ...copies, now: title }; changed(); });
+        const r = await autoSaves(t, savesRoot(start), seenSaves, () => session === s && settings.backupDir === start && (force || (settings.backupSaves && queue.idle && !kaihen.job && !mods.job)), (title) => { if (copies) copies = { ...copies, now: title }; changed(); });
         copies = { ...r, at: Date.now(), now: null };
         if (r.copied || r.failed.length) log("saves were copied", { copied: r.copied, failed: r.failed.length, of: r.total });
         return r;
-      } catch (e) { copies = null; throw e; } finally { await t.close(); }
+      } catch (e) { copies = null; log("the backup of the saves stopped", errorOf(e)); throw e; } finally { await t.close(); }
     })().finally(() => { copying = null; changed(); }));
   };
   let incoming: { host: string; stage: string; plugins: NewPlugin[] } | null = null;
@@ -320,6 +321,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     changed();
     void toCable();
     if (session === s) void toNetwork(s);
+    if (session === s && !lost && !busy()) void saves(false).catch(() => {}); // a save made since then, every ten minutes
     if (session === s && !lost && !busy() && Date.now() - updatesAt > 3_600_000) lookForUpdates(); // the number in the menu stays right
   };
   /** Plugging the cable in is the wish to use it: once each time, and never away from another console or from work in progress. */
@@ -581,6 +583,18 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       if (b.includes(0)) throw new Error("This is not a text file.");
       return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(b); // refuses what saving would damage
     },
+    /** What the panel beside a file shows of it: a picture as a data address, or how a text begins. null: nothing to show. */
+    filePreview: async (p: unknown): Promise<{ picture: string } | { text: string; more: boolean } | null> => {
+      const path = str(p, "path");
+      if (isClosed(path) && !/^\/nintendo\/album\//i.test(path)) return null; // keys and passwords of this app
+      if (PICTURE_FILE.test(path)) {
+        const b = await readSmall(await tx(), path, 16 * 1024 * 1024), png = b.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+        return png || (b[0] === 0xff && b[1] === 0xd8) ? { picture: `data:image/${png ? "png" : "jpeg"};base64,${b.toString("base64")}` } : null;
+      }
+      if (!TEXT_FILE.test(path)) return null;
+      const t = await tx(), s = await t.stat(path), n = Math.min(s.size, 8192), b = s.type === EntryType.File && n ? await t.readRange(path, 0, n) : Buffer.alloc(0);
+      return b.includes(0) ? null : { text: new TextDecoder().decode(b, { stream: s.size > n }), more: s.size > n };
+    },
     writeText: async (p: unknown, text: unknown, ok?: unknown) => {
       requireAllowed(str(p, "path"), "write", ok === true);
       const b = Buffer.from(String(text));
@@ -691,7 +705,9 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     storeCancel: async (k: unknown) => store.cancel(str(k, "app")),
     storeInstalled: async (): Promise<Installed[]> => {
       updatesAt = Date.now();
-      const s = need(), l = await store.installed(await tx()), n = l.filter((a) => a.state === "update" && !a.manual).length;
+      const s = need(), t = await tx(), l = await store.installed(t);
+      if (queue.idle) await store.linkSure(t, l).catch((e: Error) => log("apps on the card were not noted", errorOf(e)));
+      const n = l.filter((a) => a.state === "update" && !a.manual).length;
       const p = consoles.find((c) => c.host === s.profile.host);
       if (p && p.updates !== n) { p.updates = n; consoleStore.save(consoles); changed(); }
       return l;
@@ -1011,7 +1027,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
         ["App", `nx2upload ${shell.version}, ${process.platform} ${process.arch}, Node ${process.versions.node}`],
         ["Connection", status ? JSON.stringify({ kind: status.kind, server: status.server, services: status.services, free: status.freeBytes, note: status.note }, null, 1) : "none"],
         ["kaiHEN", current ? JSON.stringify({ match: current.match, build: current.build?.id ?? null }, null, 1) : "not looked at yet"],
-        ["Settings", JSON.stringify({ prefer: settings.prefer, ftpReadBack: settings.ftpReadBack, retries: settings.retries, autoSaves: settings.autoSaves })],
+        ["Settings", JSON.stringify({ prefer: settings.prefer, ftpReadBack: settings.ftpReadBack, retries: settings.retries, backupSaves: settings.backupSaves })],
         ["Last transfers", queue.jobs.slice(-30).map((j) => `${j.kind} .${j.remote.split(".").pop()!.slice(0, 8)} ${j.size} ${j.state} ${j.verified ?? ""} ${(j.error ?? "").replaceAll(j.local, "[file]").replaceAll(j.remote, "[file]")}`).join("\n") || "none"],
         ["plugin-status.txt", await read("/kaihen/plugin-status.txt")], ["LayeredFS status.txt", await read("/kaihen/layeredfs/status.txt")],
         ["Helper log", t instanceof Nx2dClient ? await t.log().catch((e: Error) => e.message) : "no helper"],
@@ -1120,7 +1136,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       if (typeof patch.stayAwake === "boolean") n.stayAwake = patch.stayAwake;
       if (typeof patch.autoUpdate === "boolean") n.autoUpdate = patch.autoUpdate;
       if (typeof patch.updateIgnored === "string" && /^[\d.]{0,20}$/.test(patch.updateIgnored)) n.updateIgnored = patch.updateIgnored;
-      if (typeof patch.autoSaves === "boolean") n.autoSaves = patch.autoSaves;
+      if (typeof patch.backupSaves === "boolean") { if (patch.backupSaves && !settings.backupSaves) { savesAt = 0; setImmediate(() => void saves(false).catch(() => {})); } n.backupSaves = patch.backupSaves; }
       if (typeof patch.showTemp === "boolean") n.showTemp = patch.showTemp;
       if (patch.retries !== undefined) n.retries = Math.max(0, Math.min(10, Math.trunc(Number(patch.retries)) || 0));
       if (patch.libraryFolders) { for (const f of patch.libraryFolders) assertSdPath(f); n.libraryFolders = patch.libraryFolders; }

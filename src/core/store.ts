@@ -39,7 +39,7 @@ export interface Settings {
   showTemp: boolean;
   libraryFolders: string[];
   /** Copy new save exports whenever the console is connected. */
-  autoSaves: boolean;
+  /** Not "autoSaves": up to 0.1.3 that copied the exports of other save managers, and an "off" for it is not one for this. */ backupSaves: boolean;
   /** Keep the console from sleeping while this app is connected through the helper. */
   stayAwake: boolean;
   theme: "system" | "light" | "dark";

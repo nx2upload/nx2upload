@@ -465,6 +465,16 @@ export class Homebrew {
     });
     return recs.length;
   }
+  /**
+   * Notes the apps that were on the card before, when their place or name leaves no doubt which one it is. Companion
+   * has no catalogs: it looks for updates of what is in this list.
+   */
+  async linkSure(t: Transport, l: Installed[]): Promise<void> {
+    const sure = l.filter((a) => !a.tracked && !a.plugin && a.key && a.switch2 && !a.manual && ["update", "current", "newer"].includes(a.state));
+    if (!sure.length) return;
+    await this.adopt(t, sure.map((a) => ({ path: a.path, key: a.key! })));
+    for (const a of sure) a.tracked = true;
+  }
   private async scan(t: Transport): Promise<Array<{ path: string; size: number }>> { return (await t.stat("/switch")).type === EntryType.Dir ? (await scan(t, ["/switch"])).filter((i) => i.format === "nro" && !ownPack(i.path)) : []; }
 
   /** What is on the card, compared with the catalogs and with the newest releases of these projects. */
