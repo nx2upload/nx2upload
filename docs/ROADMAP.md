@@ -13,6 +13,7 @@ There are no dates: this is made in spare time, and plans change. Is something m
 | **Sync that folder to the console**: one way, shows the changes first, never deletes by itself, leaves saves, captures and `/Nintendo` alone |
 | **NAS support**: keep games on a NAS and copy them to the console when you want to play, with their saves backed up. The idea comes from [NAS Game Shelf](https://github.com/bawanag/nas-game-shelf-switch2) by bawanag |
 | **Basic Switch 1 support**: recognize the console, then files, previews, storage, captures on the SD card and Switch 1 apps, over FTP. What only fits a Switch 2 stays hidden |
+| **Where each game is stored**: in the console's memory or on the SD card, how large it is, and how to move it in System Settings. nx2upload only shows this and moves nothing |
 | **Move to a new SD card**: a full copy, with every file checked |
 | **Android app** (APK), to manage the console from a phone or tablet |
 | **Web version** for Docker and home servers: open nx2upload in a browser, with a login, and send files from the server |
