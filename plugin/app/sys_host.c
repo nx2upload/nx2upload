@@ -172,6 +172,9 @@ int main(int argc, char **argv) {
         case '-': in.keys = KEY_MINUS; break;
         case 'x': in.keys = KEY_X; break;
         case 'y': in.keys = KEY_Y; break;
+        case 'Z': in.keys = KEY_ZL; break;
+        case 'z': in.keys = KEY_ZR; break;
+        case 'T': in.keys = KEY_STICK; break;
         case 't': in.touch = true; in.x = (int)strtol(s + 1, (char **)&s, 10); in.y = (int)strtol(s + 1, (char **)&s, 10); s--; on = app_step(in) && on; in.touch = false; break;
         case 'm': { // a finger from x, y1 to y2, lifted there: m600 600 200
             in.touch = true;

@@ -18,6 +18,7 @@ static int g_room;
 static char *g_text; // the computer's list: the pictures are read from it when they are shown
 static char (*g_no)[128]; // projects that no store can install
 static int g_nos;
+static char *g_wait; // wanted.txt
 
 static bool starts(const char *s, const char *with) { return !strncmp(s, with, strlen(with)); }
 static bool ends_nro(const char *s) { size_t n = strlen(s); return n > 4 && !strcasecmp(s + n - 4, ".nro"); }
@@ -153,9 +154,19 @@ static int64_t came(const char *name, char **text) {
     *text = updates_read(p);
     return *text && !stat(p, &s) ? (int64_t)s.st_mtime : 0;
 }
+// ---- for the computer: src/core/homebrew.ts, wanted() ----
+static char *waiting(char *p, size_t cap) { home_path(p, cap, "/wanted.txt"); return updates_read(p); }
+static const char *line_of(const char *all, const char *key) {
+    size_t n = strlen(key);
+    for (const char *l = all; l && *l; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : NULL) if (!strncmp(l, key, n) && (l[n] == '\n' || !l[n])) return l;
+    return NULL;
+}
 void store_load(void) {
     char *live;
+    char w[1100];
     free(g_text);
+    free(g_wait);
+    g_wait = waiting(w, sizeof w);
     g_stores = g_nos = 0;
     int64_t a = came("/store.json", &g_text), b = came("/store-live.json", &live);
     if (g_text) of_computer();
@@ -229,19 +240,7 @@ const char *store_fetch(volatile bool *stop) {
     return ok ? NULL : "The SD card is full, or it cannot be written to.";
 }
 
-// ---- for the computer: src/core/homebrew.ts, wanted() ----
-static char *waiting(char *p, size_t cap) { home_path(p, cap, "/wanted.txt"); return updates_read(p); }
-static const char *line_of(const char *all, const char *key) {
-    size_t n = strlen(key);
-    for (const char *l = all; l && *l; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : NULL) if (!strncmp(l, key, n) && (l[n] == '\n' || !l[n])) return l;
-    return NULL;
-}
-bool store_waits(const char *key) {
-    char p[1100], *all = waiting(p, sizeof p);
-    bool yes = line_of(all, key) != NULL;
-    free(all);
-    return yes;
-}
+bool store_waits(const char *key) { return line_of(g_wait, key) != NULL; }
 bool store_wait(const char *key, bool on) {
     char p[1100], *all = waiting(p, sizeof p);
     const char *l = line_of(all, key);
@@ -256,5 +255,7 @@ bool store_wait(const char *key, bool on) {
         if (!on && !stat(p, &s) && !s.st_size) remove(p);
     }
     free(all);
+    free(g_wait);
+    g_wait = waiting(p, sizeof p);
     return ok;
 }
