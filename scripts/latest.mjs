@@ -3,6 +3,7 @@
 //   node scripts/latest.mjs            fetch, and write down the versions
 //   node scripts/latest.mjs --readme   only write the versions into README.md
 // "release" takes the newest release, pre-releases included, and "commit" the newest state of the main branch.
+// "hold" stays at one commit, for a newer version that this app has to be changed for first.
 // Needs git's tar, unzip, clang and wasm-ld. Set GITHUB_TOKEN if GitHub limits the number of requests.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -12,7 +13,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 const LIST = "src/core/generated/bundled.ts", PARTS = [
-  { name: "SW2Transfer", repo: "Rodpad/SW2Transfer", by: "commit" },
+  // 2.3.0 opens folders and uses memory in a new way: fast/sw2.cpp has to follow, and it has to run on a console first.
+  { name: "SW2Transfer", repo: "Rodpad/SW2Transfer", by: "commit", hold: "d3b65870737e9301215b0987e76cb411974c064d" }, // 2.2.2
   { name: "nx2-flow", repo: "Olmectron/nx2-flow", by: "release" },
   { name: "KaiCheat", repo: "Bryce4643/KaiCheat", by: "release" },
   { name: "KaiMods", repo: "jasdhfafdsf-web/KaiMods", by: "release" },
@@ -39,9 +41,9 @@ const api = (p) => get(`https://api.github.com/repos/${p}`, true);
 const tmp = mkdtempSync(join(tmpdir(), "nx2-latest-"));
 try {
   const at = {}, src = {}, asset = {};
-  await Promise.all(PARTS.map(async ({ name, repo, by }) => {
-    let tag = "HEAD", rel = null;
-    if (by === "release") { rel = (await api(`${repo}/releases?per_page=30`)).filter((r) => !r.draft).sort((a, b) => (a.published_at < b.published_at ? 1 : -1))[0]; if (!rel) throw new Error(`${name} has no release`); tag = rel.tag_name; }
+  await Promise.all(PARTS.map(async ({ name, repo, by, hold }) => {
+    let tag = hold ?? "HEAD", rel = null;
+    if (by === "release" && !hold) { rel = (await api(`${repo}/releases?per_page=30`)).filter((r) => !r.draft).sort((a, b) => (a.published_at < b.published_at ? 1 : -1))[0]; if (!rel) throw new Error(`${name} has no release`); tag = rel.tag_name; }
     const c = await api(`${repo}/commits/${encodeURIComponent(tag)}`);
     at[name] = { version: rel ? tag.replace(/^v(?=\d)/, "").replace(/-stable$/, "") : c.sha.slice(0, 7), ref: c.sha, date: (rel?.published_at ?? c.commit.committer.date).slice(0, 10) };
     if (name === "libounce") return; // the console job installs it

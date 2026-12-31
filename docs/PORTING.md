@@ -12,7 +12,8 @@ Credits page and NOTICE.md come from it.
 - `node scripts/upstream.mjs` shows what changed upstream in the parts that matter here, and whether
   our copies of files are still unchanged.
 - `node scripts/latest.mjs` brings in the newest version of everything that comes with the app, and writes the versions
-  down. Each build on GitHub runs it first, so a release always has the newest. If one no longer fits, the build fails.
+  down. Each build on GitHub runs it first, so a release always has the newest. If one no longer fits, the build fails. `hold` in that script keeps
+  one at an older commit until the app follows.
 - KaiCheat is GPL-2.0-only, which cannot be combined with this app's GPL-3.0-or-later. Its module comes along
   as a separate, unchanged program with its source (`plugin/kaicheat`). SW2Transfer is GPL-3.0: its server is
   compiled unchanged into the helper, and `plugin/fast` joins the two. switch-cheats-db states no license. No code of KaiCheat, and nothing of that list, is in the app itself. The app follows their
