@@ -7,7 +7,6 @@ There are no dates: this is made in spare time, and plans change. Is something m
 
 | What |
 |---|
-| **kaiHEN's version in Companion**: which version and fork is on the console, and a notice when a newer one is out. The computer installs it |
 | **Update kaiHEN from Companion**, without a computer: the same fork only, everything checked before a file is replaced, the old version kept on the SD card, and an update that was cut off is finished or undone |
 | **Open a folder**: manage a copy of your SD card on the computer, or a card in a reader, like a console |
 | **Sync that folder to the console**: one way, shows the changes first, never deletes by itself, leaves saves, captures and `/Nintendo` alone |
@@ -30,6 +29,8 @@ There are no dates: this is made in spare time, and plans change. Is something m
 | What | Release |
 |---|---|
 | **Small updates** for macOS, Windows and the Linux AppImage | 0.1.5 |
+| **kaiHEN's version in Companion**, and a notice when a newer one is out | 0.1.6 |
+| **Files that an app brings along** (plugins, libraries, settings) can be installed, with Undo | 0.1.6 |
 | **kaiHEN 1.0.0:** starting plugins with kaiHEN | 0.1.5 |
 | **Filters, search and sort** for the games in Companion | 0.1.5 |
 | Downloads and GitHub stars in Companion's Store | 0.1.5 |

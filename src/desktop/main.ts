@@ -3,11 +3,11 @@ import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { explain } from "../core/explain.js";
 import { errorOf, log, logTo } from "../core/log.js";
 import { shellOf } from "../core/small.js";
 import { thisCopy } from "../core/update.js";
 import { type AppState, createApi } from "./api.js";
+import { answerCall } from "./calls.js";
 import { closeUsbWindow, tcpCable, usbCable } from "./cable.js";
 import { CLIP_SCHEME } from "./clips.js";
 
@@ -15,9 +15,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const page = join(here, "..", "ui", "index.html");
 const pageUrl = pathToFileURL(page).href;
 let win: BrowserWindow | null = null;
-/** Calls that would fill the log, and calls whose arguments are secret or whole texts. */
 let saveDir: string | null = null; // where the last file was saved
-const QUIET = new Set(["getState", "storeIcon", "captureThumb", "captureStill", "nroLast", "libraryLast", "logTail"]), PRIVATE = new Set(["sw2Password", "agentToken", "agentInfo", "saveText", "writeText"]);
 
 if (process.env.NX2_DATA_DIR) app.setPath("userData", process.env.NX2_DATA_DIR);
 protocol.registerSchemesAsPrivileged([{ scheme: CLIP_SCHEME, privileges: { stream: true, corsEnabled: true, supportFetchAPI: true } }]); // has to come before the app is ready
@@ -102,11 +100,7 @@ function start(): void {
   session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(p === "clipboard-sanitized-write")); // the buttons that copy; reading stays refused
   ipcMain.handle("nx2:call", async (ev, method: unknown, args: unknown) => {
     if (ev.senderFrame?.url.split("#")[0] !== pageUrl) throw new Error("refused");
-    if (typeof method !== "string" || !Object.hasOwn(core.api, method) || !Array.isArray(args)) throw new Error("unknown call");
-    const t0 = Date.now(), quiet = QUIET.has(method);
-    const say = (end: Record<string, unknown>): void => log(`app ${method}`, { ...(PRIVATE.has(method) ? {} : { args }), ms: Date.now() - t0, ...end });
-    if (!quiet && !PRIVATE.has(method)) log(`app ${method} starts`, { args });
-    try { const ok = await (core.api as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[method](...(args as unknown[])); if (!quiet) say({ done: true }); return { ok }; } catch (e) { say(errorOf(e)); return { error: explain(e), name: (e as Error).name }; }
+    return answerCall(core.api, method, args);
   });
   setInterval(() => { if (core.canPoll()) { void core.refresh(); core.poll(); } }, 15_000);
 

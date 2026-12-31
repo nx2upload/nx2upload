@@ -15,6 +15,7 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
+    "test:phone": "electron --no-sandbox test/phone.mjs",
     "test:usb": "node test/usb.mjs",
     "test:first": "electron --no-sandbox test/first.mjs",
     "test:catalog": "node test/catalog.mjs",

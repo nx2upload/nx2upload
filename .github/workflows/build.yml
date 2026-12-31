@@ -116,6 +116,15 @@ jobs:
       - run: npm run test:usb
         if: ${{ !cancelled() }}
         env: { FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf }
+      # The phone's core, with the Node version that it has there
+      - run: node scripts/android.mjs --test
+        if: ${{ !cancelled() }}
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        with: { node-version: 18.20.4 }
+      - run: xvfb-run -a ./node_modules/electron/dist/electron --no-sandbox test/phone.mjs
+        if: ${{ !cancelled() }}
+        env: { SHOTS: "${{ github.workspace }}/shots" }
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: window-pictures, path: shots, if-no-files-found: ignore }
@@ -172,6 +181,46 @@ jobs:
             release/*.nro
             release/package.json
             release/icon.jpg
+  android:
+    needs: console
+    runs-on: ubuntu-latest
+    env:
+      NODE_URL: https://github.com/nodejs-mobile/nodejs-mobile/releases/download/v18.20.4/nodejs-mobile-v18.20.4-android.zip
+      NODE_SHA: "@NODE_SHA@"
+      # Without the key, the APK is for a try only: Android installs no update over it.
+      KEY: ${{ secrets.ANDROID_KEY }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: software }
+      - name: The newest software
+        run: rm -rf vendor plugin/kaicheat && tar xzf software.tar.gz
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/download-artifact@v4
+        with: { name: console-programs, path: plugin }
+      - run: npm ci && npm run build
+      - name: Node for Android
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/node.zip" "$NODE_URL"
+          echo "$NODE_SHA  $RUNNER_TEMP/node.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/node.zip" -d "$RUNNER_TEMP/node"
+          echo "NODE_ANDROID=$(dirname "$(find "$RUNNER_TEMP/node" -type d -path '*bin/arm64-v8a' | head -1 | xargs dirname)")" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          if [ -n "$KEY" ]; then base64 -d <<< "$KEY" > "$RUNNER_TEMP/key.jks"; export KEYSTORE="$RUNNER_TEMP/key.jks"; fi
+          android/build.sh "release/nx2upload-$(cat plugin/VERSION)-android-arm64.apk" arm64-v8a
+          KEYSTORE= android/build.sh "$RUNNER_TEMP/try.apk" x86_64
+      - name: Try it on an emulated phone
+        timeout-minutes: 15
+        run: android/try.sh "$RUNNER_TEMP/try.apk" shots
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: phone-pictures, path: shots, if-no-files-found: ignore }
+      # Only what is named nx2upload-* goes into a release.
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ env.KEY != '' && 'nx2upload-android' || 'android-for-a-try' }}", path: release/*.apk, if-no-files-found: error }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [app, test]
