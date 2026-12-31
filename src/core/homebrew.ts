@@ -44,6 +44,20 @@ type Status = Pick<SourceState, "count" | "links" | "error" | "fetchedAt">;
 interface Copy { at: number; url: string; body: string; extra?: string }
 interface Deps { dataDir: string; queue: TransferQueue; /** Install progress. */ changed: () => void; /** New catalog data or numbers. */ news: () => void; /** An app was installed. */ finished?: () => void; /** A smaller copy of an icon, for this app. */ small?: (b: Buffer) => Buffer | null; /** A small JPEG for the console. */ thumb?: (b: Buffer) => Buffer | null; log?: (what: string, x: Record<string, unknown>) => void; meta: (t: Transport, path: string, size: number) => Promise<NroMeta | null>; fetch?: typeof fetch }
 
+/** Which files that an archive had for other places on the card are not there. Readmes and the like do not count. */
+export async function missing(t: Transport, skipped: string[]): Promise<string[]> {
+  const out: string[] = [];
+  for (const n of skipped) {
+    const p = /(?:^|\/)((?:kaihen|config)\/.+)$/i.exec(n)?.[1];
+    if (!p) continue;
+    const own = p.replace(/^(kaihen\/plugins\/)([^/]+)\.nso$/i, "$1$2/$2.nso"); // a plugin can have a folder of its own
+    let there = false;
+    for (const x of new Set([p, own])) there ||= (await t.stat("/" + x)).type === EntryType.File;
+    if (!there) out.push("/" + p);
+  }
+  return out;
+}
+
 export class Homebrew {
   installs: Record<string, InstallState> = {};
   private apps: StoreApp[] = [];
@@ -616,7 +630,7 @@ export class Homebrew {
       let st = state(app, r.version, app?.sha256 === r.sha256 || (plugin && !r.sha256 && (await samePlugin(t, r.exe, app))));
       // The same version with other contents is a rebuild.
       if (app && st === "current" && r.sha256 && app.sha256 !== r.sha256 && app.version === r.version && app.source === r.source) st = "update";
-      out.push({ key, title: r.title, path: r.exe, size: s.size, version: r.version, tracked: true, files: r.files.length, switch2: plugin ? true : (m?.switch2 ?? null), plugin, state: st, store: app?.title ?? null, latest: app?.version ?? null, manual: manual(app), skipped: r.skipped });
+      out.push({ key, title: r.title, path: r.exe, size: s.size, version: r.version, tracked: true, files: r.files.length, switch2: plugin ? true : (m?.switch2 ?? null), plugin, state: st, store: app?.title ?? null, latest: app?.version ?? null, manual: manual(app), skipped: await missing(t, r.skipped ?? []) });
     }
     const taken = new Set(Object.keys(recs));
     for (const n of nros) {

@@ -470,8 +470,10 @@ const metaKey = (i: LibraryItem): string => `${i.path}\n${i.size}`;
 const COMPANION = "/switch/nx2upload/nx2upload.nro";
 interface EntryActions { busy: boolean; launch(it: LibraryItem, title: string, switch1: boolean): void; reveal(p: string): void; remove(it: LibraryItem, title: string): void }
 /** What the Store knows about a file on the card. */
+/** What the console opens for homebrew. It is often a copy of an app in /switch, such as sphaira. */
+const MENU = "/hbmenu.nro";
 interface Known { m: Installed; version: ReactNode; status: ReactNode; tag?: ReactNode; notes?: ReactNode; buttons?: ReactNode; open?(): void }
-function Entry({ it, known, act, shop }: { it: LibraryItem; known?: NroMeta; act: EntryActions; shop?: Known }) {
+function Entry({ it, known, act, shop, menu }: { it: LibraryItem; known?: NroMeta; /** The homebrew menu is this file, or a copy of it. */ menu: boolean; act: EntryActions; shop?: Known }) {
   const [read, setM] = useState<NroMeta | null>(null), m = read ?? known ?? null;
   const ref = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -482,9 +484,9 @@ function Entry({ it, known, act, shop }: { it: LibraryItem; known?: NroMeta; act
   }, [it]);
   const title = m?.title || it.name;
   const art = m?.icon ? <img src={m.icon} alt="" /> : <Icon n={fileIcon(`x.${it.format}`)} size={24} />;
-  const buttons = <>{it.format === "nro" && it.path.toLowerCase() !== COMPANION && <button className="btn tint" title={`Launch ${title}`} disabled={act.busy} onClick={() => act.launch(it, title, !!m && !m.switch2)}><Icon n="play" /><span className="wide-only">Launch</span></button>}{shop?.buttons}<IconBtn n="files" label={`View files of ${title}`} onClick={() => act.reveal(it.path)} /><IconBtn n="trash" label={`Delete ${title}`} danger disabled={act.busy} onClick={() => act.remove(it, title)} /></>;
+  const buttons = <>{shop?.buttons}{it.format === "nro" && it.path.toLowerCase() !== COMPANION && <button className="btn tint" title={`Launch ${title}`} disabled={act.busy} onClick={() => act.launch(it, title, !!m && !m.switch2)}><Icon n="play" /><span className="wide-only">Launch</span></button>}<IconBtn n="files" label={`View files of ${title}`} onClick={() => act.reveal(it.path)} />{it.path.toLowerCase() !== MENU && <IconBtn n="trash" label={`Delete ${title}`} danger disabled={act.busy} onClick={() => act.remove(it, title)} />}</>;
   const type = m && (m.switch2 ? "Switch 2" : <span style={{ color: "var(--warn)" }} title="Built for Switch 1. It can crash a Switch 2.">Switch 1</span>);
-  return <Item el={(e) => { ref.current = e; }} art={<div className="icon" aria-hidden="true">{art}</div>} title={title} open={shop?.open} tag={shop?.tag} notes={shop?.notes} sub={<span title={it.path}>{m?.author || "Homebrew"}</span>} actions={buttons}
+  return <Item el={(e) => { ref.current = e; }} art={<div className="icon" aria-hidden="true">{art}</div>} title={title} open={shop?.open} tag={menu ? <>{shop?.tag}<span className="tag" title="The console opens this app for homebrew">Homebrew menu</span></> : shop?.tag} notes={shop?.notes} sub={<span title={it.path}>{m?.author && m.author !== title ? m.author : "Homebrew"}</span>} actions={buttons}
     cells={[shop?.version || m?.version, shop?.status, type, size(it.size)]} facts={[<>{shop?.version || m?.version}{(shop?.version || m?.version) && ", "}{size(it.size)}</>, shop?.status, type && <>Made for {type}</>, <span title={it.path}>{it.path}</span>]} />;
 }
 /** The Store's filters Installed and Updates Pending: everything on the card, with what the Store knows about it. */
@@ -514,7 +516,11 @@ function Library({ s, ui, reveal, mine, shop, fits, updates, q, setQ, choices, n
     if (mine && has.current && mine.some((m) => !m.plugin && !has.current!.some((i) => i.path.toLowerCase() === m.path.toLowerCase() && i.size === m.size))) void load(true);
   }, [mine, load]);
   // Games and disc images are not apps. They stay in `items`, because a folder that holds one must not go as a whole (own).
-  const apps = useMemo(() => (items ?? []).filter((i) => i.kind === "homebrew"), [items]);
+  // The homebrew menu has a row of its own only when it is not a copy of an app that is in the list.
+  const [apps, menu] = useMemo(() => {
+    const l = (items ?? []).filter((i) => i.kind === "homebrew"), m = l.find((i) => i.path.toLowerCase() === MENU), twin = m && l.find((i) => i !== m && i.size === m.size && i.path.toLowerCase().startsWith("/switch/"));
+    return [twin ? l.filter((i) => i !== m) : l, (twin ?? m)?.path];
+  }, [items]);
   const inside = order.by === "version" || order.by === "for";
   useEffect(() => {
     let live = true;
@@ -559,7 +565,7 @@ function Library({ s, ui, reveal, mine, shop, fits, updates, q, setQ, choices, n
     <ShelfBar what="Search apps" q={q} setQ={setQ} view={view} setView={setView} sorts={[{ label: "Name", by: "name" }, ...APP_HEADS]} order={order} setOrder={setOrder} note={<>{note}{items && <p className="dim small sum">{shown.length} {shown.length === 1 ? "app" : "apps"}, {size(shown.reduce((n, r) => n + r.size, 0))}{(reading || !mine) && <span role="status" style={{ display: "inline-flex", alignItems: "center", gap: 6, marginLeft: 10 }}><span className="spin" />Checking the card</span>}</p>}</>}>{choices}</ShelfBar>
     {!items || (updates && !mine) ? <Busy>Scanning the SD card…</Busy> : shown.length ? <Shelf key={view} view={view} first="App" heads={APP_HEADS} order={order} setOrder={setOrder}>{shown.map((r) => {
       const k = r.m && shop(r.m);
-      if (r.it) return <Entry key={r.path} it={r.it} known={metas.get(metaKey(r.it))} act={act} shop={k} />;
+      if (r.it) return <Entry key={r.path} it={r.it} known={metas.get(metaKey(r.it))} act={act} shop={k} menu={r.path === menu} />;
       return <Item key={r.path} art={<div className="icon" aria-hidden="true"><Icon n="plugins" size={24} /></div>} title={r.m!.title} open={k!.open} tag={k!.tag} notes={k!.notes} sub={<span title={r.path}>kaiHEN plugin</span>} cells={[k!.version, k!.status, "Switch 2", size(r.size)]} facts={[<>{k!.version} {size(r.size)}</>, k!.status, <span title={r.path}>{r.path}</span>]} actions={<>{k!.buttons}<IconBtn n="files" label={`View files of ${r.m!.title}`} onClick={() => reveal(r.path)} /></>} />; })}</Shelf>
       : <Empty icon={updates && !q ? "check" : "library"}><p>{updates && !(mine ?? []).some((m) => m.state === "update") ? "Everything is up to date." : q || rows.length ? "Nothing matches." : `No homebrew found in ${s.settings.libraryFolders.join(", ")}. You can add folders in Settings.`}</p></Empty>}</>;
 }
@@ -732,6 +738,7 @@ function Store({ s, ui, installed, go, reveal }: { s: AppState; ui: Ui; installe
     return <button className={`btn ${m?.state === "update" ? "main-action" : !m ? "tint" : ""}`} disabled={!on} title={on ? undefined : "Connect to a console first"} onClick={() => void install(a, p)}>{label}</button>;
   };
   const app = front?.apps.find((a) => a.key === open);
+  const linked = app && (mine ?? []).find((m) => m.tracked && !m.plugin && m.files === 1 && app.packages.some((p) => p.key === m.key));
   const [pick, setPick] = useState<Installed | null>(null);
   const [news, setNews] = useState<{ a: Listed; m: Installed } | null>(null);
   const [pickQ, setPickQ] = useState("");
@@ -756,12 +763,16 @@ function Store({ s, ui, installed, go, reveal }: { s: AppState; ui: Ui; installe
   const add = async (v: string): Promise<void> => { setBusy(true); const r = await ui.run(() => call("storeSource", "add", v)); setBusy(false); if (r) { ui.say(`${r.name}: ${r.count} apps, ${r.links} linked projects`); void load(); } };
   const addLink = async (): Promise<void> => { const r = await ui.ask({ title: "Add a source", body: "Any web address with a catalog, list or page, or a GitHub repository, user or gist. The format does not matter.", input: "", actions: [{ label: "Add", value: "y", style: "main-action" }] }); if (r) await add(r.text); };
   const change = async (...a: unknown[]): Promise<void> => { setBusy(true); await ui.run(() => call("storeSource", ...a)); setBusy(false); void load(); };
+  const extras = async (m: Installed, a?: Listed): Promise<void> => {
+    const r = await ui.ask({ title: `Files that ${m.title} brings along`, cancel: "Close", body: <><p>These belong outside /switch, so nx2upload did not install them. {m.title} may need them. Its project page says how to add them.</p><ul className="sel small">{m.skipped.slice(0, 20).map((f) => <li key={f}>{f}</li>)}</ul></>, actions: a ? [{ label: "Open project page", value: "y", style: "main-action" }] : [] });
+    if (r && a) void ui.run(() => call("openLink", a.link));
+  };
   const shop = (m: Installed): Known => {
     const { a, p } = listing(m), i = p && s.installs[p.key], status = statusOf(m, a);
     const told = (t: ReactNode): ReactNode => (m.state === "update" && a ? <button className="link new" title="What's new" onClick={() => setNews({ a, m })}>{t}</button> : t);
-    return { m, open: a && (() => setOpen(a.key)), version: m.state === "update" ? <>{m.version} → {told(m.latest)}</> : m.version, status: <span title={status}>{told(status)}{!m.plugin && (m.tracked ? m.files === 1 : m.state === "unlisted" || m.state === "likely") && <><br /><button className="link small" title="Say which app in the Store this is, so that it gets updates" disabled={busy} onClick={() => { setPick(m); setPickQ(""); }}>{m.tracked ? "Change Store link" : "Link to Store"}</button></>}</span>, tag: m.state === "update" && view === "grid" ? told(<span className="tag up">Update</span>) : undefined,
+    return { m, open: a && (() => setOpen(a.key)), version: m.state === "update" ? <>{m.version} → {told(m.latest)}</> : m.version, status: <span title={status}>{told(status)}{!m.plugin && !m.tracked && (m.state === "unlisted" || m.state === "likely") && <><br /><button className="link small" title="Say which app in the Store this is, so that it gets updates" disabled={busy} onClick={() => { setPick(m); setPickQ(""); }}>Link to Store</button></>}</span>, tag: m.state === "update" && view === "grid" ? told(<span className="tag up">Update</span>) : undefined,
       notes: <>{i?.error && <p className="small" style={{ color: "var(--bad)" }}>{i.error}</p>}
-        {m.skipped.length > 0 && <p className="small" style={{ color: "var(--warn)" }}>Left out, because they belong outside /switch: {m.skipped.slice(0, 3).join(", ")}{m.skipped.length > 3 && ` and ${m.skipped.length - 3} more`}</p>}</>,
+        {m.skipped.length > 0 && <button className="link small" onClick={() => void extras(m, a)}>Some files are not installed</button>}</>,
       buttons: <>{a && p && (m.state === "update" || m.state === "unknown" || i) && action(a, p)}
         {m.plugin && m.tracked && <IconBtn n="trash" label={`Remove ${m.title}`} danger disabled={busy} onClick={() => void remove(m)} />}</> };
   };
@@ -792,7 +803,7 @@ function Store({ s, ui, installed, go, reveal }: { s: AppState; ui: Ui; installe
       <p className="sel">{app.description || "No description."}</p>{app.blocked && <p className="note" style={{ margin: 0 }}>{app.blocked}</p>}
       <div className="rows">{app.packages.map((p) => { const i = s.installs[p.key]; return <div className="row" key={p.key}><div className="grow"><b>{p.title}</b> <span className="dim small">{p.version}{p.size !== null && `, ${size(p.size)}`}</span><p className="dim small sel">Goes to {p.target}</p><p className="dim small">{p.sha256 ? "Checksum listed" : "No checksum listed"}. From {p.sources.map(sourceName).join(", ")}.</p>{i?.error && <p className="small" style={{ color: "var(--bad)" }}>{i.error}</p>}</div>{action(app, p)}</div>; })}</div>
       {app.popularity.tag && <p className="dim small">Newest release on GitHub: {app.popularity.tag}</p>}
-      <footer><button className="btn" onClick={() => void ui.run(() => call("openLink", app.link))}><Icon n="external" />Open project page</button><button className="btn" onClick={() => setOpen(null)}>Close</button></footer></Modal>}
+      <footer>{linked && <button className="btn" title="Say which app in the Store this is, so that it gets updates" disabled={busy} onClick={() => { setOpen(null); setPick(linked); setPickQ(""); }}>Change Store link</button>}<button className="btn" onClick={() => void ui.run(() => call("openLink", app.link))}><Icon n="external" />Open project page</button><button className="btn" onClick={() => setOpen(null)}>Close</button></footer></Modal>}
   </>;
 }
 

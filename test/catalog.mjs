@@ -8,4 +8,9 @@ const tree = JSON.stringify({ tree: [{ path: "core/icons/one.jpg" }, { path: "co
 ok("only programs", r.offers.map((o) => o.id).join() === "one,two,three", r.offers.map((o) => o.id)); ok("title, size, checksum and date", by.one.title === "ONE" && by.one.size === 1234 && by.one.sha256 === H && by.one.published === Date.UTC(2026, 10, 22, 21, 6) / 1000, by.one);
 ok("its picture", by.one.icon === "https://raw.githubusercontent.com/ouncebrew/hpak-repo/main/core/icons/one.jpg" && by.two.icon === null, [by.one.icon, by.two.icon]); ok("its folder, only under /switch", by.two.target === "/switch/dir/two.nro" && by.three.target === "/switch/three/three.nro", [by.two.target, by.three.target]);
 ok("other packages are links, libraries and certificates are nothing", r.links.map((l) => l.title).join() === "SEVEN,BAD", r.links); ok("it works without the pictures", parseCatalog("ouncebrew", list, "not JSON").offers.length === 3);
+{ // files of an archive that belong outside /switch
+  const { missing } = await import(pathToFileURL(path.resolve(import.meta.dirname, "../dist/core/homebrew.js")).href), { EntryType } = await import(pathToFileURL(path.resolve(import.meta.dirname, "../dist/transport/types.js")).href);
+  const card = (...f) => ({ stat: async (p) => ({ type: f.includes(p) ? EntryType.File : EntryType.Missing, size: 1 }) }), had = ["kaihen/plugins/ounce-control.nso", "sd/kaihen/preload/librumble.so", "docs/a.md"];
+  ok("they are named when they are not on the card", (await missing(card(), had)).join() === "/kaihen/plugins/ounce-control.nso,/kaihen/preload/librumble.so", await missing(card(), had));
+  ok("and not when they are, also in a folder of their own", (await missing(card("/kaihen/plugins/ounce-control/ounce-control.nso", "/kaihen/preload/librumble.so"), had)).length === 0); }
 console.log(bad ? `catalog BAD ${bad}` : "catalog ALL OK"); process.exit(bad ? 1 : 0);
