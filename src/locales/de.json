@@ -1650,5 +1650,8 @@
  "a frame is not whole": "ein Datenrahmen ist unvollständig",
  "Refused: {0}. {1}": "Abgelehnt: {0}. {1}",
  "To move this game, use Data Management in the console's System Settings. nx2upload moves no games.": "Verschieben kannst du dieses Spiel in den Systemeinstellungen der Konsole unter Datenverwaltung. nx2upload verschiebt keine Spiele.",
- "Android asks whether to update. Open nx2upload again afterwards.": "Android fragt, ob aktualisiert werden soll. Öffne nx2upload danach wieder."
+ "Android asks whether to update. Open nx2upload again afterwards.": "Android fragt, ob aktualisiert werden soll. Öffne nx2upload danach wieder.",
+ "A console is connected. Allow nx2upload to use it when Android asks. Did it not ask? Connect the cable again.": "Eine Konsole ist verbunden. Erlaube nx2upload den Zugriff, wenn Android fragt. Kam keine Frage? Verbinde das Kabel noch einmal.",
+ "Hide the names": "Namen ausblenden",
+ "Show the names": "Namen anzeigen"
 }

@@ -130,12 +130,12 @@ function Connect({ s, ui }: { s: AppState; ui: Ui }) {
   </div></div>;
 }
 
-const LINUX = (window as unknown as { nx2: { platform: string } }).nx2.platform === "linux", WINDOWS = (window as unknown as { nx2: { platform: string } }).nx2.platform === "win32";
+const PHONE = window.nx2.platform === "android", LINUX = (window as unknown as { nx2: { platform: string } }).nx2.platform === "linux", WINDOWS = (window as unknown as { nx2: { platform: string } }).nx2.platform === "win32";
 const USB_SAYS: Record<AppState["usb"]["phase"], string> = {
   none: "Undock the console, connect the cable at its bottom, and open nx2upload Companion.",
   trying: "A console is connected. Waiting for nx2upload Companion…",
   ready: "Connected and ready.",
-  blocked: `A console is connected, but ${WINDOWS ? "Windows needs a driver for it" : LINUX ? "Linux does not let this app use it" : "this computer does not let this app use it. Close other programs that use it, such as Android File Transfer"}.${WINDOWS || LINUX ? " It needs a setup, once: see docs/USB.md at github.com/nx2upload/nx2upload." : ""}`,
+  blocked: window.nx2.platform === "android" ? "A console is connected. Allow nx2upload to use it when Android asks. Did it not ask? Connect the cable again." : `A console is connected, but ${WINDOWS ? "Windows needs a driver for it" : LINUX ? "Linux does not let this app use it" : "this computer does not let this app use it. Close other programs that use it, such as Android File Transfer"}.${WINDOWS || LINUX ? " It needs a setup, once: see docs/USB.md at github.com/nx2upload/nx2upload." : ""}`,
 };
 
 // ---- files ----
@@ -1184,6 +1184,7 @@ function App() {
   const host = s?.status?.host;
   useEffect(() => { if (host) started = true; }, [host]); // from now on the user chooses
   
+  const [wide, setWide] = useState(false); // on Android: the names beside the icons
   const first = useRef(window.nx2page as Page | undefined), there = !!s;
   useEffect(() => { setDir("/"); setPage(first.current ?? (host ? "home" : "files")); if (there) first.current = undefined; setApps([]); }, [host, there]);
   const idle = !s?.jobs.some((j) => ["active", "verifying", "waiting"].includes(j.state));
@@ -1223,8 +1224,8 @@ function App() {
     if (st) { for (const d of [...new Set([...(places.pins ?? []), ...(places.recent ?? [])])]) l.push({ label: d, n: places.pins?.includes(d) ? "star" : "files", note: "folder", run: () => { setDir(d); to("files"); } }); for (const a of apps) l.push({ label: base(a.path), n: "app", note: a.path.slice(0, a.path.lastIndexOf("/")) || "/", also: "app show", run: () => reveal(a.path) }); }
     return l;
   };
-  return <div className="app"><aside className="side">
-    <div className="brand"><img src="icon.png" alt="" width={30} height={30} /><b>nx2upload</b></div>
+  return <div className={`app ${PHONE ? (wide ? "strip wide" : "strip") : ""}`}><aside className="side">
+    <div className="brand">{PHONE && <button className="btn quiet burger" aria-label={wide ? "Hide the names" : "Show the names"} aria-expanded={wide} onClick={() => setWide(!wide)}><Icon n="menu" size={20} /></button>}<img src="icon.png" alt="" width={30} height={30} /><b>nx2upload</b></div>
     <nav className="side-nav" aria-label="Pages"><div className="menu">{pages.map((x, i) => !LAST.includes(x[0]) && link(x, i))}</div><div className="menu last">{pages.map((x, i) => LAST.includes(x[0]) && link(x, i))}</div></nav>
     <div className="foot"><Now s={s} open={() => setPage("transfers")} /></div>
     <div className="who"><span className={`dot ${st ? (st.note ? "warn" : "on") : ""}`} /><div className="grow">{st ? <><button className="link name" title={`${st.server}. Click to rename`} onClick={() => void rename()}>{name}</button><span className="dim small cut"><Icon n={st.cable ? "plugins" : "connect"} size={12} /> {st.cable ? "USB cable" : st.kind === "nx2d" ? "Network" : `Network, ${LINK[st.kind]}`}{st.runningApp && ", app running"}</span></> : <span className="dim">Not connected</span>}</div>

@@ -1650,5 +1650,8 @@
  "a frame is not whole": "データフレームが不完全です",
  "Refused: {0}. {1}": "拒否されました: {0}。{1}",
  "To move this game, use Data Management in the console's System Settings. nx2upload moves no games.": "このゲームを移動するには、本体の設定の「データ管理」を使ってください。nx2uploadはゲームを移動しません。",
- "Android asks whether to update. Open nx2upload again afterwards.": "更新するかどうかをAndroidが確認します。その後、nx2uploadをもう一度開いてください。"
+ "Android asks whether to update. Open nx2upload again afterwards.": "更新するかどうかをAndroidが確認します。その後、nx2uploadをもう一度開いてください。",
+ "A console is connected. Allow nx2upload to use it when Android asks. Did it not ask? Connect the cable again.": "本体が接続されています。Androidの確認画面でnx2uploadの使用を許可してください。表示されない場合は、ケーブルをつなぎ直してください。",
+ "Hide the names": "名前を隠す",
+ "Show the names": "名前を表示"
 }

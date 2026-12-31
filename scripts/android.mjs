@@ -1,6 +1,7 @@
 // The files that go into the APK (android/build.sh): the core in one file for Node 18, the page, and the console pack.
 import { build } from "esbuild";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 const OUT = "dist/apk";
 for (const f of ["dist/android/main.js", "dist/ui/app.js"]) if (!existsSync(f)) throw new Error("Run npm run build first.");
 rmSync(OUT, { recursive: true, force: true });
@@ -8,7 +9,9 @@ mkdirSync(OUT + "/ui", { recursive: true });
 await build({
   entryPoints: ["dist/android/main.js"], outfile: OUT + "/main.mjs", bundle: true, platform: "node", format: "esm", target: "node18", external: ["cpu-features"],
   banner: { js: 'import { createRequire as nx2Require } from "node:module"; const require = nx2Require(import.meta.url), __filename = new URL(import.meta.url).pathname, __dirname = __filename.slice(0, __filename.lastIndexOf("/"));' },
-  plugins: [{ name: "native", setup(b) { b.onLoad({ filter: /\.node$/ }, () => ({ contents: "throw new Error('not on Android')", loader: "js" })); } }], // ssh2 works without its faster code
+  plugins: [{ name: "native", setup(b) {
+    b.onResolve({ filter: /^node:zlib$/ }, (a) => (/android[\\/]zlib\.js$/.test(a.importer) ? { path: a.path, external: true } : { path: resolve("dist/android/zlib.js") }));
+    b.onLoad({ filter: /\.node$/ }, () => ({ contents: "throw new Error('not on Android')", loader: "js" })); } }], // ssh2 works without its faster code
 });
 await build({ entryPoints: ["dist/android/bridge.js"], outfile: OUT + "/ui/bridge.js", bundle: true, minify: true, target: "chrome100" });
 const html = readFileSync("dist/ui/index.html", "utf8"), put = (t, a, b) => { if (!t.includes(a)) throw new Error(`index.html: ${a}`); return t.replace(a, b); };

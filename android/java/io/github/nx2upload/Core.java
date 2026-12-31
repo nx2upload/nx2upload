@@ -66,6 +66,7 @@ final class Core {
                     if (portFile.exists()) port = Integer.parseInt(new String(Files.readAllBytes(portFile.toPath())).trim());
                 } catch (Exception e) { failed = String.valueOf(e.getMessage()); }
             }
+            if (failed == null) new Usb(c, new File(c.getFilesDir(), "data/usb.sock")).start();
             Log.i(TAG, failed == null ? "the core is ready" : "failed: " + failed);
         }, "port").start();
     }

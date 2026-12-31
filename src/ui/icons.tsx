@@ -1,6 +1,7 @@
 // One hand-drawn set: 24 px grid, 1.75 px lines, the colour of the text around it.
 const PATHS = {
   move: "M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM8.5 13h7M13 10.5l2.5 2.5-2.5 2.5",
+  menu: "M4 7h16M4 12h16M4 17h16",
   list: "M4 6h16M4 12h16M4 18h16",
   files: "M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   storage: "M12 3a9 9 0 1 0 9 9h-9zM15.5 3.6A9 9 0 0 1 20.4 8.5h-4.9z",

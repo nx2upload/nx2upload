@@ -7,8 +7,6 @@ const states = new Set<(s: unknown) => void>();
 const line = new EventSource("/state");
 line.addEventListener("state", (e) => { const s: unknown = JSON.parse((e as MessageEvent<string>).data); for (const f of states) f(s); });
 line.addEventListener("ask", (e) => { const a = JSON.parse((e as MessageEvent<string>).data) as { id: string; op: string; arg: string }; w.NX2Android?.ask(a.id, a.op, a.arg); });
-/** The strip with the pages follows the page that is open. */
-document.addEventListener("click", () => setTimeout(() => document.querySelector(".nav[aria-current]")?.scrollIntoView({ inline: "center", block: "nearest" }), 60));
 w.nx2told = (id, value) => { void post("/told", { id, value }); };
 /** Android's Back: closes what is open. False: nothing was, so the app goes to the background. */
 w.nx2back = () => {

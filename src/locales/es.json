@@ -1650,5 +1650,8 @@
  "a frame is not whole": "una trama está incompleta",
  "Refused: {0}. {1}": "Rechazado: {0}. {1}",
  "To move this game, use Data Management in the console's System Settings. nx2upload moves no games.": "Para mover este juego, usa Gestión de datos en los ajustes de la consola. nx2upload no mueve juegos.",
- "Android asks whether to update. Open nx2upload again afterwards.": "Android pregunta si quieres actualizar. Después vuelve a abrir nx2upload."
+ "Android asks whether to update. Open nx2upload again afterwards.": "Android pregunta si quieres actualizar. Después vuelve a abrir nx2upload.",
+ "A console is connected. Allow nx2upload to use it when Android asks. Did it not ask? Connect the cable again.": "Hay una consola conectada. Permite que nx2upload la use cuando Android lo pregunte. ¿No ha preguntado? Vuelve a conectar el cable.",
+ "Hide the names": "Ocultar los nombres",
+ "Show the names": "Mostrar los nombres"
 }

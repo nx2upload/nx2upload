@@ -1650,5 +1650,8 @@
  "a frame is not whole": "데이터 프레임이 불완전합니다",
  "Refused: {0}. {1}": "거부됨: {0}. {1}",
  "To move this game, use Data Management in the console's System Settings. nx2upload moves no games.": "이 게임을 옮기려면 콘솔의 시스템 설정에서 데이터 관리를 사용하세요. nx2upload는 게임을 옮기지 않습니다.",
- "Android asks whether to update. Open nx2upload again afterwards.": "Android가 업데이트할지 묻습니다. 그런 다음 nx2upload를 다시 여세요."
+ "Android asks whether to update. Open nx2upload again afterwards.": "Android가 업데이트할지 묻습니다. 그런 다음 nx2upload를 다시 여세요.",
+ "A console is connected. Allow nx2upload to use it when Android asks. Did it not ask? Connect the cable again.": "콘솔이 연결되었습니다. Android가 물으면 nx2upload의 사용을 허용하세요. 묻지 않았다면 케이블을 다시 연결하세요.",
+ "Hide the names": "이름 숨기기",
+ "Show the names": "이름 표시"
 }

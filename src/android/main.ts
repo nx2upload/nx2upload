@@ -12,6 +12,7 @@ import { errorOf, log, logTo } from "../core/log.js";
 import { type AppState, createApi } from "../desktop/api.js";
 import { answerCall } from "../desktop/calls.js";
 import { CLIP_SCHEME } from "../desktop/clips.js";
+import { androidCable } from "./cable.js";
 
 /** app: the unpacked files of the app. data: its own folder. storage: the phone's storage that the user sees. */
 interface Start { app: string; data: string; storage: string; key: string; port: string; system: string }
@@ -45,6 +46,7 @@ function show(s: AppState): void {
 
 const core = createApi({
   dataDir: at.data, downloads, documents: join(at.storage, "Documents"), home: join(at.storage, "Documents"), version, logDir, helperDir, shell: null,
+  cable: () => androidCable(join(at.data, "usb.sock")),
   copy: { kind: "apk", dir: join(at.data, "update") },
   installApk: async (file) => { const r = await ask("install", file); if (typeof r === "string") throw new Error(r); return r === true; },
   quit: () => { void ask("quit", ""); },
@@ -115,4 +117,5 @@ server.listen(0, "127.0.0.1", () => {
   void core.moveFolders();
 });
 setInterval(() => { if (core.canPoll()) { void core.refresh(); core.poll(); } }, 15_000);
+core.startUsb();
 core.watchUpdates();
