@@ -20,6 +20,7 @@ import android.os.Looper;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.WindowInsetsController;
 import android.webkit.ConsoleMessage;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -64,6 +65,8 @@ public final class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new FromPage(), "NX2Android");
         setContentView(web);
+        int dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS; // dark signs on a light page
+        getWindow().getInsetsController().setSystemBarsAppearance(night() ? 0 : dark, dark);
         load();
     }
     private boolean night() { return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES; }

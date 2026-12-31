@@ -135,6 +135,7 @@ const USB_SAYS: Record<AppState["usb"]["phase"], string> = {
   none: "Undock the console, connect the cable at its bottom, and open nx2upload Companion.",
   trying: "A console is connected. Waiting for nx2upload Companion…",
   ready: "Connected and ready.",
+  turned: "The phone is connected the wrong way round: the other end controls the cable, so Android does not see a console. Use a USB-C to USB-A adapter at the phone and a USB-A to USB-C cable to the bottom of the console. Wi-Fi works too.",
   blocked: window.nx2.platform === "android" ? "A console is connected. Allow nx2upload to use it when Android asks. Did it not ask? Connect the cable again." : `A console is connected, but ${WINDOWS ? "Windows needs a driver for it" : LINUX ? "Linux does not let this app use it" : "this computer does not let this app use it. Close other programs that use it, such as Android File Transfer"}.${WINDOWS || LINUX ? " It needs a setup, once: see docs/USB.md at github.com/nx2upload/nx2upload." : ""}`,
 };
 

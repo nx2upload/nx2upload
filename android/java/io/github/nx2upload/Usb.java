@@ -3,6 +3,7 @@ package io.github.nx2upload;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.hardware.usb.UsbConstants;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
@@ -32,6 +33,7 @@ final class Usb {
     private volatile UsbEndpoint to;
     private volatile String left = "", asked = ""; // devices that were given back, or that the user was asked about
     private volatile boolean stop;
+    private int turned; // seconds that the phone has been the device at the cable
 
     Usb(Context any, File socket) { c = any; usb = c.getSystemService(UsbManager.class); path = socket; }
 
@@ -63,10 +65,14 @@ final class Usb {
         UsbDevice d = null;
         for (UsbDevice x : usb.getDeviceList().values()) if (x.getVendorId() == VENDOR && x.getProductId() == PRODUCT) d = x;
         if (d == null) {
-            if (!asked.isEmpty()) tell('D', new byte[0], 0);
+            boolean was = turned >= 3;
+            turned = asDevice() ? turned + 1 : 0;
+            if (turned == 3) problem("turned"); // cable.ts knows this word
+            else if (!asked.isEmpty() || was && turned == 0) tell('D', new byte[0], 0);
             left = asked = "";
             return;
         }
+        turned = 0;
         String name = d.getDeviceName(); // another one each time that it is connected
         if (name.equals(left)) return;
         if (!usb.hasPermission(d)) {
@@ -79,6 +85,11 @@ final class Usb {
         asked = "";
         String why = use(d);
         if (why != null) { left = name; problem(why); } else tell('D', new byte[0], 0);
+    }
+    /** The other end is the USB host, so Android cannot see it: a console that took that part, or a computer. */
+    private boolean asDevice() {
+        Intent i = c.registerReceiver(null, new IntentFilter("android.hardware.usb.action.USB_STATE"));
+        return i != null && i.getBooleanExtra("connected", false) && i.getBooleanExtra("configured", false) && !i.getBooleanExtra("host_connected", false);
     }
     private void problem(String t) throws IOException { byte[] b = t.getBytes(StandardCharsets.UTF_8); tell('D', b, b.length); }
 

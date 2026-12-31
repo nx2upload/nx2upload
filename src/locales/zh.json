@@ -1653,5 +1653,6 @@
  "Android asks whether to update. Open nx2upload again afterwards.": "Android 会询问是否更新。之后请重新打开 nx2upload。",
  "A console is connected. Allow nx2upload to use it when Android asks. Did it not ask? Connect the cable again.": "主机已连接。请在 Android 询问时允许 nx2upload 使用它。没有询问？请重新连接线缆。",
  "Hide the names": "隐藏名称",
- "Show the names": "显示名称"
+ "Show the names": "显示名称",
+ "The phone is connected the wrong way round: the other end controls the cable, so Android does not see a console. Use a USB-C to USB-A adapter at the phone and a USB-A to USB-C cable to the bottom of the console. Wi-Fi works too.": "手机的连接方向反了：线缆由另一端控制，因此 Android 看不到主机。请在手机上使用 USB-C 转 USB-A 转接头，再用 USB-A 转 USB-C 线连接主机底部。也可以使用 Wi-Fi。"
 }

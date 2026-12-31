@@ -1653,5 +1653,6 @@
  "Android asks whether to update. Open nx2upload again afterwards.": "Android fragt, ob aktualisiert werden soll. Öffne nx2upload danach wieder.",
  "A console is connected. Allow nx2upload to use it when Android asks. Did it not ask? Connect the cable again.": "Eine Konsole ist verbunden. Erlaube nx2upload den Zugriff, wenn Android fragt. Kam keine Frage? Verbinde das Kabel noch einmal.",
  "Hide the names": "Namen ausblenden",
- "Show the names": "Namen anzeigen"
+ "Show the names": "Namen anzeigen",
+ "The phone is connected the wrong way round: the other end controls the cable, so Android does not see a console. Use a USB-C to USB-A adapter at the phone and a USB-A to USB-C cable to the bottom of the console. Wi-Fi works too.": "Das Telefon ist falsch herum verbunden: Die andere Seite steuert das Kabel, daher sieht Android keine Konsole. Nutze am Telefon einen Adapter von USB-C auf USB-A und ein Kabel von USB-A auf USB-C zur Unterseite der Konsole. WLAN geht auch."
 }

@@ -1653,5 +1653,6 @@
  "Android asks whether to update. Open nx2upload again afterwards.": "更新するかどうかをAndroidが確認します。その後、nx2uploadをもう一度開いてください。",
  "A console is connected. Allow nx2upload to use it when Android asks. Did it not ask? Connect the cable again.": "本体が接続されています。Androidの確認画面でnx2uploadの使用を許可してください。表示されない場合は、ケーブルをつなぎ直してください。",
  "Hide the names": "名前を隠す",
- "Show the names": "名前を表示"
+ "Show the names": "名前を表示",
+ "The phone is connected the wrong way round: the other end controls the cable, so Android does not see a console. Use a USB-C to USB-A adapter at the phone and a USB-A to USB-C cable to the bottom of the console. Wi-Fi works too.": "接続の向きが逆です。相手側がケーブルを制御しているため、Androidから本体が見えません。スマートフォンにUSB-C - USB-A変換アダプターを付け、USB-A - USB-Cケーブルで本体の下側につないでください。Wi-Fiでも使えます。"
 }

@@ -29,8 +29,11 @@ sudo udevadm control --reload
 ## Android
 
 Connect the phone's USB-C port and the bottom port of the console with a USB-C cable for data. Android asks whether
-nx2upload may use the console: choose **OK**. When it does not ask, open the phone's USB settings (the notice "USB" while
-the cable is connected) and choose that **this device** controls the connection.
+nx2upload may use the console: choose **OK**.
+
+When it does not ask, the console has probably taken the part of the computer (the USB host), and Android sees nothing
+that it could ask about. The phone's setting "USB controlled by this device" may not change that. A **USB-C to USB-A adapter**
+at the phone and a USB-A to USB-C cable to the console do: with them the phone is always the host. It then powers the cable.
 
 ## It does not connect
 

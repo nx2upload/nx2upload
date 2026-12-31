@@ -1653,5 +1653,6 @@
  "Android asks whether to update. Open nx2upload again afterwards.": "Android가 업데이트할지 묻습니다. 그런 다음 nx2upload를 다시 여세요.",
  "A console is connected. Allow nx2upload to use it when Android asks. Did it not ask? Connect the cable again.": "콘솔이 연결되었습니다. Android가 물으면 nx2upload의 사용을 허용하세요. 묻지 않았다면 케이블을 다시 연결하세요.",
  "Hide the names": "이름 숨기기",
- "Show the names": "이름 표시"
+ "Show the names": "이름 표시",
+ "The phone is connected the wrong way round: the other end controls the cable, so Android does not see a console. Use a USB-C to USB-A adapter at the phone and a USB-A to USB-C cable to the bottom of the console. Wi-Fi works too.": "휴대전화가 반대로 연결되었습니다. 상대 쪽이 케이블을 제어하고 있어 Android가 콘솔을 볼 수 없습니다. 휴대전화에 USB-C - USB-A 어댑터를 끼우고 USB-A - USB-C 케이블로 콘솔 아래쪽에 연결하세요. Wi-Fi로도 됩니다."
 }
