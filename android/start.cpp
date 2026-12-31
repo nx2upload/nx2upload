@@ -1,6 +1,7 @@
 // Starts Node inside the app, and sends what it prints to Android's log.
 #include <android/log.h>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <jni.h>
 #include <string>
@@ -26,6 +27,7 @@ extern "C" JNIEXPORT jint JNICALL Java_io_github_nx2upload_Core_run(JNIEnv *env,
         dup2(p[1], STDOUT_FILENO);
         dup2(p[1], STDERR_FILENO);
         std::thread(follow, p[0]).detach();
+        atexit([] { fflush(stdout); usleep(300000); }); // its last words reach the log
     }
     // Node wants its arguments in one piece of memory.
     std::string all;

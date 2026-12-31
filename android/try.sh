@@ -12,7 +12,7 @@ sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
 echo no | avdmanager create avd -n phone -k "$IMAGE" -d pixel_6 > /dev/null
 emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$SHOTS/emulator.log" 2>&1 &
 PHONE=$!
-trap 'timeout 20 adb logcat -d -s nx2upload AndroidRuntime DEBUG libc | tail -60; tail -25 "$SHOTS/emulator.log"; timeout 10 adb emu kill > /dev/null 2>&1 || true' EXIT
+trap 'timeout 20 adb logcat -d > "$SHOTS/logcat.txt"; grep -E " nx2upload *:|AndroidRuntime: (FATAL|\sat|[a-z.]+[A-Z][a-zA-Z]*:)| DEBUG *:|Process io.github.nx2upload|am_(crash|proc_died)" "$SHOTS/logcat.txt" | tail -60; tail -25 "$SHOTS/emulator.log"; timeout 10 adb emu kill > /dev/null 2>&1 || true' EXIT
 for _ in $(seq 240); do
   kill -0 "$PHONE" 2> /dev/null || { echo "FAIL the emulator ended"; exit 1; }
   [ "$(timeout 5 adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break

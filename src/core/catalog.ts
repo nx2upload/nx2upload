@@ -250,7 +250,7 @@ export interface StorePackage extends Offer { key: string; sources: string[] }
 export interface StoreApp { key: string; link: string; title: string; author: string; description: string; category: Category; icon: string | null; sources: string[]; stars: number | null; downloads: number | null; published: number | null; blocked: string | null; packages: StorePackage[] }
 
 export const exeName = (o: Offer): string => (o.member ? basenameSd("/" + o.member) : o.kind === "zip" ? basenameSd(new URL(o.url).pathname) : basenameSd(o.target));
-const BROKEN = /\p{L}\?\p{L}/u;
+const BROKEN = /[\p{L}]\?[\p{L}]/u; // in brackets for scripts/android.mjs
 const quality = (o: Offer): number => (o.description.length < 20 || /upload_plan|Official latest|Agreed override|catalog hash|verified by KaiUpdater/i.test(o.description) ? 0 : BROKEN.test(o.description) ? 1 : o.source === "dadadush" || o.source === "mariomasta" ? 3 : 2);
 const plainName = (s: string): string => s.toLowerCase().replace(/\.(nro|nso|zip)$/, "").replace(/[-_ .]*v?\d+(\.\d+)+.*$/, "").replace(/[^\p{L}\p{N}]/gu, "");
 const max = (l: Array<number | null>): number | null => l.reduce<number | null>((a, b) => (b !== null && (a === null || b > a) ? b : a), null);
