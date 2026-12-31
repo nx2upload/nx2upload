@@ -35,7 +35,8 @@ import { CardTransport } from "../transport/card.js";
 import { watched } from "../transport/watched.js";
 import { findNetLoaders, sendByNetLoader } from "../transport/netloader.js";
 import { folderOf, foldersFor, inFolder, movedPath, oneFolder } from "../core/folder.js";
-import { controlPlugin, deletePlugin, setFast, allowSsh, pairSsh, HelperBundle, helperMissing, HelperState, helperState, installHelper, installPlugins, listPlugins, NewPlugin, PluginAction, readBundle, readPlugins, packCard, removeHelper, restorePlugin, rollBackHelper, stopSsh, setPlugin } from "../core/plugins.js";
+import { FtpTransport } from "../transport/ftp.js";
+import { cardToken, controlPlugin, deletePlugin, setFast, allowSsh, pairSsh, HelperBundle, helperMissing, HelperState, helperState, installHelper, installPlugins, listPlugins, NewPlugin, PluginAction, readBundle, readPlugins, packCard, removeHelper, restorePlugin, rollBackHelper, stopSsh, setPlugin } from "../core/plugins.js";
 import { Conflict, Job, Preview, TransferQueue } from "../core/queue.js";
 import { Session, SessionStatus, DEFAULT_PORTS, parseAddress } from "../core/session.js";
 import { ConsoleProfile, JsonStore, Settings } from "../core/store.js";
@@ -1113,13 +1114,31 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     kaihenFork: async (op: unknown, v: unknown) => { if (op === "add") await kaihen.addFork(str(v, "project")); else if (op === "remove") kaihen.removeFork(str(v, "project")); else throw new Error("unknown command"); },
     installHelper: async (again: unknown) => {
       const p = profile(need().profile.host);
-      p.token = await installHelper(await tx(), shell.helperDir, p.token, undefined, again === true);
+      p.token = await installHelper(await tx(), shell.helperDir, p.token, again === true);
       delete p.noHelperOffer;
       consoleStore.save(consoles);
       await pair(await tx(), p.host);
       lacksHelper = false;
       outdated = null;
       helperTick++;
+      changed();
+    },
+    /** The helper runs for another device already: this one takes the token from the card, which the open connection can read. */
+    letIn: async () => {
+      const s = need(), t = await tx();
+      if (s.kind === "nx2d") return;
+      let token = await cardToken(t);
+      if (!token && t.kind !== "ftp" && s.services.ftp) { // the helper's own SW2Transfer keeps the token to itself
+        const f = new FtpTransport({ host: s.profile.host, port: s.ports.ftp });
+        try { await f.connect(); token = await cardToken(f); } finally { await f.close(); }
+      }
+      if (!token) throw new Error("This connection cannot read the access token. Open an FTP app on the console, or connect the console by USB cable once.");
+      const p = profile(s.profile.host);
+      p.token = token;
+      consoleStore.save(consoles);
+      log("took the helper's access token from the card", { over: s.kind });
+      helperRefused = null;
+      if (!(await toHelper(s))) throw new Error("The helper did not take this device in yet. Restart kaiHEN or open nx2upload Companion on the console, then try again.");
       changed();
     },
     /** Sends Companion to the NetLoader of a console's homebrew menu. It carries all that the console needs,

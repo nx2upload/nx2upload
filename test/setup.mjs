@@ -171,6 +171,14 @@ const enters = async (t) => { for (let i = 0; i < 20; i++) { const c = new Nx2dC
   const p = run(R, "waw....", { SELF: AT, PLUGIN_ONCE: "202" }); ok("0x202: installing again repairs it", (await p.end) === 0 && read(R + NSO).equals(helper) && /action nx2upload/.test(p.text), p.text.slice(-300));
   const l = read(R + "/switch/nx2upload/data/app.log").toString(); ok("and the log says at which step", /0x202, while/.test(l)); }
 
+// ---- the token when the helper is installed over FTP ----
+{ const { installHelper, cardToken } = await import("../dist/core/plugins.js"), dir = fs.mkdtempSync(path.join(os.tmpdir(), "nx2bundle-")), C = fs.mkdtempSync(path.join(os.tmpdir(), "nx2card-")), card = new CardTransport(C);
+  const NSO = path.resolve(import.meta.dirname, "../plugin/nx2upload.nso"); if (!fs.existsSync(NSO)) console.log("no built helper here: skipped"); else {
+  for (const f of ["nx2upload.nso", "nx2upload.nro", "toolbox.json", "VERSION"]) fs.copyFileSync(path.join(path.dirname(NSO), f), path.join(dir, f));
+  ok("a new card has no token", (await cardToken(card)) === ""); const a = await installHelper(card, dir, null); ok("an install makes one", /^[0-9a-f]{64}$/.test(a) && (await cardToken(card)) === a);
+  ok("another device's install keeps it", (await installHelper(card, dir, null, true)) === a && (await cardToken(card)) === a); }
+  fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(C, { recursive: true, force: true }); }
+
 // ---- FTP with room for three connections, that drops one now and then ----
 { let open = 0, most = 0, refused = 0, lists = 0; const body = crypto.randomBytes(400_000);
   const srv = net.createServer((s) => { s.on("error", () => {}); if (open >= 3) { refused++; s.end("421 Too many connections\r\n"); return; } most = Math.max(most, ++open); s.on("close", () => open--);

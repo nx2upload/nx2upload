@@ -277,18 +277,23 @@ async function put(t: Transport, nso: Buffer, s: Stamp): Promise<void> {
   await writeSmall(t, STAMP, Buffer.from(JSON.stringify(s)));
   await writeSmall(t, TARGET, nso);
 }
-/** Installs or updates our helper. Returns the access token, which is new on every install
- *  over s2xfer or FTP. Over the helper itself the token cannot change. The .nso goes last, so
+/** The helper's token on this card, or "". Not through the helper itself, which does not serve it. */
+export async function cardToken(t: Transport): Promise<string> {
+  if ((await t.stat(TOKEN)).type !== EntryType.File) return "";
+  const have = (await readSmall(t, TOKEN, 100)).toString("latin1").trim();
+  return /^[0-9a-f]{64}$/.test(have) ? have : "";
+}
+/** Installs or updates our helper. Returns the access token. A card that has one keeps it, so that the
+ *  other devices that know it can still connect. The .nso goes last, so
  *  that an interrupted install leaves nothing that kaiHEN would start. The helper that was there
  *  is kept, to go back to. again: every file is sent, also those that seem to be there. */
-export async function installHelper(t: Transport, dir: string, currentToken: string | null, keepToken?: string, again = false): Promise<string> {
+export async function installHelper(t: Transport, dir: string, currentToken: string | null, again = false): Promise<string> {
   const nso = await readFile(`${dir}/${HELPER}.nso`), nro = await readFile(`${dir}/${HELPER}.nro`), loader = await loaderOf(dir), b = await readBundle(dir);
   if (sha(nso) !== b.sha256 || sha(nro) !== b.app || (loader ? sha(loader) : undefined) !== b.loader) throw new Error("the helper changed while it was read");
   let token = currentToken;
-  if (keepToken) token = keepToken;
-  else if (t.kind !== "nx2d") {
-    token = randomBytes(32).toString("hex");
-    await writeSmall(t, TOKEN, Buffer.from(token));
+  if (t.kind !== "nx2d") {
+    token = await cardToken(t);
+    if (!token) await writeSmall(t, TOKEN, Buffer.from(token = randomBytes(32).toString("hex")));
   }
   if (!token) throw new Error("no access token");
   const now = await stamp(t, STAMP, TARGET);
@@ -304,12 +309,10 @@ export async function installHelper(t: Transport, dir: string, currentToken: str
   if ((await t.stat(DISABLE)).type === EntryType.File) await t.del(DISABLE);
   return token;
 }
-/** Puts the console pack on an SD card in this computer. A card that has the helper keeps its token,
- *  so that the computers that know it can still connect. */
+/** Puts the console pack on an SD card in this computer. */
 export async function packCard(t: Transport, dir: string): Promise<string> {
   if ((await t.stat("/kaihen/bin")).type !== EntryType.Dir) throw new Error("This is not the SD card of a console with kaiHEN: it has no folder kaihen/bin. Choose the card itself, not a folder on it.");
-  const have = (await t.stat(TOKEN)).type === EntryType.File ? (await readSmall(t, TOKEN, 100).catch(() => Buffer.alloc(0))).toString("latin1").trim() : "";
-  return installHelper(t, dir, null, /^[0-9a-f]{64}$/.test(have) ? have : undefined);
+  return installHelper(t, dir, null);
 }
 /** Puts the previous helper back. */
 export async function rollBackHelper(t: Transport): Promise<string> {

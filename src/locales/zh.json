@@ -812,7 +812,6 @@
  "A Switch 2 is connected by USB cable.": "一台 Switch 2 已通过 USB 线连接。",
  "Use the cable": "使用线缆",
  "Use the network": "使用网络",
- "Enter it": "输入",
  "Dismiss": "关闭",
  "Empty folder": "空文件夹",
  "Information": "信息",
@@ -1654,5 +1653,12 @@
  "A console is connected. Allow nx2upload to use it when Android asks. Did it not ask? Connect the cable again.": "主机已连接。请在 Android 询问时允许 nx2upload 使用它。没有询问？请重新连接线缆。",
  "Hide the names": "隐藏名称",
  "Show the names": "显示名称",
- "The phone is connected the wrong way round: the other end controls the cable, so Android does not see a console. Use a USB-C to USB-A adapter at the phone and a USB-A to USB-C cable to the bottom of the console. Wi-Fi works too.": "手机的连接方向反了：线缆由另一端控制，因此 Android 看不到主机。请在手机上使用 USB-C 转 USB-A 转接头，再用 USB-A 转 USB-C 线连接主机底部。也可以使用 Wi-Fi。"
+ "The phone is connected the wrong way round: the other end controls the cable, so Android does not see a console. Use a USB-C to USB-A adapter at the phone and a USB-A to USB-C cable to the bottom of the console. Wi-Fi works too.": "手机的连接方向反了：线缆由另一端控制，因此 Android 看不到主机。请在手机上使用 USB-C 转 USB-A 转接头，再用 USB-A 转 USB-C 线连接主机底部。也可以使用 Wi-Fi。",
+ "Let this device use the helper": "让此设备使用助手",
+ "The helper runs on the console and knows another device. This one takes the same access token from the SD card. The other device stays connected.": "助手正在主机上运行，并已认识另一台设备。此设备会从 SD 卡获取相同的访问令牌。另一台设备保持连接。",
+ "Connected to the helper": "已连接到助手",
+ "Let it in": "允许",
+ "Enter the password": "输入密码",
+ "The helper did not take this device in yet. Restart kaiHEN or open nx2upload Companion on the console, then try again.": "助手尚未接受此设备。请重启 kaiHEN 或在主机上打开 nx2upload Companion，然后重试。",
+ "This connection cannot read the access token. Open an FTP app on the console, or connect the console by USB cable once.": "此连接无法读取访问令牌。请在主机上打开 FTP 应用，或用 USB 线连接主机一次。"
 }
