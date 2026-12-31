@@ -1117,8 +1117,8 @@ function AgentSection({ s, ui }: { s: AppState; ui: Ui }) {
 // ---- frame ----
 type Page = "home" | "storage" | "mods" | "cheats" | "captures" | "games" | "store" | "files" | "transfers" | "library" | "plugins" | "saves" | "backups" | "log" | "credits" | "settings";
 /** Files and their way here, then what to play, then the system. A new group starts at each of GROUPS. LAST stays at the bottom of the menu. */
-const GROUPS: Page[] = ["games", "store"], LAST: Page[] = ["credits", "log", "settings"];
-const ORDERED: Array<[Page, string]> = [["home", "Home"], ["files", "Files"], ["storage", "Storage"], ["transfers", "Transfers"], ["games", "Games"], ["library", "Apps"], ["saves", "Saves"], ["mods", "Mods"], ["cheats", "Cheats"], ["captures", "Captures"], ["store", "Store"], ["plugins", "kaiHEN"], ["backups", "Backups"], ["credits", "Credits"], ["log", "Log"], ["settings", "Settings"]];
+const GROUPS: Page[] = ["library", "games", "backups", "files", "plugins"], LAST: Page[] = ["credits", "log", "settings"];
+const ORDERED: Array<[Page, string]> = [["home", "Home"], ["library", "Apps"], ["store", "Store"], ["games", "Games"], ["saves", "Saves"], ["mods", "Mods"], ["cheats", "Cheats"], ["backups", "Backups"], ["captures", "Captures"], ["files", "Files"], ["storage", "Storage"], ["transfers", "Transfers"], ["plugins", "kaiHEN"], ["credits", "Credits"], ["log", "Log"], ["settings", "Settings"]];
 const NEEDS_CONSOLE: Page[] = ["home", "storage", "mods", "cheats", "captures", "library", "games", "plugins", "saves", "backups"];
 /** The running transfer, in view on every page. */
 function Now({ s, open }: { s: AppState; open(): void }) {

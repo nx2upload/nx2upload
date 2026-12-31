@@ -4,8 +4,10 @@
 
 ## Changes and clean-up
 
+- [DESKTOP] The menu has a new order: apps, games, copies, files and kaiHEN are groups of their own.
 - [DESKTOP] Captures keeps a small copy of each picture on your computer, so the page fills at once after the first time.
 - [DESKTOP] Pictures of apps in the Store and in Apps are kept small on your computer too.
+- [COMPANION] kaiHEN and Log are at the bottom of the menu.
 - [COMPANION] The Store no longer says "Newest list" beside the number of apps.
 
 ## Good to know

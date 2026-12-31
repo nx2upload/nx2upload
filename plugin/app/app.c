@@ -1903,7 +1903,7 @@ static rect ctl_rect(rect b, const row *r, const control *c) {
     int right = b.x + b.w - 22 - 124 * (c->slot > 1 ? 2 : c->slot);
     return c->act == D_AUTO ? (rect){right - 12 - 170, b.y, 170, b.h} : (rect){right - 112, b.y + 14, 112, b.h - 28};
 }
-static rect nav_rect(int i) { return (rect){14, 96 + i * 56, NAV_W - 28, 48}; }
+static rect nav_rect(int i) { return (rect){14, i < P_PLUGINS ? 96 + i * 56 : SCREEN_H - 58 - (PAGES - i) * 56, NAV_W - 28, 48}; } // kaiHEN and Log at the bottom
 static rect dlg_rect(void) { return (rect){240, 190, 800, 330}; }
 static rect btn_rect(int i) { rect d = dlg_rect(); int w = (d.w - 60 - 16 * (g_dlg.count - 1)) / g_dlg.count; return (rect){d.x + 30 + i * (w + 16), d.y + d.h - 86, w, 56}; }
 static bool in_rect(rect r, int x, int y) { return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h; }
@@ -2509,6 +2509,7 @@ void app_draw(uint32_t *px, size_t stride) {
     gfx_image(26, 28, LOGO_SIZE, LOGO_SIZE, LOGO);
     gfx_text(26 + LOGO_SIZE + 12, 39, 21, INK, NAV_W - 26 - LOGO_SIZE - 20, "nx2upload");
     gfx_text(26 + LOGO_SIZE + 12, 61, 16, DIM, NAV_W - 26 - LOGO_SIZE - 20, "Companion");
+    gfx_fill((rect){24, nav_rect(P_PLUGINS).y - 9, NAV_W - 48, 1}, LINE);
     for (int i = 0; i < PAGES; i++) {
         rect r = nav_rect(i);
         if (i == g_page) gfx_round(r, 9, LIT);

@@ -31,6 +31,7 @@ await Promise.all([
   async () => { const R = card("peek"); for (let i = 10; i < 40; i++) put(`${R}/switch/app${i}/app${i}.nro`, NRO); const at = (r) => Number(/launch \S*app(\d\d)\.nro/.exec(r.t)?.[1] ?? 0);
     const r = await run(R, "wddsr..t1136 630..", "peek"); ok("the row that is only half in sight can be tapped", at(r) === 16, r.t.slice(-600)); // six rows fit, this is the seventh
     const e = await run(R, "wddr.." + "d".repeat(34) + "s..a..", "end"); ok("the last app is reached with the buttons", at(e) === 39, e.t.slice(-600)); const u = await run(R, "wddr.." + "d".repeat(34) + "." + "u".repeat(3) + "s..a..", "up"); ok("and the way back goes row by row", at(u) === 36, u.t.slice(-600)); },
+  async () => { const R = card("menu"), r = await run(R, "w.t100 640 ..s", "menu"), q = await run(R, "w.t100 580 ..s", "menu2"); ok("kaiHEN and Log are at the bottom of the menu", r.code === 0 && q.code === 0, r.t.slice(-300)); },
   // The grid: buttons go through the tiles, and a tile asks what to do.
   async () => { const R = card("grid"), at = (r) => Number(/launch \S*app(\d\d)\.nro/.exec(r.t)?.[1] ?? 0), kept = () => read(R + "/switch/nx2upload/data/view"); for (let i = 10; i < 40; i++) put(`${R}/switch/app${i}/app${i}.nro`, NRO);
     const r = await run(R, "wddrG.srrd.sa.sa..", "grid"); ok("grid: right, right, down", at(r) === 18 && kept() === "grid", `${kept()} ${r.t.slice(-500)}`);
