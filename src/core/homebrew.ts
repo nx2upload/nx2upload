@@ -18,6 +18,7 @@ import { unzip } from "./unzip.js";
 
 const RECORD = "/switch/nx2upload/data/installed.json";
 /** The list that nx2upload Companion shows when the console is offline, and what the user chose there for this computer to install. */
+const isPicture = (b: Buffer): "jpeg" | "png" | null => (b[0] === 0xff && b[1] === 0xd8 ? "jpeg" : b.toString("latin1", 1, 4) === "PNG" ? "png" : null);
 const INSIDE = "inside:"; // a picture that is in the program at this address
 export const CARD_LIST = "/switch/nx2upload/data/store.json", WANTED = "/switch/nx2upload/data/wanted.txt";
 const MAX_CATALOG = 8 * 1024 * 1024;
@@ -41,7 +42,7 @@ export interface Storefront { apps: Listed[]; /** Linked projects that GitHub ha
 export const ownPack = (p: string): boolean => /^\/switch\/nx2upload\/nx2(upload|-game)\.nro$/i.test(p);
 type Status = Pick<SourceState, "count" | "links" | "error" | "fetchedAt">;
 interface Copy { at: number; url: string; body: string; extra?: string }
-interface Deps { dataDir: string; queue: TransferQueue; /** Install progress. */ changed: () => void; /** New catalog data or numbers. */ news: () => void; /** An app was installed. */ finished?: () => void; /** A small JPEG for the console. */ thumb?: (b: Buffer) => Buffer | null; log?: (what: string, x: Record<string, unknown>) => void; meta: (t: Transport, path: string, size: number) => Promise<NroMeta | null>; fetch?: typeof fetch }
+interface Deps { dataDir: string; queue: TransferQueue; /** Install progress. */ changed: () => void; /** New catalog data or numbers. */ news: () => void; /** An app was installed. */ finished?: () => void; /** A smaller copy of an icon, for this app. */ small?: (b: Buffer) => Buffer | null; /** A small JPEG for the console. */ thumb?: (b: Buffer) => Buffer | null; log?: (what: string, x: Record<string, unknown>) => void; meta: (t: Transport, path: string, size: number) => Promise<NroMeta | null>; fetch?: typeof fetch }
 
 export class Homebrew {
   installs: Record<string, InstallState> = {};
@@ -66,6 +67,7 @@ export class Homebrew {
   private readonly aborts = new Map<string, AbortController>();
   private icons = new Map<string, Promise<string | null>>();
   private looking = 0;
+  private readonly unsure = new Set<string>(); // pictures to look for again at the next start
   private readonly homes = new Map<string, string>(); // a picture that is looked for: the project
   private conf: { disabled: string[]; custom: SourceDef[] };
   private recording: Promise<unknown> = Promise.resolve();
@@ -77,8 +79,9 @@ export class Homebrew {
     this.github = new GitHub(new JsonStore(d.dataDir, "github.json", {}), this.fetcher);
     this.heads = new JsonStore(d.dataDir, "checked.json", {});
     this.switch2 = this.heads.load();
-    this.thumbStore = new JsonStore(d.dataDir, "thumbs.json", {});
+    this.thumbStore = new JsonStore(d.dataDir, "thumbs128.json", {});
     this.thumbs = this.thumbStore.load();
+    void rm(join(d.dataDir, "thumbs.json"), { force: true }).catch(() => {}); // up to 0.1.5: too small for the grid
     this.pendingStore = new JsonStore(d.dataDir, "installs.json", []);
     const known = new Set(d.queue.jobs.map((j) => j.group));
     this.pending = this.pendingStore.load().filter((p) => known.has(p.group));
@@ -255,12 +258,27 @@ export class Homebrew {
   }
 
   releaseNotes(key: string, since: string): Promise<ReleaseNotes[]> { return key.startsWith("github.com/") ? this.github.notes(key, since) : Promise.resolve([]); }
-  /** The picture of an app: from the catalog's address, else from the program itself, its project, or the project's owner. Those are kept on this computer. Empty: there is none. */
+  /** The picture of an app, small, from this computer when it was there before. The catalog's are asked for again after a month. Empty: there is none. */
   private async picture(at: string): Promise<Buffer> {
-    if (!at.startsWith(INSIDE)) return this.fetchBytes(at, 1024 * 1024);
-    const cut = at.indexOf("#"), dir = join(this.d.dataDir, "icons"), file = join(dir, `${createHash("sha256").update(at).digest("hex").slice(0, 32)}.jpg`);
-    const kept = await readFile(file).catch(() => null);
-    if (kept?.length) return kept;
+    const dir = join(this.d.dataDir, "icons"), file = join(dir, `${createHash("sha256").update(at).digest("hex").slice(0, 32)}.jpg`), small = (b: Buffer): Buffer => this.d.small?.(b) ?? b;
+    const kept = await readFile(file).catch(() => null), inside = at.startsWith(INSIDE);
+    const keep = async (b: Buffer): Promise<void> => { const part = `${file}.${process.hrtime.bigint()}.part`; await mkdir(dir, { recursive: true }); await writeFile(part, b); await rename(part, file); };
+    if (kept?.length && (inside || Date.now() - ((await stat(file).catch(() => null))?.mtimeMs ?? 0) < 30 * 86_400_000)) {
+      if (kept.length <= 48 * 1024) return kept;
+      const b = small(kept); // 0.1.5 kept them whole
+      if (b.length < kept.length) await keep(b).catch(() => {});
+      return b;
+    }
+    if (inside) { const b = small(await this.lookInside(at)), sure = !this.unsure.delete(at); if (sure) await keep(b).catch(() => {}); return b; }
+    let whole: Buffer;
+    try { whole = await this.fetchBytes(at, 1024 * 1024); } catch (e) { if (kept?.length) return kept; throw e; }
+    const b = small(whole);
+    if (isPicture(b)) await keep(b).catch(() => {}); // a full disk only costs the time next time
+    return b;
+  }
+  /** From the program itself, its project, or the project's owner. */
+  private async lookInside(at: string): Promise<Buffer> {
+    const cut = at.indexOf("#");
     while (this.looking >= 3) await new Promise((r) => setTimeout(r, 100));
     this.looking++;
     try {
@@ -274,9 +292,7 @@ export class Homebrew {
         b ??= await this.fetchBytes(`https://github.com/${home[1]}.png?size=128`, 1024 * 1024);
       }
       b ??= Buffer.alloc(0);
-      if (!sure) return b;
-      await mkdir(dir, { recursive: true });
-      await writeFile(file, b);
+      if (!sure) this.unsure.add(at);
       return b;
     } finally { this.looking--; }
   }
@@ -285,7 +301,7 @@ export class Homebrew {
     if (!url) return Promise.resolve(null);
     let p = this.icons.get(url);
     if (!p) {
-      p = this.picture(url).then((b) => { const t = b[0] === 0xff && b[1] === 0xd8 ? "jpeg" : b.toString("latin1", 1, 4) === "PNG" ? "png" : null; return t && `data:image/${t};base64,${b.toString("base64")}`; }, () => { this.icons.delete(url); return null; });
+      p = this.picture(url).then((b) => { const t = isPicture(b); return t && `data:image/${t};base64,${b.toString("base64")}`; }, () => { this.icons.delete(url); return null; });
       this.icons.set(url, p);
     }
     return p;
@@ -294,12 +310,14 @@ export class Homebrew {
   // ---------------------------------------------------------------- the store in nx2upload Companion
 
   private cardList(): string {
+    let left = 2_800_000; // Companion reads 4 MB at most
+    const picture = (at: string | null): string => { const p = (at && this.thumbs[at]) || ""; return (left -= p.length) < 0 ? "" : p; };
     const apps = this.apps.filter((a) => !a.blocked).flatMap((a) => {
       const downloads = this.github.popularity(a.key).downloads ?? a.downloads ?? 0, stars = this.github.popularity(a.key).stars ?? a.stars ?? 0, about = a.description || (this.github.repo(a.key)?.description ?? "");
       return a.packages.filter((p) => p.kind !== "plugin").map((p) => ({
         key: p.key, title: p.title, author: a.author, about: about.slice(0, 400), category: a.category, version: p.version, source: p.source, downloads, stars,
         // Without a checksum, or as an archive, only this computer can install it.
-        ...(p.kind === "nro" && p.sha256 && p.size ? { url: p.url, sha256: p.sha256, size: p.size } : { size: p.size ?? 0 }), target: p.kind === "nro" ? p.target : `${p.target}/${exeName(p)}`, icon: (a.icon && this.thumbs[a.icon]) || "",
+        ...(p.kind === "nro" && p.sha256 && p.size ? { url: p.url, sha256: p.sha256, size: p.size } : { size: p.size ?? 0 }), target: p.kind === "nro" ? p.target : `${p.target}/${exeName(p)}`, icon: picture(a.icon),
       }));
     });
     return JSON.stringify({ version: 1, /** Projects that need a manual install. */ no: this.apps.filter((a) => a.blocked).map((a) => a.key), apps });
@@ -321,7 +339,7 @@ export class Homebrew {
       await Promise.all(Array.from({ length: 6 }, async () => {
         for (let u = left.pop(); u; u = left.pop()) {
           const b = await this.picture(u).catch(() => null);
-          if (b) { const j = b.length ? this.d.thumb!(b) : null; this.thumbs[u] = j && j.length < 8192 ? j.toString("base64") : ""; }
+          if (b) { const j = b.length ? this.d.thumb!(b) : null; this.thumbs[u] = j && j.length < 16384 ? j.toString("base64") : ""; }
         }
       }));
       this.thumbStore.save(this.thumbs);

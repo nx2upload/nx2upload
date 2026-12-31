@@ -31,6 +31,15 @@ await Promise.all([
   async () => { const R = card("peek"); for (let i = 10; i < 40; i++) put(`${R}/switch/app${i}/app${i}.nro`, NRO); const at = (r) => Number(/launch \S*app(\d\d)\.nro/.exec(r.t)?.[1] ?? 0);
     const r = await run(R, "wddsr..t1136 630..", "peek"); ok("the row that is only half in sight can be tapped", at(r) === 16, r.t.slice(-600)); // six rows fit, this is the seventh
     const e = await run(R, "wddr.." + "d".repeat(34) + "s..a..", "end"); ok("the last app is reached with the buttons", at(e) === 39, e.t.slice(-600)); const u = await run(R, "wddr.." + "d".repeat(34) + "." + "u".repeat(3) + "s..a..", "up"); ok("and the way back goes row by row", at(u) === 36, u.t.slice(-600)); },
+  // The grid: buttons go through the tiles, and a tile asks what to do.
+  async () => { const R = card("grid"), at = (r) => Number(/launch \S*app(\d\d)\.nro/.exec(r.t)?.[1] ?? 0), kept = () => read(R + "/switch/nx2upload/data/view"); for (let i = 10; i < 40; i++) put(`${R}/switch/app${i}/app${i}.nro`, NRO);
+    const r = await run(R, "wddrG.srrd.sa.sa..", "grid"); ok("grid: right, right, down", at(r) === 18 && kept() === "grid", `${kept()} ${r.t.slice(-500)}`);
+    const u = await run(R, "wddr" + "d".repeat(9) + "." + "rl.sa.a..", "gridend"); ok("grid: it is kept, and the last line is reached", at(u) >= 34, u.t.slice(-500));
+    const f = await run(R, "wdd..t512 438 ..sa..", "gridtap"); ok("grid: a tap on a tile asks first", at(f) === 17, f.t.slice(-500));
+    const e = await run(R, "wddr.a.rra...", "gridno"); ok("grid: Cancel does nothing", at(e) === 0 && e.code === 0, e.t.slice(-500));
+    const m = await run(R, "wdd..m600 600 250m600 600 250.s", "gridswipe"); ok("grid: a finger scrolls and opens nothing", at(m) === 0 && m.code === 0, m.t.slice(-500));
+    const l = await run(R, "wddrG.sdd.a..", "gridlist"); ok("and back to the list", at(l) === 12 && kept() === null, `${kept()} ${l.t.slice(-500)}`);
+    const g = await run(R, "wdrGrr..s", "gridgames"); ok("grid: Games", g.code === 0, g.t.slice(-500)); },
   async () => { const R = card("newest"), r = await run(R, OPEN + "sa..", "table"); ok("the save played last comes first, and is played", r.code === 0 && r.t.includes(PLAYED) && flow(R, "save/sub/main.sav") === "flow", r.t.slice(-600)); ok("with a copy of it first", flow(R, "save-backups/0001/sub/main.sav") === "flow"); },
   async () => { const R = card("home"), r = await run(R, OPEN + "da.."); ok("HOME's save is copied and played", r.code === 0 && r.t.includes(PLAYED) && flow(R, "save/main.sav") === "home" && flow(R, "save.who") === "Ann", r.t.slice(-600)); ok("the other one stays in the table", flow(R, "save-slots/0001/sub/main.sav") === "flow");
     const b = await run(R, OPEN + "dsa..", "slots"); ok("and can be played again", b.t.includes(PLAYED) && flow(R, "save/sub/main.sav") === "flow" && flow(R, "save-slots/0002/main.sav") + flow(R, "save-slots/0001/main.sav") !== "nullnull", b.t.slice(-600)); },

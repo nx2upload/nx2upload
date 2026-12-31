@@ -10,7 +10,7 @@
 #define SCREEN_W 1280
 #define SCREEN_H 720
 
-enum { KEY_UP = 1, KEY_DOWN = 2, KEY_A = 4, KEY_B = 8, KEY_L = 16, KEY_R = 32, KEY_PLUS = 64, KEY_LEFT = 128, KEY_RIGHT = 256, KEY_X = 512, KEY_Y = 1024, KEY_MINUS = 2048, KEY_ZL = 4096, KEY_ZR = 8192, KEY_STICK = 16384 };
+enum { KEY_UP = 1, KEY_DOWN = 2, KEY_A = 4, KEY_B = 8, KEY_L = 16, KEY_R = 32, KEY_PLUS = 64, KEY_LEFT = 128, KEY_RIGHT = 256, KEY_X = 512, KEY_Y = 1024, KEY_MINUS = 2048, KEY_ZL = 4096, KEY_ZR = 8192, KEY_STICK = 16384, KEY_STICK_L = 32768 };
 // A file of the helper and this app: CONFIG in app.c, or its folder before 0.1.3 until the helper has moved that.
 void home_path(char *out, size_t cap, const char *name);
 typedef struct { unsigned keys; bool touch; int x, y; } sys_input; // touch: a finger is on the screen, at x, y

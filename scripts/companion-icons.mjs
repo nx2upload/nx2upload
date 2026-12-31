@@ -2,7 +2,7 @@
 // Run it after one of them changes: node scripts/companion-icons.mjs
 import { readFileSync, writeFileSync } from "node:fs";
 const MENU = ["home", "games", "library", "store", "plugins", "log", // in the order of the pages in plugin/app/app.c
-  "play", "trash", "info", "download", "update", "clock"]; // and of the buttons there (I_PLAY and so on)
+  "play", "trash", "info", "download", "update", "clock", "list"]; // and of the buttons there (I_PLAY and so on)
 const source = readFileSync("src/ui/icons.tsx", "utf8");
 /** The path as lines between points: curves become short lines. */
 function lines(d) {

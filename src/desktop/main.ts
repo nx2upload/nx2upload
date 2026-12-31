@@ -17,7 +17,7 @@ const pageUrl = pathToFileURL(page).href;
 let win: BrowserWindow | null = null;
 /** Calls that would fill the log, and calls whose arguments are secret or whole texts. */
 let saveDir: string | null = null; // where the last file was saved
-const QUIET = new Set(["getState", "storeIcon", "captureThumb", "nroLast", "libraryLast", "logTail"]), PRIVATE = new Set(["sw2Password", "agentToken", "agentInfo", "saveText", "writeText"]);
+const QUIET = new Set(["getState", "storeIcon", "captureThumb", "captureStill", "nroLast", "libraryLast", "logTail"]), PRIVATE = new Set(["sw2Password", "agentToken", "agentInfo", "saveText", "writeText"]);
 
 if (process.env.NX2_DATA_DIR) app.setPath("userData", process.env.NX2_DATA_DIR);
 protocol.registerSchemesAsPrivileged([{ scheme: CLIP_SCHEME, privileges: { stream: true, corsEnabled: true, supportFetchAPI: true } }]); // has to come before the app is ready
@@ -85,6 +85,13 @@ function start(): void {
     },
     pick: async (kind) => { const r = await dialog.showOpenDialog(win!, { properties: kind === "folder" ? ["openDirectory"] : ["openFile", "multiSelections"] }); return r.canceled ? [] : r.filePaths; },
     startDrag: (files) => win?.webContents.startDrag({ file: files[0], files, icon: nativeImage.createFromPath(icon).resize({ width: 48 }) }),
+    shrinkIcon: (b) => {
+      const i = nativeImage.createFromBuffer(b), png = b.toString("latin1", 1, 4) === "PNG";
+      if (i.isEmpty()) return null;
+      if (i.getSize().width <= 256 && b.length <= 48 * 1024) return b;
+      const s = i.getSize().width > 256 ? i.resize({ width: 256, quality: "best" }) : i;
+      return png ? s.toPNG() : s.toJPEG(85); // a PNG can be transparent
+    },
     shrinkPicture: (b, width = 256) => { const i = nativeImage.createFromBuffer(b); return i.isEmpty() ? null : (i.getSize().width > width ? i.resize({ width, quality: "best" }) : i).toJPEG(88); },
     openLink: async (url) => { await shell.openExternal(url); }, // checked by the API: https only
     cable: () => (process.env.NX2_USB_TCP ? tcpCable(Number(process.env.NX2_USB_TCP)) : usbCable(here)),

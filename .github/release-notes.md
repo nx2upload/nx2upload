@@ -1,5 +1,11 @@
+## New features
+
+- [COMPANION] Games, Apps and Store can be shown as a grid, as in the desktop app. Press the left stick, or tap the button beside the search.
+
 ## Changes and clean-up
 
+- [DESKTOP] Captures keeps a small copy of each picture on your computer, so the page fills at once after the first time.
+- [DESKTOP] Pictures of apps in the Store and in Apps are kept small on your computer too.
 - [COMPANION] The Store no longer says "Newest list" beside the number of apps.
 
 ## Good to know

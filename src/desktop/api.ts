@@ -11,6 +11,7 @@ import * as backup from "../core/backup.js";
 import { Agent, Tool } from "../core/agent.js";
 import { ARCHIVE, innerFolder, unpack } from "../core/archive.js";
 import { Clips } from "./clips.js";
+import { SmallShots } from "../core/shots.js";
 import { Capture, captureName, cardCaptures, deleteCaptures, helperCaptures, helperPicture, helperSave, NxGallery } from "../core/captures.js";
 import { webUrl } from "../core/catalog.js";
 import { CheatDetail, CheatGame, Cheats, readKaiCheat } from "../core/cheats.js";
@@ -58,6 +59,7 @@ export interface Shell {
   /** For checks. */ agentPort?: number;
   /** For checks. */ kaidumpPort?: number; galleryPort?: number;
   openLink(url: string): Promise<void>;
+  /** An icon as the app shows it, 256 pixels wide at most; a PNG stays one. Null: not a picture. */ shrinkIcon?(b: Buffer): Buffer | null;
   /** A small JPEG of a picture; null when it is not whole or not a picture. */ shrinkPicture?(b: Buffer, width?: number): Buffer | null;
 }
 export interface PublicConsole { host: string; name: string; paired: boolean; lastSeen: number }
@@ -89,6 +91,16 @@ const freeIn = async (dir: string): Promise<number | null> => { for (let d = dir
 
 export function createApi(shell: Shell, push: (s: AppState) => void) {
   keepNames(shell.dataDir, shell.shrinkPicture);
+  const smallShots = new SmallShots(shell.dataDir, shell.shrinkPicture);
+  void smallShots.tidy();
+  /** A whole screenshot, from wherever it is. Null: only the window can make a picture of this one. */
+  const wholeShot = async (c: Capture): Promise<Buffer | null> => {
+    if (c.video) return null;
+    if (c.from === "console") { const h = await albumHelper(); if (!h) throw new Error("Update the helper on the Home page to see the console's album."); return helperPicture(h, c); }
+    const p = str(c.path, "path");
+    return /^\/Nintendo\/Album\/[\d/]+\/[\w-]+\.jpg$/i.test(p) ? readSmall(await tx(), p, 16 * 1024 * 1024) : null;
+  };
+  const picture = (b: Buffer): string => `data:image/jpeg;base64,${b.toString("base64")}`;
   const settingsStore = new JsonStore<Partial<Settings>>(shell.dataDir, "settings.json", {});
   const consoleStore = new JsonStore<ConsoleProfile[]>(shell.dataDir, "consoles.json", []);
   const kept = settingsStore.load(), folders = foldersFor(kept, shell);
@@ -146,7 +158,10 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
 
   const nroMeta = async (t: Transport, p: string, size: number): Promise<NroMeta | null> => {
     const k = `${p}:${size}`;
-    if (!meta.has(k)) meta.set(k, await readNro(t, p, size));
+    if (!meta.has(k)) {
+      const m = await readNro(t, p, size), b = m?.icon && shell.shrinkIcon?.(Buffer.from(m.icon.slice(m.icon.indexOf(",") + 1), "base64")); // it is kept with the library
+      meta.set(k, m && b ? { ...m, icon: `data:image/jpeg;base64,${b.toString("base64")}` } : m);
+    }
     return meta.get(k) ?? null;
   };
   let updatesAt = 0;
@@ -194,7 +209,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
   };
   const changed = (): void => push(state());
   const updater = new Updater({ version: shell.version, arch: process.arch, copy: shell.copy, shell: shell.shell, fetcher: (...a) => fetch(...a), changed, busy: () => busy(), quit: shell.quit });
-  const store = new Homebrew({ dataDir: shell.dataDir, queue, meta: nroMeta, changed, news: () => { storeTick++; changed(); }, finished: () => lookForUpdates(), thumb: shell.shrinkPicture && ((b) => shell.shrinkPicture!(b, 64)), log }, async (host) => { if (session?.profile.host !== host) throw new Error(`not connected to ${host}`); return session.main(); });
+  const store = new Homebrew({ dataDir: shell.dataDir, queue, meta: nroMeta, changed, news: () => { storeTick++; changed(); }, finished: () => lookForUpdates(), thumb: shell.shrinkPicture && ((b) => shell.shrinkPicture!(b, 128)), small: shell.shrinkIcon, log }, async (host) => { if (session?.profile.host !== host) throw new Error(`not connected to ${host}`); return session.main(); });
 
   const kaihen = new Kaihen({ dataDir: shell.dataDir, backupDir: () => settings.backupDir, github: store.github, changed: () => changed() });
   let current: KaihenState | null = null;
@@ -950,13 +965,19 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     // ---- captures ----
     captures: async (year: unknown) => cardCaptures(await tx(), typeof year === "string" ? year : null),
     capturesConsole: async (): Promise<Capture[]> => { const h = await albumHelper(); return h ? helperCaptures(h) : nxGallery().list(); },
-    /** A small picture for the grid, as a data address. Clips on the card have none. */
+    /** A small picture for the grid, as a data address. The first time it is made from the whole one, then it is kept. Null: a clip that the window has not drawn yet. */
     captureThumb: async (c: Capture): Promise<string | null> => {
-      if (c.from === "console" && c.ref) { if (c.video) return null; const h = await albumHelper(); if (!h) return null; return `data:image/jpeg;base64,${(await helperPicture(h, c)).toString("base64")}`; }
-      if (c.from === "console") return `data:image/jpeg;base64,${(await nxGallery().thumbnail(Number(c.id))).toString("base64")}`;
-      const p = str(c.path, "path");
-      if (!/^\/Nintendo\/Album\/[\d/]+\/[\w-]+\.jpg$/i.test(p)) return null;
-      return `data:image/jpeg;base64,${(await readSmall(await tx(), p, 16 * 1024 * 1024)).toString("base64")}`;
+      const x = { ...c, name: str(c.name, "name") }, kept = await smallShots.get(x);
+      if (kept) return picture(kept);
+      if (c.from === "console" && !c.ref) return picture(await nxGallery().thumbnail(Number(c.id))); // small already, but NXGallery numbers them anew at each start
+      const whole = await wholeShot(c);
+      return whole && picture(await smallShots.put(x, whole));
+    },
+    /** One frame of a clip, drawn by the window. */
+    captureStill: async (c: Capture, src: unknown): Promise<void> => {
+      const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(str(src, "picture"));
+      if (!m || m[1].length > 4 << 20 || c.video !== true) throw new Error("This is not a clip.");
+      await smallShots.put({ ...c, name: str(c.name, "name") }, Buffer.from(m[1], "base64"));
     },
     /** An address that the window's video player can play from: see clips.ts. */
     clipOpen: async (c: Capture): Promise<string> => {
@@ -977,11 +998,10 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     clipClose: async (url: unknown) => { clips.close(str(url, "address")); },
     captureFull: async (c: Capture): Promise<string> => {
       if (c.video) throw new Error("Copy the clip to this computer to watch it.");
-      if (c.from === "console" && c.ref) { const h = await albumHelper(); if (!h) throw new Error("Update the helper on the Home page to see the console's album."); return `data:image/jpeg;base64,${(await helperPicture(h, c)).toString("base64")}`; }
-      if (c.from === "console") return `data:image/jpeg;base64,${(await nxGallery().picture({ ...c, name: str(c.name, "name") })).toString("base64")}`;
-      const t = await api.captureThumb(c);
-      if (!t) throw new Error("This is not a screenshot.");
-      return t;
+      if (c.from === "console" && !c.ref) return picture(await nxGallery().picture({ ...c, name: str(c.name, "name") }));
+      const b = await wholeShot(c);
+      if (!b) throw new Error("This is not a screenshot.");
+      return picture(b);
     },
     /** One capture, to a place the user picks. Returns the file, or null when the user cancelled. */
     captureSaveAs: async (x: unknown): Promise<string | null> => {
@@ -1001,7 +1021,9 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       if (!l.length) throw new Error("Nothing is selected.");
       if (!h) throw new Error("Deleting captures needs the current nx2upload helper. Update it on the Home page.");
       log("captures are deleted", { count: l.length, names: l.map((c) => c.name) });
-      return longTask("Deleting captures", async (_signal, say) => deleteCaptures(h, l, (n) => say(`${n} of ${l.length}`)));
+      const r = await longTask("Deleting captures", async (_signal, say) => deleteCaptures(h, l, (n) => say(`${n} of ${l.length}`))), gone = new Set(r.done);
+      await smallShots.drop(l.filter((c) => gone.has(c.key)));
+      return r;
     },
     capturesSave: async (list: unknown): Promise<number> => {
       const l = (Array.isArray(list) ? list : []) as Capture[], dir = join(settings.downloadDir, "Captures"), card = l.filter((c) => c.from === "card").map((c) => str(c.path, "path")), con = l.filter((c) => c.from === "console");

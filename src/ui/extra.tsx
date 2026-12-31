@@ -58,7 +58,7 @@ export function Shortcuts({ close }: { close(): void }) {
 
 // ---- pictures of clips ----
 // The console's clips have no picture of their own, so the window's player shows one frame, which is kept
-// until the app closes. One at a time, only for clips on the screen, and never while a clip plays.
+// on this computer. One at a time, only for clips on the screen, and never while a clip plays.
 const stills = new Map<string, string>(), queue: Array<{ c: Capture; live(): boolean; done(src: string): void }> = [];
 let drawing = false, playing = 0;
 async function still(c: Capture): Promise<string> {
@@ -81,14 +81,15 @@ async function still(c: Capture): Promise<string> {
 async function draw(): Promise<void> {
   if (drawing) return;
   drawing = true;
-  for (let x; !playing && (x = queue.shift());) if (x.live()) { const src = stills.get(x.c.key) ?? (await still(x.c).catch(() => "")); if (src) { stills.set(x.c.key, src); x.done(src); } }
+  for (let x; !playing && (x = queue.shift());) if (x.live()) { const src = stills.get(x.c.key) ?? (await still(x.c).catch(() => "")); if (src) { if (!stills.has(x.c.key)) void call("captureStill", x.c, src).catch(() => {}); stills.set(x.c.key, src); x.done(src); } }
   drawing = false;
 }
 /** Returns what to call when the picture is no longer wanted. */
 export function clipStill(c: Capture, done: (src: string) => void): () => void {
   let live = true;
   const have = stills.get(c.key);
-  if (have) done(have); else { queue.push({ c, live: () => live, done }); void draw(); }
+  const later = (): void => { if (live) { queue.push({ c, live: () => live, done }); void draw(); } };
+  if (have) done(have); else call("captureThumb", c).then((kept) => { if (!kept) later(); else { stills.set(c.key, kept); if (live) done(kept); } }, later);
   return () => { live = false; };
 }
 

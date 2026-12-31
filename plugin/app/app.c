@@ -54,7 +54,7 @@ static int g_theme; // 0: the console's theme, 1: light, 2: dark
 #define BAD THEMES[g_light][C_BAD]
 
 enum { P_HOME, P_GAMES, P_APPS, P_STORE, P_PLUGINS, P_LOG, PAGES }; // the icons in icons.h have the same order
-enum { I_PLAY = PAGES, I_TRASH, I_INFO, I_DOWNLOAD, I_UPDATE, I_CLOCK }; // and then the buttons
+enum { I_PLAY = PAGES, I_TRASH, I_INFO, I_DOWNLOAD, I_UPDATE, I_CLOCK, I_LIST }; // and then the buttons
 static const char *const TITLES[PAGES] = {"Home", "Games", "Apps", "Store", "kaiHEN", "Log"};
 enum { R_HELPER = 1, R_AUTO, R_RELOAD, R_APP, R_PLUGIN, R_GAME, R_OVERLAY, R_TRASHED, R_INSTALL, R_SAVE, R_STORE, R_THEME };
 typedef struct { int what, sw, act; char title[128], text[200], path[512], button[16]; uint32_t tone; char ver[17]; uint64_t size, id; int64_t when, made, played; uint8_t *icon; bool looked; } row; // sw: -1 none, 0 off, 1 on
@@ -89,7 +89,7 @@ static bool g_dirty = true, g_over, g_dead, g_apps_cut;
 // ---- a question, or the result of something ----
 typedef struct { bool open; char title[96], text[512], b[5][24]; int count, sel, act[5]; char arg[512]; } dialog;
 static dialog g_dlg;
-enum { D_CLOSE, D_START, D_RESTART, D_STOP, D_AUTO, D_RELOAD, D_LAUNCH, D_PLAY, D_ASK, D_USE, D_TABLE, D_DROP, D_DROP2, D_HOME, D_HOME0, D_HOME1, D_HOME2, D_HOME3, D_DELETE, D_ONE, D_FOLDER, D_TRASH, D_GONE, D_BACK, D_INSTALL, D_LOOK, D_GET, D_GETALL, D_SHOP, D_ABOUT, D_END };
+enum { D_CLOSE, D_START, D_RESTART, D_STOP, D_AUTO, D_RELOAD, D_LAUNCH, D_PLAY, D_ASK, D_USE, D_TABLE, D_DROP, D_DROP2, D_HOME, D_HOME0, D_HOME1, D_HOME2, D_HOME3, D_DELETE, D_ONE, D_FOLDER, D_TRASH, D_GONE, D_BACK, D_INSTALL, D_LOOK, D_GET, D_GETALL, D_SHOP, D_ABOUT, D_TILE, D_TILE1, D_TILE2, D_END };
 
 // ---- one job at a time, on a thread of its own ----
 static struct { pthread_mutex_t lock; pthread_t t; bool running, done, reload, ok, dead, still; int act; uint64_t save; int web; char name[512], text[512]; uint64_t t0; uint32_t rc; } g_job = {.lock = PTHREAD_MUTEX_INITIALIZER};
@@ -461,6 +461,9 @@ static void theme_read(void) {
     for (int i = 1; t && i < 3; i++) if (!strncmp(t, THEME_NAMES[i], strlen(THEME_NAMES[i]))) g_theme = i;
     free(t);
 }
+#define VIEW_FILE CONFIG "/view" // "grid"; not there: a list
+static bool g_grid; // Games, Apps and Store as tiles
+static void view_read(void) { char *t = slurp(VIEW_FILE, 16, NULL); g_grid = t && !strncmp(t, "grid", 4); free(t); }
 // Follows the choice on Home, or the console's theme, also when that changes while this app is open. The rows keep the colour of their mark.
 static void theme(void) {
     int now = g_theme ? g_theme == 1 : sys_light();
@@ -1044,6 +1047,19 @@ static int by_sort(const void *a, const void *b) {
 }
 // The picture at the end of an .nro, small. One is read between two frames, so that the list opens at once.
 #define ICON 50
+#define ART 128 // in the grid
+static bool grid(void);
+static uint8_t *fit(uint8_t *px) { // ART to what the page shows. Takes px, may be NULL
+    uint8_t *o = px && !grid() ? malloc(ICON * ICON * 4) : NULL;
+    if (!o) { if (px && !grid()) { free(px); px = NULL; } return px; }
+    for (int y = 0; y < ICON; y++) for (int x = 0; x < ICON; x++) {
+        int x0 = x * ART / ICON, x1 = ((x + 1) * ART + ICON - 1) / ICON, y0 = y * ART / ICON, y1 = ((y + 1) * ART + ICON - 1) / ICON, n = (x1 - x0) * (y1 - y0), s[4] = {0};
+        for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) for (int c = 0; c < 4; c++) s[c] += px[(j * ART + i) * 4 + c];
+        for (int c = 0; c < 4; c++) o[(y * ICON + x) * 4 + c] = (uint8_t)(s[c] / n);
+    }
+    free(px);
+    return o;
+}
 static void read_icon(row *r) {
     uint8_t h[0x20], a[0x18], *b = NULL;
     uint32_t size = 0;
@@ -1056,10 +1072,11 @@ static void read_icon(row *r) {
         memcpy(&off, a + 8, 8);
         memcpy(&len, a + 16, 8);
         if (len && len <= 1 << 20 && off < 0x10000000 && (b = malloc((size_t)len)) && !fseek(f, (long)(size + off), SEEK_SET) && fread(b, 1, (size_t)len, f) == len &&
-            (r->icon = malloc(ICON * ICON * 4)) && !jpeg_icon(b, (size_t)len, ICON, r->icon)) { free(r->icon); r->icon = NULL; }
+            (r->icon = malloc(ART * ART * 4)) && !jpeg_icon(b, (size_t)len, ART, r->icon)) { free(r->icon); r->icon = NULL; }
     }
     free(b);
     fclose(f);
+    r->icon = fit(r->icon);
     if (r->icon) g_dirty = true;
 }
 // A game's icon: from the dump, else from the console. The rest show the first letter of their name.
@@ -1068,10 +1085,11 @@ static void game_icon(row *r) {
     bool nup = ends(r->path, ".nup");
     if (nup && !r->looked && !r->made) {
         FILE *f = fopen(full(r->path), "rb");
-        if (f) { r->icon = nup_look(f, ICON, r->ver, sizeof r->ver); fclose(f); note("%s: version %s", r->path, r->ver[0] ? r->ver : "unknown"); }
+        if (f) { r->icon = fit(nup_look(f, ART, r->ver, sizeof r->ver)); fclose(f); note("%s: version %s", r->path, r->ver[0] ? r->ver : "unknown"); }
         r->made = 1; // read once
     }
-    r->looked = r->icon || !id || !cover_get(id, ICON, g_state == PLUG_RUNNING, &r->icon);
+    if (!r->icon && id) { r->looked = !cover_get(id, ART, g_state == PLUG_RUNNING, &r->icon); r->icon = fit(r->icon); }
+    r->looked |= r->icon || !id;
     if (r->icon) g_dirty = true;
 }
 // ---- the trash: the same folders and records as on the computer (src/core/trash.ts), so both can put things back ----
@@ -1435,6 +1453,7 @@ static float g_shift; // how many pixels of its first row a list that moves is p
 static void open_page(int p) { if (p >= 0 && p < PAGES && p != g_page) { g_shift = 0; if (!g_hop) { g_find[0] = '\0'; g_typing = false; } if (g_tab.on) { g_tab.on = false; g_sel[g_page] = g_tab.was; g_top[g_page] = g_tab.top; } g_page = p; if (g_mode) g_sel[P_APPS] = g_was; g_mode = A_LIST; if (g_tapped) g_sel[p] = g_top[p] = 0; g_unseen = g_tapped && p != P_LOG; load(); } }
 static bool shelf(void) { return g_page == P_STORE || (g_page == P_APPS && !g_mode); } // the two pages with filters and a search
 static bool bar(void) { return shelf() || (g_page == P_GAMES && !g_tab.on); } // and the games, which look the same
+static bool grid(void) { return g_grid && bar(); }
 static int filter_now(void) { return g_page == P_GAMES ? g_games : g_page == P_APPS ? F_MINE : g_filter; }
 static void filter_to(int f) { // Installed is the Apps page
     if (f == filter_now()) return;
@@ -1556,6 +1575,9 @@ static void arrived(void) {
 }
 
 // ---- what a row does ----
+static bool g_tile; // the answer to a tile's question
+static void press(row *r);
+static void size_text(uint64_t n, char *o, size_t cap);
 static void act(int a, const char *arg) {
     static const char *const DOES[D_END] = {[D_START] = "start", [D_RESTART] = "restart", [D_STOP] = "stop", [D_AUTO] = "start with kaiHEN, change", [D_RELOAD] = "reload kaiHEN", [D_LAUNCH] = "open", [D_PLAY] = "play",
         [D_USE] = "play with the save", [D_DROP2] = "delete the save", [D_HOME0] = "copy to HOME", [D_HOME1] = "copy to HOME", [D_HOME2] = "copy to HOME", [D_HOME3] = "copy to HOME",
@@ -1563,6 +1585,16 @@ static void act(int a, const char *arg) {
     if (a > D_CLOSE && a < D_END && DOES[a]) note("%s: %s", DOES[a], arg);
     g_dlg.open = false;
     g_dirty = true;
+    if (a >= D_TILE && a <= D_TILE2) {
+        int i = g_sel[g_page];
+        if (!grid() || i >= g_count || strcmp(g_rows[i].path, arg)) return; // the list changed meanwhile
+        g_ctl = a - D_TILE;
+        g_tile = true;
+        press(&g_rows[i]);
+        g_tile = false;
+        g_ctl = -1;
+        return;
+    }
     if (a == D_START) job(false, arg, ACT_START);
     if (a == D_RESTART) job(false, arg, ACT_RESTART);
     if (a == D_STOP) job(false, arg, ACT_STOP);
@@ -1700,6 +1732,7 @@ static int controls(const row *r, control *c) {
     else if (!self) c[n++] = (control){"Stop", D_STOP, 0}; // the helper is stopped on Home
     return n;
 }
+static int buttons(const row *r, control *c) { return grid() && r->what != R_OVERLAY ? 0 : controls(r, c); } // a tile has none: it asks
 static int chosen(const row *r) {
     control c[3];
     int n = controls(r, c), k = g_ctl < 0 ? n && (c[0].act == D_AUTO || (r->what == R_APP && n == 3)) : g_ctl; // not the switch, and not the update
@@ -1710,6 +1743,20 @@ static void press(row *r) {
     bool busy = g_st.activity != NX2D_IDLE;
     control c[3];
     int n = controls(r, c);
+    if (n && grid() && !g_tile) { // what the buttons of the list do
+        char name[96];
+        snprintf(name, sizeof name, "%.90s", r->title);
+        whole(name);
+        ask(name, "");
+        if (r->what == R_STORE) { const store_app *a = &g_store[r->id]; snprintf(g_dlg.text, sizeof g_dlg.text, "Version %.40s%s%.60s.  %.300s", a->version[0] ? a->version : "unknown", a->author[0] ? ", by " : "", a->author, a->about); whole(g_dlg.text); }
+        else { char s[32]; size_text(r->size, s, sizeof s); snprintf(g_dlg.text, sizeof g_dlg.text, "%s%s%s%s.  %.400s", r->ver[0] ? "Version " : "", r->ver, r->ver[0] ? ", " : "", s, r->path); }
+        for (int i = 0; i < n; i++) choice(c[i].label, D_TILE + i);
+        choice("Cancel", D_CLOSE);
+        g_ctl = -1;
+        g_dlg.sel = chosen(r);
+        snprintf(g_dlg.arg, sizeof g_dlg.arg, "%s", r->path);
+        return;
+    }
     if (n) {
         control k = c[chosen(r)];
         const char *name = r->what == R_HELPER ? HELPER : (r->what == R_STORE && k.act != D_LAUNCH) || k.act == D_SHOP ? g_store[r->id].key : r->path;
@@ -1806,13 +1853,21 @@ static void press(row *r) {
 #define X0 (NAV_W + 36)
 #define W0 (SCREEN_W - X0 - 36)
 #define ROW_H 74
-static int list_y(void) { return g_page == P_HOME ? 296 : g_tab.on ? 164 : g_page == P_APPS ? g_mode ? 124 : 164 : g_page == P_GAMES ? 164 : g_page == P_STORE ? 164 : 96; }
+#define COLS 6
+#define TILE_W 152
+#define TILE_H 196
+#define GAP 12
+static int cols(void) { return grid() ? COLS : 1; }
+static int pitch(void) { return grid() ? TILE_H + GAP : ROW_H; } // from one line of the list to the next
+static int lines(int n) { return (n + cols() - 1) / cols(); }
+static int list_y(void) { return grid() ? 140 : g_page == P_HOME ? 296 : g_tab.on ? 164 : g_page == P_APPS ? g_mode ? 124 : 164 : g_page == P_GAMES ? 164 : g_page == P_STORE ? 164 : 96; }
 #define SORT_RECT ((rect){X0 + W0 - 296, 24, 172, 44})
 #define LOOK_RECT ((rect){X0 + W0 - 480, 24, 172, 44})
 #define KIND_RECT ((rect){X0 + W0 - 330, 24, 178, 44})
 #define ORDER_RECT ((rect){X0 + W0 - 140, 24, 140, 44})
 static rect filter_rect(int i) { static const int SHELF[FILTERS] = {64, 112, 212}, GAMES[FILTERS] = {64, 100, 220}; const int *W = g_page == P_GAMES ? GAMES : SHELF; int x = X0; for (int k = 0; k < i; k++) x += W[k] + 8; return (rect){x, 84, W[i], 40}; }
-#define FIND_RECT ((rect){X0 + W0 - 330, 84, 330, 40})
+#define FIND_RECT ((rect){X0 + W0 - 330, 84, 282, 40})
+#define VIEW_RECT ((rect){X0 + W0 - 40, 84, 40, 40})
 #define STOP_RECT ((rect){SCREEN_W / 2 - 90, 438, 180, 52})
 #define TRASH_RECT ((rect){X0 + W0 - 112, 24, 112, 44})
 #define STRIP_H 58
@@ -1823,8 +1878,9 @@ static int listed(void) { return g_count - strip(g_count - 1); }
 #define KEYS_Y 408
 // The height of the list. It shows the beginning of the row that follows, so that no gap looks like its end.
 static int room(void) { return (g_typing ? KEYS_Y : SCREEN_H - 64) - list_y() - (anew(g_count - 1) ? NEW_H : strip(g_count - 1) ? STRIP_H : 0); }
-static int below(void) { return g_top[g_page] + ((int)g_shift + room() + ROW_H - 1) / ROW_H; } // the first row that is out of sight
+static int below(void) { return g_top[g_page] + ((int)g_shift + room() + pitch() - 1) / pitch() * cols(); } // the first row that is out of sight
 static rect row_rect(int i) {
+    if (grid() && !strip(i)) return (rect){X0 + i % COLS * (TILE_W + GAP), list_y() + (i / COLS - g_top[g_page] / COLS) * pitch() - (int)g_shift, TILE_W, TILE_H};
     if (anew(i)) { int h = listed() * ROW_H; return (rect){X0, h ? list_y() + (h < room() ? h : room()) + 16 : 124, W0, 68}; }
     return strip(i) ? (rect){X0, SCREEN_H - 64 - STRIP_H + 6, W0, STRIP_H - 6} : (rect){X0, list_y() + (i - g_top[g_page]) * ROW_H - (int)g_shift, W0, ROW_H - 8};
 }
@@ -1897,20 +1953,21 @@ static void draw_keys(void) {
 // ---- touch ----
 // A finger that stays in place chooses what is below it when it leaves. One that moves takes the
 // list along, and the list glides on for a moment, to the start of a row.
-static float unit(void) { return g_page == P_LOG ? 21 : ROW_H; }
-static float list_pos(void) { return (float)g_top[g_page] * unit() + g_shift; }
-static float list_end(void) { int h = g_page == P_LOG ? (g_log_lines - LOG_LINES) * 21 : listed() * ROW_H - room(); return h > 0 ? (float)h : 0; }
+static float unit(void) { return g_page == P_LOG ? 21 : (float)pitch(); }
+static float list_pos(void) { return (float)(g_page == P_LOG ? g_top[g_page] : g_top[g_page] / cols()) * unit() + g_shift; }
+static float list_end(void) { int h = g_page == P_LOG ? (g_log_lines - LOG_LINES) * 21 : lines(listed()) * pitch() - room(); return h > 0 ? (float)h : 0; }
 static void list_to(float p) {
     if (p < 0) p = 0;
     if (p > list_end()) p = list_end();
-    g_top[g_page] = (int)(p / unit());
-    g_shift = g_page == P_LOG ? 0 : p - (float)g_top[g_page] * unit();
+    int line = (int)(p / unit());
+    g_top[g_page] = g_page == P_LOG ? line : line * cols();
+    g_shift = g_page == P_LOG ? 0 : p - (float)line * unit();
     g_dirty = true;
     if (g_page == P_LOG || strip(g_sel[g_page])) return;
-    int first = g_top[g_page] + (g_shift > 0), last = ((int)p + room()) / ROW_H - 1, *sel = &g_sel[g_page], was = *sel; // the chosen row stays in view
-    if (last >= listed()) last = listed() - 1;
-    if (*sel > last) *sel = last;
-    if (*sel < first) *sel = first;
+    int first = (line + (g_shift > 0)) * cols(), last = ((int)p + room()) / pitch() * cols() - 1, *sel = &g_sel[g_page], was = *sel; // the chosen row stays in view
+    while (*sel > last && *sel >= cols()) *sel -= cols(); // in its column
+    while (*sel < first) *sel += cols();
+    if (*sel >= listed()) *sel = listed() ? listed() - 1 : 0;
     if (*sel != was) g_ctl = -1;
 }
 static bool touch(sys_input *in) { // true: a tap, at in->x, in->y
@@ -2021,6 +2078,7 @@ static bool own_changed(void) {
 }
 void app_start(void) {
     theme_read();
+    view_read();
     theme();
     updates_repair();
     if (stat(full(OWN), &g_own)) memset(&g_own, 0, sizeof g_own);
@@ -2046,6 +2104,19 @@ bool app_must_stay(void) { return g_job.running && g_job.reload; }
 bool app_ends_home(void) { return g_dead; }
 bool app_dirty(void) { return g_dirty; }
 
+static void view_turn(void) { // grid or list, for all three pages; the chosen one stays in sight
+    g_grid = !g_grid;
+    if (g_grid ? !put_file(VIEW_FILE, "grid", 4) : remove(full(VIEW_FILE)) && errno != ENOENT) note("the view could not be saved");
+    for (int i = 0; i < ROWS_MAX; i++) { // pictures of the other size
+        free(g_rows[i].icon); g_rows[i].icon = NULL; g_rows[i].looked = false;
+        if (g_rows[i].what == R_GAME) g_rows[i].made = 0;
+    }
+    for (int p = 0; p < PAGES; p++) if (p != P_LOG) g_top[p] = 0;
+    g_ctl = -1;
+    g_shift = 0;
+    g_unseen = g_tapped;
+    g_dirty = true;
+}
 bool app_step(sys_input in) {
     theme();
     job_check();
@@ -2111,6 +2182,7 @@ bool app_step(sys_input in) {
         int f = in.keys & KEY_ZR ? (filter_now() + 1) % FILTERS : in.keys & KEY_ZL ? (filter_now() + FILTERS - 1) % FILTERS : -1;
         for (int i = 0; tap && i < FILTERS; i++) if (in_rect(filter_rect(i), in.x, in.y)) f = i;
         if (f >= 0) { filter_to(f); return true; }
+        if (in.keys & KEY_STICK_L || (tap && in_rect(VIEW_RECT, in.x, in.y))) { view_turn(); return true; }
         if (in.keys & KEY_Y || (tap && in_rect(FIND_RECT, in.x, in.y))) { g_typing = true; g_focus = 0; g_shift = 0; return true; }
         if (in.keys & KEY_B && g_find[0]) { g_find[0] = '\0'; store_again(); return true; }
     }
@@ -2141,7 +2213,15 @@ bool app_step(sys_input in) {
         in.keys &= ~(unsigned)(KEY_A | KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT);
     }
     control c[3];
-    int was = g_page * ROWS_MAX + g_sel[g_page], have = g_page != P_LOG && g_sel[g_page] < g_count ? controls(&g_rows[g_sel[g_page]], c) : 0, at = have ? chosen(&g_rows[g_sel[g_page]]) : 0;
+    int was = g_page * ROWS_MAX + g_sel[g_page], have = g_page != P_LOG && g_sel[g_page] < g_count ? buttons(&g_rows[g_sel[g_page]], c) : 0, at = have ? chosen(&g_rows[g_sel[g_page]]) : 0;
+    if (!g_focus && grid() && !strip(g_sel[g_page])) { // through the tiles; from the first column to the pages
+        int *s = &g_sel[g_page];
+        if (in.keys & KEY_RIGHT && *s % COLS < COLS - 1 && *s + 1 < listed()) ++*s;
+        if (in.keys & KEY_LEFT && *s % COLS) { --*s; in.keys &= ~(unsigned)KEY_LEFT; }
+        if (in.keys & KEY_DOWN) *s = *s + COLS < listed() ? *s + COLS : *s / COLS < lines(listed()) - 1 ? listed() - 1 : listed() < g_count ? g_count - 1 : *s;
+        if (in.keys & KEY_UP && *s >= COLS) *s -= COLS;
+        in.keys &= ~(unsigned)(KEY_UP | KEY_DOWN);
+    }
     if (!g_focus && in.keys & KEY_RIGHT && at + 1 < have) g_ctl = at + 1;
     if (!g_focus && in.keys & KEY_LEFT && at > 0) { g_ctl = at - 1; in.keys &= ~(unsigned)KEY_LEFT; }
     if (in.keys & KEY_LEFT) g_focus = 1;
@@ -2157,20 +2237,20 @@ bool app_step(sys_input in) {
         g_sel[g_page] = sel = i;
         g_focus = 0;
         g_unseen = false;
-        int m = controls(&g_rows[i], c);
+        int m = buttons(&g_rows[i], c);
         if (!m) in.keys |= KEY_A;
         for (int j = 0; j < m; j++) { rect k = ctl_rect(row_rect(i), &g_rows[i], &c[j]); if (in.x >= k.x - 4 && in.x < k.x + k.w + 4) { was = g_page * ROWS_MAX + i; g_ctl = j; in.keys |= KEY_A; } }
     }
     if (was != g_page * ROWS_MAX + sel) g_ctl = -1;
     float pos = list_pos(), to = pos; // the chosen row is seen whole
-    if (!strip(sel) && to < (float)((sel + 1) * ROW_H - room())) to = (float)((sel + 1) * ROW_H - room());
-    if (!strip(sel) && to > (float)(sel * ROW_H)) to = (float)(sel * ROW_H);
+    if (!strip(sel) && to < (float)((sel / cols() + 1) * pitch() - room())) to = (float)((sel / cols() + 1) * pitch() - room());
+    if (!strip(sel) && to > (float)(sel / cols() * pitch())) to = (float)(sel / cols() * pitch());
     if (to > list_end()) to = list_end();
     if (to != pos) list_to(to);
     if (in.keys & KEY_A && sel < g_count) press(&g_rows[sel]);
     else if ((g_page == P_APPS || g_page == P_STORE) && !g_finger.held && !g_finger.glide) for (int i = g_top[g_page]; i < g_count && i < below(); i++) if ((g_rows[i].what == R_APP || g_rows[i].what == R_STORE) && !g_rows[i].looked) {
         row *r = &g_rows[i];
-        if (r->what == R_STORE && (r->icon = store_icon(&g_store[r->id], ICON))) { r->looked = true; g_dirty = true; }
+        if (r->what == R_STORE && (r->icon = fit(store_icon(&g_store[r->id], ART)))) { r->looked = true; g_dirty = true; }
         else if (r->what == R_APP || r->act) read_icon(r); else r->looked = true;
         break;
     }
@@ -2194,7 +2274,7 @@ static float hint(float x, const char *key, const char *text) {
     gfx_round((rect){(int)x, SCREEN_H - 43, w, 28}, 14, LINE);
     gfx_center((int)x + w / 2, SCREEN_H - 29, 17, INK, 0, key);
     gfx_text(x + (float)w + 9, SCREEN_H - 29, 18, DIM, 0, text);
-    return x + (float)w + 9 + gfx_width(text, 18) + 30;
+    return x + (float)w + 9 + gfx_width(text, 18) + (g_page == P_APPS && !g_mode ? 20 : 30); // the page with the most of them
 }
 static void draw_home(void) {
     rect c = {X0, 96, W0, 180};
@@ -2251,14 +2331,38 @@ static void many(uint64_t n, char *o, size_t cap) { // 950, 1.4K, 52K, 1.2M. Not
     else if (n < 1000) snprintf(o, cap, "%d", (int)n);
     else { bool m = n >= 999500; double v = (double)n / (m ? 1e6 : 1e3); snprintf(o, cap, v < 9.95 ? "%.1f%c" : "%.0f%c", v, m ? 'M' : 'K'); }
 }
+static void letter(const row *r, rect p, int size) { // instead of a picture
+    char s[8];
+    size_t k = 1;
+    while ((r->title[k] & 0xc0) == 0x80 && k < 4) k++;
+    snprintf(s, sizeof s, "%.*s", (int)k, r->title);
+    gfx_round(p, 8, LINE);
+    gfx_center(p.x + p.w / 2, p.y + p.h / 2, size, DIM, 0, s);
+}
+static void draw_tile(const row *r, rect b, bool on) {
+    int x = b.x + (b.w - ART) / 2;
+    char s[64], n[24];
+    uint32_t tone = DIM;
+    if (on) gfx_round((rect){b.x - 3, b.y - 3, b.w + 6, b.h + 6}, 12, ACCENT);
+    gfx_round(b, 10, on ? LIT : CARD);
+    if (r->icon) gfx_image(x, b.y + 12, ART, ART, r->icon); else letter(r, (rect){x, b.y + 12, ART, ART}, 48);
+    gfx_text((float)x, b.y + 157, 17, INK, ART, r->title);
+    size_text(r->size, n, sizeof n);
+    const update *u = r->what == R_APP ? update_of(r->path) : NULL;
+    if (u || r->act == 2) { snprintf(s, sizeof s, r->when && r->what == R_STORE ? "Waiting" : "Update"); tone = ACCENT_INK; }
+    else if (r->what == R_STORE && r->act) { snprintf(s, sizeof s, "Installed"); tone = GOOD; }
+    else snprintf(s, sizeof s, "%s", r->ver[0] ? r->ver : r->what == R_STORE ? "" : n);
+    gfx_text((float)x, b.y + 179, 15, tone, ART, s);
+}
 static void draw_rows(void) {
     int all = listed();
     bool more = list_end() > 0;
-    if (more) gfx_clip(list_y(), list_y() + room());
+    if (more) gfx_clip(list_y() - (grid() ? 4 : 0), list_y() + room()); // a tile has its frame around it
     for (int i = g_top[g_page]; i < all && i < below(); i++) {
         row *r = &g_rows[i];
         rect b = row_rect(i);
         bool on = !g_focus && !g_unseen && !g_typing && i == g_sel[g_page];
+        if (grid()) { draw_tile(r, b, on); continue; }
         gfx_round(b, 10, on ? LIT : CARD);
         if (on) gfx_round((rect){b.x, b.y + 12, 4, b.h - 24}, 2, ACCENT);
         int right = b.x + b.w - 22;
@@ -2298,13 +2402,7 @@ static void draw_rows(void) {
             char s[32];
             x = b.x + 12;
             if (r->icon) gfx_image(x, b.y + (b.h - ICON) / 2, ICON, ICON, r->icon);
-            else {
-                size_t k = 1;
-                while ((r->title[k] & 0xc0) == 0x80) k++;
-                snprintf(s, sizeof s, "%.*s", (int)k, r->title);
-                gfx_round((rect){x, b.y + (b.h - ICON) / 2, ICON, ICON}, 8, LINE);
-                gfx_center(x + ICON / 2, b.y + b.h / 2, 24, DIM, 0, s);
-            }
+            else letter(r, (rect){x, b.y + (b.h - ICON) / 2, ICON, ICON}, 24);
             x += ICON + 14;
             if (r->what == R_STORE) {
                 const store_app *a = &g_store[r->id];
@@ -2383,7 +2481,7 @@ static void draw_rows(void) {
         if (on) gfx_round((rect){b.x, b.y, (int)gfx_width(r->title, 18), 3}, 1, ACCENT);
     }
     if (more) {
-        int h = room() - 8, k = h * room() / (all * ROW_H);
+        int h = room() - 8, k = h * room() / (lines(all) * pitch());
         gfx_round((rect){SCREEN_W - 22, list_y() + (int)((float)(h - k) * list_pos() / list_end()), 5, k}, 2, LINE);
     }
 }
@@ -2445,7 +2543,7 @@ void app_draw(uint32_t *px, size_t stride) {
             gfx_center(SORT_RECT.x + SORT_RECT.w / 2, SORT_RECT.y + SORT_RECT.h / 2, 18, INK, 0, SORTS[g_sort]);
             gfx_round(LOOK_RECT, 9, LINE);
             gfx_center(LOOK_RECT.x + LOOK_RECT.w / 2, LOOK_RECT.y + LOOK_RECT.h / 2, 18, INK, 0, "Look for updates");
-            if (g_count) { int e = X0 + W0 - 22 - CTLS_W(3) - 16; gfx_text(X0 + 76, 146, 16, DIM, 0, "App"); gfx_text((float)e - 194, 146, 16, DIM, 0, "Version"); gfx_text((float)e - gfx_width("Size", 16), 146, 16, DIM, 0, "Size"); }
+            if (g_count && !grid()) { int e = X0 + W0 - 22 - CTLS_W(3) - 16; gfx_text(X0 + 76, 146, 16, DIM, 0, "App"); gfx_text((float)e - 194, 146, 16, DIM, 0, "Version"); gfx_text((float)e - gfx_width("Size", 16), 146, 16, DIM, 0, "Size"); }
         } else gfx_text(X0, 98, 17, DIM, W0, "Deleted apps. Other deleted files are in the trash on your computer.");
         gfx_round(TRASH_RECT, 9, LINE);
         gfx_center(TRASH_RECT.x + TRASH_RECT.w / 2, TRASH_RECT.y + TRASH_RECT.h / 2, 18, INK, 0, g_mode ? "Back" : "Trash");
@@ -2453,7 +2551,7 @@ void app_draw(uint32_t *px, size_t stride) {
     if (g_page == P_GAMES && !g_tab.on) {
         gfx_round(ORDER_RECT, 9, LINE);
         gfx_center(ORDER_RECT.x + ORDER_RECT.w / 2, ORDER_RECT.y + ORDER_RECT.h / 2, 18, INK, 0, g_games_by == G_PLAYED ? "Sort: played" : g_games_by == G_SIZE ? "Sort: size" : "Sort: name");
-        if (listed()) { int e = X0 + W0 - 22 - 112 - 16; gfx_text(X0 + 76, 146, 16, DIM, 0, "Game"); gfx_text((float)e - 334, 146, 16, DIM, 0, "Last played"); gfx_text((float)e - 194, 146, 16, DIM, 0, "Version"); gfx_text((float)e - gfx_width("Size", 16), 146, 16, DIM, 0, "Size"); }
+        if (listed() && !grid()) { int e = X0 + W0 - 22 - 112 - 16; gfx_text(X0 + 76, 146, 16, DIM, 0, "Game"); gfx_text((float)e - 334, 146, 16, DIM, 0, "Last played"); gfx_text((float)e - 194, 146, 16, DIM, 0, "Version"); gfx_text((float)e - gfx_width("Size", 16), 146, 16, DIM, 0, "Size"); }
     }
     if (bar()) {
         static const char *const SHELF[FILTERS] = {"All", "Installed", "Updates Pending"}, *const GAMES[FILTERS] = {"All", "Games", "Updates and add-ons"};
@@ -2470,6 +2568,9 @@ void app_draw(uint32_t *px, size_t stride) {
         gfx_round((rect){f.x + 2, f.y + 2, f.w - 4, f.h - 4}, 7, CARD);
         snprintf(t, sizeof t, "%s%s", g_find[0] || g_typing ? g_find : g_page == P_GAMES ? "Search games" : "Search apps", g_typing ? "|" : "");
         gfx_text((float)f.x + 16, f.y + f.h / 2, 18, g_find[0] || g_typing ? INK : DIM, f.w - 32, t);
+        int other = g_grid ? I_LIST : P_APPS; // what it changes to
+        gfx_round(VIEW_RECT, 9, LINE);
+        gfx_icon(VIEW_RECT.x + 8, VIEW_RECT.y + 8, 24, INK, ICONS[other].at, ICONS[other].count);
     }
     if (g_page == P_STORE) {
         char t[120], d[32];
@@ -2477,7 +2578,7 @@ void app_draw(uint32_t *px, size_t stride) {
         gfx_center(KIND_RECT.x + KIND_RECT.w / 2, KIND_RECT.y + KIND_RECT.h / 2, 18, INK, 0, KINDS[g_kind]);
         gfx_round(ORDER_RECT, 9, LINE);
         gfx_center(ORDER_RECT.x + ORDER_RECT.w / 2, ORDER_RECT.y + ORDER_RECT.h / 2, 18, INK, 0, g_order == O_NAME ? "Sort: name" : g_order == O_STARS ? "Sort: stars" : "Sort: popular");
-        if (g_count) {
+        if (g_count && !grid()) {
             int e = X0 + W0 - 22 - CTLS_W(2) - 16;
             gfx_text(X0 + 76, 146, 16, DIM, 0, "App");
             gfx_text((float)e - 292, 146, 16, DIM, 0, "Version");
@@ -2499,11 +2600,11 @@ void app_draw(uint32_t *px, size_t stride) {
     else if (g_page != P_LOG && g_count) {
         const row *r = &g_rows[g_sel[g_page]];
         control c[3];
-        int m = g_focus || g_unseen ? 0 : controls(r, c), k = m ? chosen(r) : 0;
+        int m = g_focus || g_unseen ? 0 : buttons(r, c), k = m ? chosen(r) : 0;
         x = hint(x, "A", m && ctl_icon(r, &c[k]) ? c[k].label : "Choose");
     }
     if (bar() && !g_typing) {
-        x = hint(hint(x, "Y", "Search"), "X", "Sort");
+        x = hint(hint(hint(x, "Y", "Search"), "X", "Sort"), "LS", g_grid ? "List" : "Grid");
         if (g_page == P_APPS) x = hint(hint(x, "-", "Updates"), "RS", "Trash"); else if (g_page == P_STORE) x = hint(x, "-", "Category");
         x = hint(hint(x, "ZL", "") - 34, "ZR", "Filter");
     }

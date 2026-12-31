@@ -261,7 +261,7 @@ const char *sys_web_root(void) { return NULL; }
 static unsigned keys_of(u64 d) {
     return (d & HidNpadButton_AnyUp ? KEY_UP : 0) | (d & HidNpadButton_AnyDown ? KEY_DOWN : 0) | (d & HidNpadButton_AnyLeft ? KEY_LEFT : 0) |
            (d & HidNpadButton_AnyRight ? KEY_RIGHT : 0) | (d & HidNpadButton_A ? KEY_A : 0) | (d & HidNpadButton_B ? KEY_B : 0) |
-           (d & HidNpadButton_ZL ? KEY_ZL : 0) | (d & HidNpadButton_ZR ? KEY_ZR : 0) | (d & HidNpadButton_StickR ? KEY_STICK : 0) | (d & HidNpadButton_L ? KEY_L : 0) | (d & HidNpadButton_R ? KEY_R : 0) | (d & HidNpadButton_Plus ? KEY_PLUS : 0) | (d & HidNpadButton_X ? KEY_X : 0) | (d & HidNpadButton_Y ? KEY_Y : 0) | (d & HidNpadButton_Minus ? KEY_MINUS : 0);
+           (d & HidNpadButton_ZL ? KEY_ZL : 0) | (d & HidNpadButton_ZR ? KEY_ZR : 0) | (d & HidNpadButton_StickR ? KEY_STICK : 0) | (d & HidNpadButton_StickL ? KEY_STICK_L : 0) | (d & HidNpadButton_L ? KEY_L : 0) | (d & HidNpadButton_R ? KEY_R : 0) | (d & HidNpadButton_Plus ? KEY_PLUS : 0) | (d & HidNpadButton_X ? KEY_X : 0) | (d & HidNpadButton_Y ? KEY_Y : 0) | (d & HidNpadButton_Minus ? KEY_MINUS : 0);
 }
 static void run(Framebuffer *fb) {
     PadState pad;
