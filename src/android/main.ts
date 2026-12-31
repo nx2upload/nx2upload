@@ -45,7 +45,9 @@ function show(s: AppState): void {
 
 const core = createApi({
   dataDir: at.data, downloads, documents: join(at.storage, "Documents"), home: join(at.storage, "Documents"), version, logDir, helperDir, shell: null,
-  copy: { kind: "other", why: "On Android, download the new version and open it. Your settings stay." }, quit: () => { void ask("quit", ""); },
+  copy: { kind: "apk", dir: join(at.data, "update") },
+  installApk: async (file) => { const r = await ask("install", file); if (typeof r === "string") throw new Error(r); return r === true; },
+  quit: () => { void ask("quit", ""); },
   saveAs: async (name) => { // there is no dialog: a new name next to what is there
     const end = extname(name), stem = basename(name, end);
     await mkdir(downloads, { recursive: true });

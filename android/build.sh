@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the APK, with Android's own tools and no Gradle. Runs in GitHub Actions after "npm run build".
 #   android/build.sh <file.apk> [abi ...]     needs ANDROID_HOME, an NDK, a JDK, and the console programs in plugin/
-# NODE_ANDROID: the unpacked nodejs-mobile. KEYSTORE, KEYSTORE_PASSWORD: the key that signs it; without them, one for this build only.
+# NODE_ANDROID: the unpacked nodejs-mobile. The key that signs it is for this build only: see sign.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="$(mkdir -p "$(dirname "$1")" && cd "$(dirname "$1")" && pwd)/$(basename "$1")"; shift
@@ -42,11 +42,8 @@ elif [ -z "${WITHOUT_NODE:-}" ]; then echo "NODE_ANDROID is not set"; exit 1; fi
 cp "$W/base.apk" "$W/all.apk"
 (cd "$W/apk" && zip -qr "$W/all.apk" .)
 "$TOOLS/zipalign" -p 4 "$W/all.apk" "$W/aligned.apk"
-if [ -z "${KEYSTORE:-}" ]; then
-  KEYSTORE="$W/key.jks" KEYSTORE_PASSWORD=only-for-this-build
-  keytool -genkeypair -keystore "$KEYSTORE" -storepass "$KEYSTORE_PASSWORD" -alias nx2upload -keyalg RSA -keysize 3072 -validity 10000 -dname CN=nx2upload > /dev/null 2>&1
-fi
-export KEYSTORE_PASSWORD
-"$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias nx2upload --ks-pass env:KEYSTORE_PASSWORD --out "$OUT" "$W/aligned.apk"
+export KEYSTORE_PASSWORD=only-for-this-build
+keytool -genkeypair -keystore "$W/key.jks" -storepass "$KEYSTORE_PASSWORD" -alias nx2upload -keyalg RSA -keysize 3072 -validity 10000 -dname CN=nx2upload > /dev/null 2>&1
+"$TOOLS/apksigner" sign --ks "$W/key.jks" --ks-key-alias nx2upload --ks-pass env:KEYSTORE_PASSWORD --out "$OUT" "$W/aligned.apk"
 "$TOOLS/apksigner" verify --print-certs "$OUT" | grep SHA-256
 ls -l "$OUT"

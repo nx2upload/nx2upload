@@ -1649,5 +1649,6 @@
  "unsafe SD path ({0}): {1}": "安全でないSDパス（{0}）: {1}",
  "a frame is not whole": "データフレームが不完全です",
  "Refused: {0}. {1}": "拒否されました: {0}。{1}",
- "To move this game, use Data Management in the console's System Settings. nx2upload moves no games.": "このゲームを移動するには、本体の設定の「データ管理」を使ってください。nx2uploadはゲームを移動しません。"
+ "To move this game, use Data Management in the console's System Settings. nx2upload moves no games.": "このゲームを移動するには、本体の設定の「データ管理」を使ってください。nx2uploadはゲームを移動しません。",
+ "Android asks whether to update. Open nx2upload again afterwards.": "更新するかどうかをAndroidが確認します。その後、nx2uploadをもう一度開いてください。"
 }

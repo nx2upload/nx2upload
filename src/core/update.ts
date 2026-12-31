@@ -3,7 +3,7 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { accessSync, constants, createWriteStream, existsSync } from "node:fs";
-import { chmod, mkdtemp, readdir, readFile, rename, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { Readable, Transform } from "node:stream";
@@ -24,9 +24,9 @@ export interface UpdateState {
   /** Null: this copy can replace itself. Otherwise why it cannot, and the user downloads it. */ byHand: string | null;
 }
 /** What this copy of the app is and how it is replaced. */
-export type Copy = { kind: "mac"; app: string } | { kind: "setup"; exe: string } | { kind: "portable"; exe: string } | { kind: "appimage"; exe: string } | { kind: "other"; why: string };
+export type Copy = { kind: "mac"; app: string } | { kind: "setup"; exe: string } | { kind: "portable"; exe: string } | { kind: "appimage"; exe: string } | /** Android. dir: where the download goes. */ { kind: "apk"; dir: string } | { kind: "other"; why: string };
 interface Asset { name: string; url: string; size: number; sha256: string }
-interface Host { version: string; arch: string; copy: Copy; /** Its Electron and packaging (small.ts); null: not known, so every update is a whole one. */ shell: string | null; fetcher: typeof fetch; changed(): void; /** Transfers or changes on the card are running. */ busy(): boolean; quit(): void; /** Tests: the new version is put in place at once and not opened. */ stay?: boolean }
+interface Host { version: string; arch: string; copy: Copy; /** Its Electron and packaging (small.ts); null: not known, so every update is a whole one. */ shell: string | null; fetcher: typeof fetch; changed(): void; /** Transfers or changes on the card are running. */ busy(): boolean; quit(): void; /** Hands an APK to Android's installer, which asks the user. False: the user said no. */ installApk?(file: string): Promise<boolean>; /** Tests: the new version is put in place at once and not opened. */ stay?: boolean }
 
 export function thisCopy(packaged: boolean, platform: NodeJS.Platform, exe: string, env: NodeJS.ProcessEnv): Copy {
   if (!packaged) return { kind: "other", why: "This copy runs from its source code." };
@@ -45,6 +45,7 @@ export function wanted(copy: Copy, arch: string): string | null {
     case "setup": return `-win-${arch}-setup.exe`;
     case "portable": return `-win-${arch}-portable.exe`;
     case "appimage": return `-linux-${arch === "x64" ? "x86_64" : arch}.AppImage`;
+    case "apk": return `-android-${arch}.apk`;
     default: return null;
   }
 }
@@ -57,7 +58,7 @@ export function wantedSmall(copy: Copy, shell: string | null, arch: string): str
 /** Why the folder of this copy cannot be changed, or null. */
 function blocked(copy: Copy): string | null {
   if (copy.kind === "other") return copy.why;
-  if (copy.kind === "setup") return null; // the installer asks for what it needs
+  if (copy.kind === "setup" || copy.kind === "apk") return null; // the installer asks for what it needs
   const p = copy.kind === "mac" ? copy.app : copy.exe;
   if (p.includes("/AppTranslocation/") || p.startsWith("/Volumes/")) return "Move nx2upload to the Applications folder and open it from there. Then it can update itself.";
   try { accessSync(dirname(p), constants.W_OK); return null; } catch { return `This app may not change the folder ${dirname(p)}. Download the new version instead.`; }
@@ -122,6 +123,7 @@ export class Updater {
     if (!a || !version || this.state.byHand || copy.kind === "other") throw new Error(this.state.byHand ?? "Check for a new version first.");
     const wait = (): void => { if (this.host.busy()) throw new Error("Wait until the transfers and changes on the card have ended, then update."); };
     wait();
+    if (copy.kind === "apk") return this.installApk(a, copy.dir, version, wait);
     const target = copy.kind === "mac" ? copy.app : copy.exe;
     let dir = "";
     this.stop = new AbortController();
@@ -159,9 +161,27 @@ export class Updater {
       this.set({ phase: "failed", error: `${this.stop.signal.aborted ? "The update was cancelled." : `The update failed. ${(e as Error).message}`} This copy was not changed.` });
     }
   }
+  /** Android closes the app when it replaces it. It takes only an APK with the same signature as this one. */
+  private async installApk(a: Asset, dir: string, version: string, wait: () => void): Promise<void> {
+    this.stop = new AbortController();
+    this.set({ phase: "downloading", done: 0, total: a.size, error: "" });
+    try {
+      await rm(dir, { recursive: true, force: true });
+      await mkdir(dir, { recursive: true });
+      const file = join(dir, a.name);
+      if ((await this.download(a, file)) !== a.sha256) throw new Error("The download does not match its checksum.");
+      wait();
+      this.set({ phase: "installing" });
+      log("update: downloaded and checked", { version, file: a.name });
+      if (!(await this.host.installApk!(file))) this.set({ phase: "available" });
+    } catch (e) {
+      log("update failed", errorOf(e));
+      this.set({ phase: "failed", error: `${this.stop.signal.aborted ? "The update was cancelled." : `The update failed. ${(e as Error).message}`} This copy was not changed.` });
+    } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
+  }
   /** Only this app's own files. When anything is not as expected, this copy stays as it is and the whole download follows. */
   private async installSmall(a: Asset, copy: Copy, version: string, wait: () => void): Promise<void> {
-    if (copy.kind === "other") throw new Error("This kind of copy has no small updates.");
+    if (copy.kind === "other" || copy.kind === "apk") throw new Error("This kind of copy has no small updates.");
     const target = copy.kind === "mac" ? copy.app : copy.exe;
     this.set({ phase: "downloading", done: 0, total: a.size, error: "" });
     const dir = await mkdtemp(join(dirname(target), WORK));
@@ -234,6 +254,7 @@ export class Updater {
   private async tidy(): Promise<void> {
     const c = this.host.copy;
     if (c.kind === "other") return;
+    if (c.kind === "apk") { await rm(c.dir, { recursive: true, force: true }).catch(() => {}); return; }
     const own = dirname(c.kind === "mac" ? c.app : c.exe);
     for (const at of c.kind === "setup" ? [own, tmpdir()] : [own]) for (const n of await readdir(at).catch(() => [] as string[])) {
       if (!n.startsWith(WORK)) continue;

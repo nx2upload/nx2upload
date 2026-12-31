@@ -186,10 +186,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       NODE_URL: https://github.com/nodejs-mobile/nodejs-mobile/releases/download/v18.20.4/nodejs-mobile-v18.20.4-android.zip
-      NODE_SHA: "@NODE_SHA@"
-      # Without the key, the APK is for a try only: Android installs no update over it.
-      KEY: ${{ secrets.ANDROID_KEY }}
-      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      NODE_SHA: bd7321eaa1a7602fbe0bb87302df2d79d87835cf4363fbdd17c350dbb485c2af
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -209,18 +206,17 @@ jobs:
           echo "NODE_ANDROID=$(dirname "$(find "$RUNNER_TEMP/node" -type d -path '*bin/arm64-v8a' | head -1 | xargs dirname)")" >> "$GITHUB_ENV"
       - name: Build
         run: |
-          if [ -n "$KEY" ]; then base64 -d <<< "$KEY" > "$RUNNER_TEMP/key.jks"; export KEYSTORE="$RUNNER_TEMP/key.jks"; fi
           android/build.sh "release/nx2upload-$(cat plugin/VERSION)-android-arm64.apk" arm64-v8a
-          KEYSTORE= android/build.sh "$RUNNER_TEMP/try.apk" x86_64
+          android/build.sh "$RUNNER_TEMP/try.apk" x86_64
       - name: Try it on an emulated phone
         timeout-minutes: 15
         run: android/try.sh "$RUNNER_TEMP/try.apk" shots
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: phone-pictures, path: shots, if-no-files-found: ignore }
-      # Only what is named nx2upload-* goes into a release.
+      # Its signature is for this build only. The real key is not here: android/sign.sh signs it and adds it to the release.
       - uses: actions/upload-artifact@v4
-        with: { name: "${{ env.KEY != '' && 'nx2upload-android' || 'android-for-a-try' }}", path: release/*.apk, if-no-files-found: error }
+        with: { name: android-to-sign, path: release/*.apk, if-no-files-found: error }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [app, test]
@@ -238,7 +234,7 @@ jobs:
           V="${GITHUB_REF_NAME#v}"
           sed -e "s|@D@|https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME|g" -e "s|@V@|$V|g" -e "/@SOFTWARE@/{r software.md" -e "d}" source/.github/release-notes.md > notes.md
           cd files
-          for f in $(grep -oE "nx2upload-$V-[A-Za-z0-9_.-]+" ../notes.md | sort -u); do test -f "$f" || { echo "The notes name $f, which was not built"; exit 1; }; done
+          for f in $(grep -oE "nx2upload-$V-[A-Za-z0-9_.-]+" ../notes.md | grep -v -- -android- | sort -u); do test -f "$f" || { echo "The notes name $f, which was not built"; exit 1; }; done
           sha256sum * > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" * --draft --title "nx2upload $V" --notes-file ../notes.md
         env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }

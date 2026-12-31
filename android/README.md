@@ -9,4 +9,10 @@ The same core and the same window as on a computer. Node ([nodejs-mobile](https:
 
 Differences from a computer: it connects over the network and not by USB cable, folders open in the phone's own file app, and archives other than ZIP have to be unpacked first. It needs Android 11 or newer and a 64-bit ARM phone.
 
-Android installs an update only when it is signed with the same key. The key is in the repository's secrets `ANDROID_KEY` (base64 of a keystore with the alias `nx2upload`) and `ANDROID_KEY_PASSWORD`. Without them, a build signs with a key of its own and stays out of releases.
+## Updates and signing
+
+The app updates itself like on a computer: it looks for a release, shows what is new, downloads the APK and checks it. Then Android's own installer asks, and replaces the app. The settings stay.
+
+Android installs an update only when it is signed with the same key as the installed app, so all releases need the same one. That key is on the maintainer's computer and nowhere else. A lost key means that everyone has to remove the app before they can install a new version.
+
+`sign.sh` runs there: it takes the APK of a build, signs it, and adds it to the draft release.

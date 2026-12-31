@@ -1649,5 +1649,6 @@
  "unsafe SD path ({0}): {1}": "unsicherer SD-Pfad ({0}): {1}",
  "a frame is not whole": "ein Datenrahmen ist unvollständig",
  "Refused: {0}. {1}": "Abgelehnt: {0}. {1}",
- "To move this game, use Data Management in the console's System Settings. nx2upload moves no games.": "Verschieben kannst du dieses Spiel in den Systemeinstellungen der Konsole unter Datenverwaltung. nx2upload verschiebt keine Spiele."
+ "To move this game, use Data Management in the console's System Settings. nx2upload moves no games.": "Verschieben kannst du dieses Spiel in den Systemeinstellungen der Konsole unter Datenverwaltung. nx2upload verschiebt keine Spiele.",
+ "Android asks whether to update. Open nx2upload again afterwards.": "Android fragt, ob aktualisiert werden soll. Öffne nx2upload danach wieder."
 }

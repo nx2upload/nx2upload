@@ -3,9 +3,11 @@ package io.github.nx2upload;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.database.Cursor;
@@ -27,6 +29,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.File;
+import java.io.OutputStream;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONArray;
@@ -34,13 +38,15 @@ import org.json.JSONObject;
 
 /** The window: the app's own page, and what the page asks Android for. */
 public final class MainActivity extends Activity {
-    private static final int PICK = 1, ACCESS = 2;
+    private static final int PICK = 1, ACCESS = 2, INSTALLS = 4;
+    static MainActivity open; // the one on the screen
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView web;
-    private String origin = "", pickId, pickKind;
+    private String origin = "", pickId, pickKind, installId, installFile;
 
     @Override protected void onCreate(Bundle kept) {
         super.onCreate(kept);
+        open = this;
         Core.start(this);
         web = new WebView(this);
         web.setBackgroundColor(night() ? 0xff17191c : 0xfff4f5f6);
@@ -68,7 +74,7 @@ public final class MainActivity extends Activity {
         origin = "http://127.0.0.1:" + Core.port;
         CookieManager.getInstance().setCookie(origin, "nx2key=" + Core.key + "; Path=/; HttpOnly; SameSite=Strict", ok -> web.loadUrl(origin + "/"));
     }
-    @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { if (open == this) open = null; web.destroy(); super.onDestroy(); }
     @Override public void onBackPressed() { web.evaluateJavascript("window.nx2back?.() ?? false", r -> { if (!"true".equals(r)) moveTaskToBack(true); }); }
 
     private void tell(String id, Object v) {
@@ -93,6 +99,11 @@ public final class MainActivity extends Activity {
                 pickKind = arg;
                 if (Environment.isExternalStorageManager()) pick(); else access();
                 break;
+            case "install":
+                installId = id;
+                installFile = arg;
+                if (getPackageManager().canRequestPackageInstalls()) install(); else allowInstalls();
+                break;
             default: tell(id, null);
         }
     }
@@ -101,6 +112,35 @@ public final class MainActivity extends Activity {
         if (!on) { stopService(i); return; }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 3);
         try { startForegroundService(i); } catch (RuntimeException e) { Log.w(Core.TAG, "Android does not let it run in the background", e); }
+    }
+
+    // ---- updates ----
+    private void allowInstalls() {
+        new AlertDialog.Builder(this).setTitle("Allow updates").setMessage("Android asks once whether nx2upload may install its own updates. The setting comes next.")
+            .setPositiveButton("Continue", (d, w) -> startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())), INSTALLS))
+            .setNegativeButton("Cancel", (d, w) -> installed(false)).setOnCancelListener(d -> installed(false)).show();
+    }
+    void installed(Object v) { String id = installId; installId = null; tell(id, v); }
+    private void install() {
+        File f = new File(installFile);
+        new Thread(() -> {
+            try {
+                if (!f.getCanonicalPath().startsWith(getFilesDir().getCanonicalPath() + "/")) throw new SecurityException("not an update");
+                PackageInstaller p = getPackageManager().getPackageInstaller();
+                for (PackageInstaller.SessionInfo old : p.getMySessions()) try { p.abandonSession(old.getSessionId()); } catch (RuntimeException e) { /* it has ended */ }
+                PackageInstaller.SessionParams s = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                s.setAppPackageName(getPackageName()); // nothing but this app
+                s.setSize(f.length());
+                try (PackageInstaller.Session x = p.openSession(p.createSession(s))) {
+                    try (OutputStream o = x.openWrite("app", 0, f.length())) { Files.copy(f.toPath(), o); x.fsync(o); }
+                    PendingIntent back = PendingIntent.getBroadcast(this, 0, new Intent(this, Installed.class), PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0)); // Android adds its answer
+                    x.commit(back.getIntentSender());
+                }
+            } catch (Exception e) {
+                Log.w(Core.TAG, "the update was not handed over", e);
+                main.post(() -> installed(String.valueOf(e.getMessage())));
+            }
+        }, "install").start();
     }
 
     // ---- files of the phone ----
@@ -121,6 +161,7 @@ public final class MainActivity extends Activity {
     private void picked(Object v) { String id = pickId; pickId = null; tell(id, v); }
     @Override protected void onActivityResult(int what, int result, Intent d) {
         if (what == ACCESS) { if (Environment.isExternalStorageManager()) pick(); else picked(new JSONArray()); return; }
+        if (what == INSTALLS) { if (getPackageManager().canRequestPackageInstalls()) install(); else installed(false); return; }
         if (what != PICK) return;
         List<Uri> l = new ArrayList<>();
         if (result == RESULT_OK && d != null) {

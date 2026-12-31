@@ -10,7 +10,7 @@ const working = (s: AppState): boolean => s.update.phase === "downloading" || s.
 const label = (s: AppState): string => (s.update.byHand ? "Download" : "Update now");
 function Progress({ s }: { s: AppState }) {
   const { phase, done, total } = s.update, pct = total ? Math.floor((done / total) * 100) : 0;
-  return phase === "installing" ? <span role="status">Installing. The app reopens by itself.</span> : <><span role="status">Downloading version {s.update.version}: {pct}% of {size(total)}</span><button className="link" onClick={() => void call("updateCancel")}>Cancel</button></>;
+  return phase === "installing" ? <span role="status">{window.nx2.platform === "android" ? "Android asks whether to update. Open nx2upload again afterwards." : "Installing. The app reopens by itself."}</span> : <><span role="status">Downloading version {s.update.version}: {pct}% of {size(total)}</span><button className="link" onClick={() => void call("updateCancel")}>Cancel</button></>;
 }
 export function UpdateLine({ s, ui }: { s: AppState; ui: Ui }) {
   const [notes, setNotes] = useState(false), u = s.update;
