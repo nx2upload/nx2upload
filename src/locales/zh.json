@@ -1657,10 +1657,12 @@
  "Connected to the helper": "已连接到助手",
  "Let it in": "允许",
  "Enter the password": "输入密码",
- "The helper did not take this device in yet. Restart kaiHEN or open nx2upload Companion on the console, then try again.": "助手尚未接受此设备。请重启 kaiHEN 或在主机上打开 nx2upload Companion，然后重试。",
  "It does not answer yet. It must be awake, with airplane mode off, and on the same network as this phone. This app connects as soon as it answers.": "主机尚未响应。请确保主机已唤醒、关闭飞行模式，并与此手机处于同一网络。主机响应后会立即连接。",
  "The console needs kaiHEN and the same Wi-Fi as this phone.": "主机需要 kaiHEN，并与此手机连接同一 Wi-Fi。",
  "You do this once, and kaiHEN is all it needs. Choose one way:": "只需操作一次，且只需要 kaiHEN。请选择一种方式：",
  "Open nx2upload Companion from the homebrew menu. That starts it. From then on it starts with kaiHEN.": "从自制软件菜单打开 nx2upload Companion 即可启动。之后它会随 kaiHEN 一起启动。",
- "This connection cannot read the access token. Open an FTP app on the console and try again.": "此连接无法读取访问令牌。请在主机上打开 FTP 应用，然后重试。"
+ "This connection cannot read the access token. Open an FTP app on the console and try again.": "此连接无法读取访问令牌。请在主机上打开 FTP 应用，然后重试。",
+ "Restart the helper on the console": "请在主机上重启助手",
+ "The helper runs, but still uses an older access token and refuses this device. In nx2upload Companion on the console, choose Restart next to the helper. Then try again here.": "助手正在运行，但仍在使用旧的访问令牌，因此拒绝了此设备。请在主机的 nx2upload Companion 中选择助手旁的“Restart”，然后在此重试。",
+ "The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.": "助手仍然拒绝此设备。请在主机的 nx2upload Companion 中选择助手旁的“Restart”，然后重试。"
 }

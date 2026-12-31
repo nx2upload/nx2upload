@@ -1,7 +1,9 @@
 // Companion updates apps from GitHub without a computer. GitHub is played by a server of this computer.
 // npm run test:updates, after "make -C plugin host". FONT: any .ttf file. Needs openssl.
+import { tidy } from "./tidy.mjs";
 import { createHash } from "node:crypto"; import { crc32 } from "node:zlib"; import fs from "node:fs"; import https from "node:https"; import os from "node:os"; import path from "node:path"; import { execFileSync, spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
 const D = fileURLToPath(new URL("../", import.meta.url)), SHOTS = process.env.SHOTS; process.chdir(fs.mkdtempSync(path.join(os.tmpdir(), "nx2updates-")));
+tidy(process.cwd());
 let bad = 0, port = 28871; const ok = (n, c, x = "") => { console.log(c ? "ok  " : "FAIL", n, c ? "" : x); if (!c) bad++; };
 const limit = setTimeout(() => { console.log("FAIL took too long"); process.exit(1); }, 100_000), sha = (b) => createHash("sha256").update(b).digest("hex");
 const cert = (name, hosts) => { execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "30", "-subj", `/CN=${hosts[0]}`, "-addext", `subjectAltName=${hosts.map((h) => `DNS:${h}`).join(",")}`, "-keyout", `${name}.key`, "-out", `${name}.pem`], { stdio: "ignore" }); return { key: fs.readFileSync(`${name}.key`), cert: fs.readFileSync(`${name}.pem`) }; };

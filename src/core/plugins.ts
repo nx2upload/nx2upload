@@ -257,7 +257,7 @@ async function stamp(t: Transport, path: string, nso: string): Promise<Stamp | n
   try {
     const f = await t.stat(nso);
     if (f.type !== EntryType.File || (await t.stat(path)).type !== EntryType.File) return null;
-    const j = JSON.parse((await readSmall(t, path, 4096)).toString("utf8")) as Partial<Stamp>;
+    const j = JSON.parse((await readSmall(t, path, 4096).catch(() => readSmall(t, path, 4096))).toString("utf8")) as Partial<Stamp>; // once more: a short interruption is not a missing record
     return typeof j.version === "string" && /^\d+\.\d+\.\d+$/.test(j.version) && typeof j.sha256 === "string" && j.size === f.size ? j as Stamp : null; // another size: replaced by hand
   } catch (e) { if (!t.alive) throw e; return null; }
 }

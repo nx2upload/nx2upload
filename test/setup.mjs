@@ -1,12 +1,14 @@
 // Setting a console up from one file: NetLoader, and Companion installing what it carries. And an FTP
 // server that takes few connections and drops them. npm run test:setup, after "make -C plugin host"
 // and "npm run build". FONT: any .ttf file.
+import { tidy } from "./tidy.mjs";
 import crypto from "node:crypto"; import dgram from "node:dgram"; import fs from "node:fs"; import net from "node:net"; import os from "node:os"; import path from "node:path";
 import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url"; import { deflateRawSync, inflateSync } from "node:zlib";
 import { findNetLoaders, sendByNetLoader } from "../dist/transport/netloader.js"; import { FtpTransport } from "../dist/transport/ftp.js";
 import { Nx2dClient } from "../dist/transport/frame.js"; import { CardTransport } from "../dist/transport/card.js"; import { helperState, restorePlugin } from "../dist/core/plugins.js"; import { Homebrew } from "../dist/core/homebrew.js"; import { GitHub } from "../dist/core/github.js"; import { pictureInside, projectPicture } from "../dist/core/inside.js"; import * as backup from "../dist/core/backup.js"; import { TransferQueue } from "../dist/core/queue.js";
 const D = fileURLToPath(new URL("../", import.meta.url)), V = fs.readFileSync(D + "plugin/VERSION", "utf8").trim();
 process.chdir(fs.mkdtempSync(path.join(os.tmpdir(), "nx2setup-")));
+tidy(process.cwd());
 let bad = 0;
 const ok = (n, c, x = "") => { console.log(c ? "ok  " : "FAIL", n, x); if (!c) bad++; }, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex"), HP = 28731;
@@ -52,6 +54,10 @@ const sha = (b) => crypto.createHash("sha256").update(b).digest("hex"), HP = 287
 // A whole SD card is not an app, also when it is all that a project publishes for Switch 2.
 { const K = "github.com/a/overlay", as = (n) => ({ url: `https://${K}/releases/download/1/${n}`, name: n, sha256: null, size: 5, downloads: 9 }), of = async (...names) => (await new GitHub({ load: () => ({ [K]: { stars: 1, starsAt: 1, downloads: 9, downloadsAt: 1, tag: "1", published: 1, assets: names.map(as), description: "for Switch 2", gone: false, now: null, history: [] } }), save() {} }, fetch).offers({ source: "x", repo: K, link: "https://" + K, title: "", description: "" }, async () => true)).map((o) => o.url.split("/").pop()).join();
   const got = [await of("sdout.zip", "sdout-ounce.zip"), await of("sdout.zip", "overlay-switch2.zip"), await of("sdoutlet.zip")]; ok("whole SD cards are not in the Store", got.join("|") === "|overlay-switch2.zip|sdoutlet.zip", got.join("|")); }
+{ // a short interruption is not a missing record: Home would offer an update that is not needed
+  const { helperState } = await import(D + "dist/core/plugins.js"), rec = Buffer.from(JSON.stringify({ version: "0.1.2", sha256: "0".repeat(64), size: 7 })), reads = [];
+  const t = { alive: true, stat: async (p) => p.endsWith("/nx2upload.nso") ? { type: 1, size: 7 } : p.endsWith("/helper.json") ? { type: 1, size: rec.length } : { type: 0, size: 0 }, readRange: async (p) => { reads.push(p); if (reads.length === 1) throw new Error("interrupted"); return rec; } };
+  const r = await helperState(t, null).catch((e) => e); ok("the record of the helper is read once more after an interruption", r.installed?.version === "0.1.2" && reads.length === 2, JSON.stringify([r, reads, String(r)])); }
 { const dir = fs.mkdtempSync(path.join(process.cwd(), "behind-")), at = "https://github.com/some/app/releases", file = (v) => `${at}/download/${v}/app-${v}.zip`, asked = [], hash = "a".repeat(64);
   const list = JSON.stringify([{ tag_name: "1.10.0", published_at: "2026-01-02T00:00:00Z", body: "- New", assets: [{ name: "app-1.10.0.zip", browser_download_url: file("1.10.0"), size: 5, digest: `sha256:${hash}` }] }]);
   const store = new Homebrew({ dataDir: dir, changed() {}, news() {}, queue: { jobs: [], on() {} }, fetch: async (u) => { asked.push(u); if (u === at + "/latest") { const r = new Response(""); Object.defineProperty(r, "url", { value: at + "/tag/1.10.0" }); return r; } return new Response(u.startsWith("https://api.github.com/repos/some/app/releases") ? list : "", { status: u.startsWith("https://api.") ? 200 : 404 }); } }, async () => { throw new Error("no console"); });

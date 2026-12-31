@@ -1,8 +1,10 @@
 // The Android app's core and page on this computer, in a window as large as a phone.
 // electron --no-sandbox test/phone.mjs, after "make -C plugin host", "npm run build" and "node scripts/android.mjs".
+import { tidy } from "./tidy.mjs";
 import { app, BrowserWindow, session } from "electron"; import { spawn } from "node:child_process"; import fs from "node:fs"; import http from "node:http"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { fileURLToPath } from "node:url";
 process.on("uncaughtException", (e) => { console.log("UNCAUGHT", e.stack); process.exit(1); });
 const D = fileURLToPath(new URL("../", import.meta.url)), U = fs.mkdtempSync(path.join(os.tmpdir(), "nx2phone-")), R = U + "/card", KEY = "k".repeat(64), TOKEN = "5".repeat(64), NODE = process.env.NODE ?? "node", kids = [];
+tidy(U);
 for (const d of ["card/switch/nx2upload/data", "card/switch/apps", "card/games", "data", "storage/Download"]) fs.mkdirSync(`${U}/${d}`, { recursive: true });
 fs.writeFileSync(R + "/switch/nx2upload/data/token", TOKEN); fs.writeFileSync(R + "/one.txt", "one"); fs.writeFileSync(U + "/storage/Download/from the phone.txt", "phone"); fs.writeFileSync(R + "/clip.mp4", Buffer.alloc(300000, 7));
 fs.writeFileSync(U + "/data/consoles.json", JSON.stringify([{ host: "127.0.0.1", name: "Test console", token: TOKEN, lastSeen: 1 }])); fs.writeFileSync(U + "/data/settings.json", JSON.stringify({ autoUpdate: false, backupSaves: false }));
@@ -25,11 +27,11 @@ app.whenReady().then(async () => {
     ok("only the page's own files", (await ask("/app.js", good)) === 200 && (await ask("/../main.mjs", good)) === 404 && (await ask("/plugin/VERSION", good)) === 404);
     await session.defaultSession.cookies.set({ url: at, name: "nx2key", value: KEY, httpOnly: true, sameSite: "strict" });
     fs.writeFileSync(U + "/android.cjs", `const { contextBridge } = require("electron"); const seen = []; contextBridge.exposeInMainWorld("NX2Android", { ask: (id, op, arg) => { seen.push([id, op, arg]); }, seen: () => seen });`);
-    const w = new BrowserWindow({ width: 412, height: 860, useContentSize: true, webPreferences: { preload: U + "/android.cjs", sandbox: true, contextIsolation: true } });
+    const w = new BrowserWindow({ width: 412, height: 860, useContentSize: true, webPreferences: { preload: U + "/android.cjs", backgroundThrottling: false, sandbox: true, contextIsolation: true } });
     w.webContents.on("console-message", (e) => { if (/rror|refused/i.test(e.message)) { console.log("UI:", e.message); bad++; } });
     await w.loadURL(at + "/");
     const js = (c) => w.webContents.executeJavaScript(c, true), click = (t) => js(`[...document.querySelectorAll("button")].filter(x=>x.textContent.trim()===${JSON.stringify(t)}).pop()?.click()`), title = (t) => until(() => js(`[...document.querySelectorAll("h1")].some(h=>h.textContent===${JSON.stringify(t)})`));
-    const shot = async (n) => { await sleep(250); if (process.env.SHOTS) fs.writeFileSync(`${process.env.SHOTS}/phone-${n}.png`, (await w.webContents.capturePage()).toPNG()); };
+    const shot = async (n) => { w.webContents.invalidate(); await sleep(250); if (process.env.SHOTS) fs.writeFileSync(`${process.env.SHOTS}/phone-${n}.png`, (await w.webContents.capturePage()).toPNG()); };
     await until(() => js(`!!document.querySelector(".app")`)); await sleep(600); await shot("first");
     if (!(await js(`[...document.querySelectorAll("h1")].some(h=>h.textContent==="Home")`))) await js(`nx2.call("connect","127.0.0.1")`).then((r) => r?.error && console.log("connect:", r.error));
     ok("connects to a console", await title("Home"), await js("document.body.innerText.slice(0,600)"));
@@ -37,6 +39,10 @@ app.whenReady().then(async () => {
     const cols = () => js(`Math.round(document.querySelector(".side").getBoundingClientRect().width)`), seen = () => js(`document.querySelector(".nav .grow").getBoundingClientRect().width>20`), burger = () => js(`document.querySelector(".burger").click()`);
     ok("the menu is icons at the left", (await cols()) === 44 && !(await seen())); await burger(); await sleep(200); ok("its button shows the names", (await cols()) > 150 && await seen()); await shot("menu"); await click("Games"); await sleep(300); ok("they stay when a page opens", await seen()); await burger(); await sleep(200); ok("until the button is pressed again", (await cols()) === 44 && !(await seen()));
     const wide = {}; for (const t of ["Apps", "Store", "Games", "Saves", "Mods", "Cheats", "Backups", "Captures", "Files", "Storage", "Transfers", "kaiHEN", "Settings"]) { await click(t); await sleep(350); await shot(t); const n = await js(`[...document.querySelectorAll(".app,.main,.head,.side")].some(e=>e.scrollWidth>e.clientWidth+1)||document.documentElement.scrollWidth>innerWidth`); if (n) wide[t] = n; }
+    { const nro = Buffer.alloc(0x2000); nro.write("NRO0", 0x10); nro.writeUInt32LE(0x2000, 0x18); nro.write("OUN0", 0x200); fs.mkdirSync(R + "/switch/A tool with a rather long name", { recursive: true }); fs.writeFileSync(R + "/switch/A tool with a rather long name/A tool with a rather long name.nro", nro);
+      await js(`[...document.querySelectorAll(".nav")].find(x=>x.textContent.startsWith("Apps")).click()`); await title("Apps"); await js(`document.querySelector("[data-refresh]").click()`); ok("an app is listed", await until(() => js(`document.querySelectorAll(".shelf .name").length>0`)));
+      await js(`document.querySelector('[aria-label="List view"]')?.click()`); await until(() => js(`!!document.querySelector("table.shelf tbody tr")`)); await shot("list");
+      const cut = await js(`[...document.querySelectorAll("table.shelf button")].filter(b=>b.offsetWidth&&b.getBoundingClientRect().right>innerWidth-4).length`), name = await js(`document.querySelector("table.shelf .name").getBoundingClientRect().width`), n = await js(`document.querySelectorAll("table.shelf tbody tr").length`); ok("in a list every button is on the screen", n > 0 && cut === 0 && name > 90, JSON.stringify({ n, cut, name })); }
     ok("no page is wider than the phone", !Object.keys(wide).length, JSON.stringify(wide));
     await click("Files"); await until(() => js(`document.body.innerText.includes("one.txt")`)); await click("Send files"); let q; await until(async () => (q = (await js("NX2Android.seen()")).find((x) => x[1] === "pick"))); ok("Send files asks Android for files", q?.[2] === "files");
     if (q) await js(`nx2told(${JSON.stringify(q[0])}, ${JSON.stringify([U + "/storage/Download/from the phone.txt"])})`); ok("and sends them", await until(() => fs.existsSync(R + "/from the phone.txt") && fs.readFileSync(R + "/from the phone.txt", "utf8") === "phone"), await js("document.body.innerText.slice(0,500)"));
@@ -52,7 +58,11 @@ app.whenReady().then(async () => {
             x.end(c === "RETR" ? fs.readFileSync(f).subarray(rest) : fs.readdirSync(f).map((n) => { const i = fs.statSync(f + "/" + n); return `type=${i.isDirectory() ? "dir" : "file"};size=${i.size}; ${n}\r\n`; }).join(""), () => say("226 done")); rest = 0; }
           else say("200 ok"); } }); });
       await new Promise((r) => srv.listen(28761, "127.0.0.1", r)); const state = async () => (await js("nx2.call('getState')")).ok;
+      fs.mkdirSync(R + "/kaihen/plugins/nx2upload", { recursive: true }); fs.writeFileSync(R + "/kaihen/plugins/nx2upload/nx2upload.nso", "a newer one"); fs.writeFileSync(R + "/switch/nx2upload/data/helper.json", JSON.stringify({ version: "9.9.9", sha256: "0".repeat(64), size: 11 }));
       await js(`nx2.call("connect","localhost:28761")`); const st = await state(); ok("without a token, the helper stays closed", !!st.status && st.status.kind !== "nx2d" && st.status.services.nx2d, JSON.stringify(st.status)?.slice(0, 300));
+      await click("Home"); ok("Home offers to let it in", await until(() => js(`[...document.querySelectorAll("button")].some(b=>b.textContent==="Let it in")`)), JSON.stringify([await js(`nx2.call("helper")`), (await state()).status, await js("document.body.innerText.slice(0,600)")]));
+      { const f = R + "/switch/nx2upload/data/token"; fs.writeFileSync(f, "6".repeat(64)); const no = await js(`nx2.call("letIn")`); ok("a helper with an older token: it says what to do", /choose Restart/.test(no.error ?? ""), JSON.stringify(no)); await click("Home");
+        ok("and Home says it too", await until(() => js(`/Restart the helper on the console/.test(document.body.innerText)`)), await js(`document.body.innerText.slice(0,500)`)); await shot("refused"); fs.writeFileSync(f, TOKEN); }
       const r = await js(`nx2.call("letIn")`); ok("let in with the token of the card", !r?.error && await until(async () => (await state()).status?.kind === "nx2d"), JSON.stringify(r)); ok("which stays as it was", fs.readFileSync(R + "/switch/nx2upload/data/token", "utf8") === TOKEN); srv.close(); }
   } catch (e) { console.log("DRIVER", e); bad++; }
   console.log(bad ? `BAD ${bad}` : "ALL OK"); end(bad ? 1 : 0);

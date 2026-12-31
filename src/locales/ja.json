@@ -1657,10 +1657,12 @@
  "Connected to the helper": "ヘルパーに接続しました",
  "Let it in": "許可する",
  "Enter the password": "パスワードを入力",
- "The helper did not take this device in yet. Restart kaiHEN or open nx2upload Companion on the console, then try again.": "ヘルパーはまだこのデバイスを受け入れていません。kaiHENを再起動するか、本体でnx2upload Companionを開いてから、もう一度お試しください。",
  "It does not answer yet. It must be awake, with airplane mode off, and on the same network as this phone. This app connects as soon as it answers.": "まだ応答がありません。本体のスリープと機内モードを解除し、このスマートフォンと同じネットワークに接続してください。応答があり次第、接続します。",
  "The console needs kaiHEN and the same Wi-Fi as this phone.": "本体にはkaiHENと、このスマートフォンと同じWi-Fiが必要です。",
  "You do this once, and kaiHEN is all it needs. Choose one way:": "この作業は一度だけで、必要なのはkaiHENだけです。方法を選んでください:",
  "Open nx2upload Companion from the homebrew menu. That starts it. From then on it starts with kaiHEN.": "Homebrewメニューからnx2upload Companionを開くと起動します。以降はkaiHENと一緒に起動します。",
- "This connection cannot read the access token. Open an FTP app on the console and try again.": "この接続ではアクセストークンを読み取れません。本体でFTPアプリを開いて、もう一度お試しください。"
+ "This connection cannot read the access token. Open an FTP app on the console and try again.": "この接続ではアクセストークンを読み取れません。本体でFTPアプリを開いて、もう一度お試しください。",
+ "Restart the helper on the console": "本体でヘルパーを再起動してください",
+ "The helper runs, but still uses an older access token and refuses this device. In nx2upload Companion on the console, choose Restart next to the helper. Then try again here.": "ヘルパーは動作中ですが、古いアクセストークンを使っているため、このデバイスを拒否しています。本体のnx2upload Companionで、ヘルパーの横の「Restart」を選んでから、ここでもう一度お試しください。",
+ "The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.": "ヘルパーがまだこのデバイスを拒否しています。本体のnx2upload Companionで、ヘルパーの横の「Restart」を選んでから、もう一度お試しください。"
 }

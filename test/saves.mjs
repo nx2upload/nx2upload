@@ -1,8 +1,10 @@
 // The table of saves: before a game starts and the same through the helper as
 // the computer uses it. npm run test:saves, after "make -C plugin host" and "npm run build". FONT: any .ttf file.
+import { tidy } from "./tidy.mjs";
 import { randomBytes } from "node:crypto"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
 import { Nx2dClient } from "../dist/transport/frame.js"; import { autoSaves, backupFlow, dropFlow, flowSaves, gameSaves, withContent, readZip, undoRestore } from "../dist/core/saves.js";
 const D = fileURLToPath(new URL("../", import.meta.url)); process.chdir(fs.mkdtempSync(path.join(os.tmpdir(), "nx2saves-")));
+tidy(process.cwd());
 let bad = 0; const ok = (n, c, x = "") => { console.log(c ? "ok  " : "FAIL", n, c ? "" : x); if (!c) bad++; }, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const limit = setTimeout(() => { console.log("FAIL took too long"); process.exit(1); }, 100_000);
 const ID = "0400000000010000", HOME = "00000000000000a1", TOKEN = randomBytes(32).toString("hex"), GAME = `/games/Test Game [${ID}].nup`, SHOTS = process.env.SHOTS;

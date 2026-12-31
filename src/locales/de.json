@@ -1657,10 +1657,12 @@
  "Connected to the helper": "Mit dem Helfer verbunden",
  "Let it in": "Verbinden",
  "Enter the password": "Passwort eingeben",
- "The helper did not take this device in yet. Restart kaiHEN or open nx2upload Companion on the console, then try again.": "Der Helfer hat dieses Gerät noch nicht angenommen. Starte kaiHEN neu oder öffne nx2upload Companion auf der Konsole und versuche es dann noch einmal.",
  "It does not answer yet. It must be awake, with airplane mode off, and on the same network as this phone. This app connects as soon as it answers.": "Sie antwortet noch nicht. Sie muss eingeschaltet sein, ohne Flugmodus und im selben Netzwerk wie dieses Telefon. Die App verbindet sich, sobald sie antwortet.",
  "The console needs kaiHEN and the same Wi-Fi as this phone.": "Die Konsole braucht kaiHEN und dasselbe WLAN wie dieses Telefon.",
  "You do this once, and kaiHEN is all it needs. Choose one way:": "Das machst du einmal, und es braucht nur kaiHEN. Wähle einen Weg:",
  "Open nx2upload Companion from the homebrew menu. That starts it. From then on it starts with kaiHEN.": "Öffne nx2upload Companion im Homebrew-Menü. Das startet ihn. Danach startet er mit kaiHEN.",
- "This connection cannot read the access token. Open an FTP app on the console and try again.": "Über diese Verbindung lässt sich das Zugangstoken nicht lesen. Öffne eine FTP-App auf der Konsole und versuche es noch einmal."
+ "This connection cannot read the access token. Open an FTP app on the console and try again.": "Über diese Verbindung lässt sich das Zugangstoken nicht lesen. Öffne eine FTP-App auf der Konsole und versuche es noch einmal.",
+ "Restart the helper on the console": "Starte den Helfer auf der Konsole neu",
+ "The helper runs, but still uses an older access token and refuses this device. In nx2upload Companion on the console, choose Restart next to the helper. Then try again here.": "Der Helfer läuft, verwendet aber noch ein älteres Zugangstoken und lehnt dieses Gerät ab. Wähle in nx2upload Companion auf der Konsole neben dem Helfer „Restart“. Versuche es dann hier noch einmal.",
+ "The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.": "Der Helfer lehnt dieses Gerät weiterhin ab. Wähle in nx2upload Companion auf der Konsole neben dem Helfer „Restart“ und versuche es dann noch einmal."
 }

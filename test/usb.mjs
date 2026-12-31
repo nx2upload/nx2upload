@@ -1,8 +1,10 @@
+import { tidy } from "./tidy.mjs";
 import os from "node:os"; import path from "node:path"; import {fileURLToPath,pathToFileURL} from "node:url";
 import fs from "node:fs"; import net from "node:net"; import {spawn} from "node:child_process"; import {Readable, Writable} from "node:stream"; import {crc32} from "node:zlib"; import {randomBytes} from "node:crypto";
 // The USB tunnel against the real helper and Companion, with a TCP stand-in for the cable.
 // npm run test:usb, after "make -C plugin host" and "npm run build". FONT: any .ttf file.
 const D=fileURLToPath(new URL("../",import.meta.url)); process.chdir(fs.mkdtempSync(path.join(os.tmpdir(),"nx2usb-")));
+tidy(process.cwd());
 // cable.ts imports electron, so the stand-in cable is loaded without it
 const src=fs.readFileSync(D+"dist/desktop/cable.js","utf8").replace(/import .* from "electron";/,"const BrowserWindow=null,ipcMain=null,session=null;"); fs.writeFileSync("cable-x.mjs",src);
 const {tcpCable}=await import(pathToFileURL(process.cwd()+"/cable-x.mjs").href); const {UsbTunnel,frame}=await import(D+"dist/transport/usb.js"); const {Session}=await import(D+"dist/core/session.js");

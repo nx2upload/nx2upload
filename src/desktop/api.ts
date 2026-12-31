@@ -1138,7 +1138,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       consoleStore.save(consoles);
       log("took the helper's access token from the card", { over: s.kind });
       helperRefused = null;
-      if (!(await toHelper(s))) throw new Error("The helper did not take this device in yet. Restart kaiHEN or open nx2upload Companion on the console, then try again.");
+      if (!(await toHelper(s).catch((e: Error) => { log("change to the helper", errorOf(e)); return false; }))) throw new Error("The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.");
       changed();
     },
     /** Sends Companion to the NetLoader of a console's homebrew menu. It carries all that the console needs,

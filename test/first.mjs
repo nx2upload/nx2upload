@@ -1,8 +1,10 @@
 // The first start after 0.1.3: the window works while the system still asks about the user's folders.
 // electron --no-sandbox test/first.mjs, after "npm run build". Everything is in a temporary folder.
+import { tidy } from "./tidy.mjs";
 import { app, BrowserWindow } from "electron"; import dgram from "node:dgram"; import fs from "node:fs"; import { syncBuiltinESMExports } from "node:module"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { pathToFileURL } from "node:url";
 process.on("uncaughtException", (e) => { console.log("UNCAUGHT", e.stack); process.exit(1); });
 const U = fs.mkdtempSync(path.join(os.tmpdir(), "nx2first-")), D = path.resolve(import.meta.dirname, ".."), sleep = (n) => new Promise((r) => setTimeout(r, n));
+tidy(U);
 os.networkInterfaces = () => ({}); dgram.Socket.prototype.send = function (...a) { const cb = a.at(-1); if (typeof cb === "function") cb(null); };
 const connect = net.Socket.prototype.connect; net.Socket.prototype.connect = function (...a) { const o = Array.isArray(a[0]) ? a[0][0] : a[0]; if (o && typeof o === "object" && o.host && o.host !== "127.0.0.1") { o.host = "127.0.0.1"; o.port = 1; } return connect.apply(this, a); };
 globalThis.fetch = async () => { throw new Error("no network in this test"); };

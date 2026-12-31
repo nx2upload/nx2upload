@@ -1,9 +1,11 @@
 // Faster transfers: SW2Transfer's server inside the helper. npm run test:fast, after "make -C plugin host"
 // and "npm run build". Its password is not asked for from 127.0.0.1, so this uses the computer's own address.
+import { tidy } from "./tidy.mjs";
 import { randomBytes } from "node:crypto"; import fs from "node:fs"; import net from "node:net"; import os from "node:os"; import path from "node:path";
 import { spawn } from "node:child_process"; import { Readable, Writable } from "node:stream"; import { fileURLToPath } from "node:url"; import { crc32 } from "node:zlib";
 import { FastClient } from "../dist/transport/fast.js"; import { CardTransport } from "../dist/transport/card.js"; import { setFast, helperState } from "../dist/core/plugins.js";
 const D = fileURLToPath(new URL("../", import.meta.url)); process.chdir(fs.mkdtempSync(path.join(os.tmpdir(), "nx2fast-")));
+tidy(process.cwd());
 let bad = 0; const ok = (n, c, x = "") => { console.log(c ? "ok  " : "FAIL", n, x); if (!c) bad++; }, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 8000) => { for (const e = Date.now() + ms; Date.now() < e; await sleep(50)) if (await f()) return true; return false; };
 const H = Object.values(os.networkInterfaces()).flat().find((a) => a.family === "IPv4" && !a.internal)?.address; if (!H) throw new Error("this computer has no address");
