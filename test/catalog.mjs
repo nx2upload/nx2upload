@@ -11,6 +11,6 @@ ok("other packages are links, libraries and certificates are nothing", r.links.m
 { // files of an archive that belong outside /switch
   const { missing } = await import(pathToFileURL(path.resolve(import.meta.dirname, "../dist/core/homebrew.js")).href), { EntryType } = await import(pathToFileURL(path.resolve(import.meta.dirname, "../dist/transport/types.js")).href);
   const card = (...f) => ({ stat: async (p) => ({ type: f.includes(p) ? EntryType.File : EntryType.Missing, size: 1 }) }), had = ["kaihen/plugins/ounce-control.nso", "sd/kaihen/preload/librumble.so", "docs/a.md"];
-  ok("they are named when they are not on the card", (await missing(card(), had)).join() === "/kaihen/plugins/ounce-control.nso,/kaihen/preload/librumble.so", await missing(card(), had));
+  ok("they are named when they are not on the card", (await missing(card(), had)).join() === "/kaihen/plugins/ounce-control/ounce-control.nso,/kaihen/preload/librumble.so", await missing(card(), had));
   ok("and not when they are, also in a folder of their own", (await missing(card("/kaihen/plugins/ounce-control/ounce-control.nso", "/kaihen/preload/librumble.so"), had)).length === 0); }
 console.log(bad ? `catalog BAD ${bad}` : "catalog ALL OK"); process.exit(bad ? 1 : 0);

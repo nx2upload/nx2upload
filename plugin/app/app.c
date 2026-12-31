@@ -350,7 +350,10 @@ static void web_done(void) {
     if (other) k += (size_t)snprintf(t + k, sizeof t - k, "%d more can be updated from nx2upload on your computer. ", other);
     if (blind) k += (size_t)snprintf(t + k, sizeof t - k, "%d could not be compared. ", blind);
     if (unknown) k += (size_t)snprintf(t + k, sizeof t - k, unknown == 1 ? "1 other app was not looked up. nx2upload on your computer may know it." : "%d other apps were not looked up. nx2upload on your computer may know them.", unknown);
-    if (!ready) { tell(other || blind || unknown ? "Nothing to update here" : "Everything is up to date", k ? t : "GitHub has nothing newer."); return; }
+    if (k >= sizeof t) k = sizeof t - 1;
+    if (g_kaihen.newest[0]) k += (size_t)snprintf(t + k, sizeof t - k, "%skaiHEN %.30s is out. nx2upload on your computer can install it.", k && t[k - 1] != ' ' ? " " : "", g_kaihen.newest);
+    if (k >= sizeof t) k = sizeof t - 1;
+    if (!ready) { tell(other || blind || unknown || g_kaihen.newest[0] ? "Nothing to update here" : "Everything is up to date", k ? t : "GitHub has nothing newer."); return; }
     char q[60];
     snprintf(q, sizeof q, ready == 1 ? "1 update" : "%d updates", ready);
     note("says: %s. %s", q, t);
@@ -1426,6 +1429,7 @@ static void load(void) { // the rows of a page
     }
     if (g_page == P_STORE) { store_card(false); store_rows(); }
     if (g_page == P_PLUGINS) {
+        updates_kaihen();
         DIR *d = opendir(full(PLUGINS));
         struct dirent *e;
         while (d && (e = readdir(d))) {
@@ -2519,6 +2523,16 @@ void app_draw(uint32_t *px, size_t stride) {
     }
     { char t[60]; snprintf(t, sizeof t, "Version %.20s%s%.12s", sys_version(), *SHOWN_BUILD ? "  " : "", SHOWN_BUILD); gfx_text(30, SCREEN_H - 29, 16, DIM, 0, t); }
     gfx_text(X0, g_tab.on ? 40 : 48, 28, INK, g_tab.on ? W0 - 130 : 0, g_tab.on ? g_tab.title : TITLES[g_page]);
+    if (g_page == P_PLUGINS) { // which kaiHEN this is
+        const kaihen_build *b = &g_kaihen;
+        char s[220], owner[64] = "";
+        if (b->repo[0]) snprintf(owner, sizeof owner, "%.*s", (int)strcspn(b->repo, "/"), b->repo);
+        if (b->newest[0]) snprintf(s, sizeof s, "%.38s by %.60s.  %.38s is out: update it on your computer.", b->tag, owner, b->newest);
+        else if (owner[0]) snprintf(s, sizeof s, "%.38s by %.60s", b->tag, owner);
+        else snprintf(s, sizeof s, "%.38s", b->version[0] ? b->version : "Unknown version");
+        float x = X0 + gfx_width(TITLES[P_PLUGINS], 28) + 18;
+        gfx_text(x, 51, 18, b->newest[0] ? ACCENT_INK : DIM, (int)(X0 + W0 - x), s);
+    }
     if (g_tab.on) {
         int e = X0 + W0 - 22 - 372;
         int saves = listed();

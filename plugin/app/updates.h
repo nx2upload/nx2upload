@@ -10,6 +10,10 @@ extern update g_up[UPDATES_MAX];
 extern int g_ups;
 typedef struct { volatile bool stop; volatile int at, of; volatile uint64_t done, total; } update_job;
 extern update_job g_up_job;
+// kaiHEN itself: what is on the card, and what is newer. repo is empty when the computer has not said which fork it is.
+typedef struct { char version[40], repo[128], tag[40], published[24], newest[40]; } kaihen_build;
+extern kaihen_build g_kaihen;
+void updates_kaihen(void);
 // Both run on a thread of their own. NULL when it worked, else why not.
 const char *updates_look(void);
 const char *updates_get(const char *path); // path "": all that are ready

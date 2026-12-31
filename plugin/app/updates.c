@@ -99,6 +99,44 @@ void updates_repair(void) {
     g_ups = 0;
 }
 
+kaihen_build g_kaihen;
+static uint32_t crc_of(const char *path) {
+    static uint8_t b[0x8000];
+    char p[1100];
+    uint32_t c = 0;
+    size_t n;
+    full(p, sizeof p, path, "");
+    FILE *f = fopen(p, "rb");
+    if (!f) return 0;
+    while ((n = fread(b, 1, sizeof b, f))) c = crc32_update(c, b, n);
+    fclose(f);
+    return c;
+}
+void updates_kaihen(void) {
+    char p[1100], newest[40];
+    kaihen_build k = {0};
+    full(p, sizeof p, "/kaihen/system.json", "");
+    char *sys = updates_read(p);
+    if (sys) text_of(find(blank(sys), "version"), k.version, sizeof k.version);
+    free(sys);
+    home_path(p, sizeof p, "/kaihen-now.json");
+    char *now = updates_read(p);
+    const char *o = now ? blank(now) : NULL, *hen = find(o, "hen");
+    if (hen && (uint32_t)strtoull(hen, NULL, 10) == crc_of("/kaihen/bin/hen/main") && text_of(find(o, "repo"), k.repo, sizeof k.repo) && k.repo[0]) {
+        text_of(find(o, "tag"), k.tag, sizeof k.tag);
+        text_of(find(o, "published"), k.published, sizeof k.published);
+        text_of(find(o, "newest"), newest, sizeof newest);
+        strcpy(k.newest, newest);
+        size_t ok = strspn(k.repo, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./");
+        const char *slash = strchr(k.repo, '/');
+        if (k.repo[ok] || !slash || strchr(slash + 1, '/') || strstr(k.repo, "..")) k.repo[0] = '\0';
+        // what GitHub said since then
+        if (!strcmp(k.repo, g_kaihen.repo) && !strcmp(k.tag, g_kaihen.tag) && g_kaihen.newest[0]) strcpy(k.newest, g_kaihen.newest);
+    }
+    free(now);
+    g_kaihen = k;
+}
+
 // ---- asking GitHub ----
 typedef struct { char *b; size_t n, cap; } bag;
 static bool into_bag(void *c, const void *d, size_t n) {
@@ -175,6 +213,15 @@ const char *updates_look(void) {
         free(b.b);
         if (g_up_job.stop) return "It was stopped.";
         if (why && g.status != 404) { last = why; if (!answers || g.status == 403 || g.status == 429) return why; }
+    }
+    updates_kaihen();
+    if (g_kaihen.repo[0] && answers) { // no reason to stop when this fails
+        char url[256], tag[40], day[24];
+        const char *why;
+        snprintf(url, sizeof url, "https://api.github.com/repos/%s/releases/latest", g_kaihen.repo);
+        char *a = updates_fetch(url, &g_up_job.stop, &why);
+        if (a && text_of(find(blank(a), "tag_name"), tag, sizeof tag) && text_of(find(blank(a), "published_at"), day, sizeof day) && strcmp(tag, g_kaihen.tag) && strcmp(day, g_kaihen.published) > 0) strcpy(g_kaihen.newest, tag);
+        free(a);
     }
     return answers ? NULL : last ? last : "GitHub has no releases of these apps.";
 }

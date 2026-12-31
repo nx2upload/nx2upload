@@ -49,6 +49,7 @@ export function HomeGames({ s, ui, tabs }: { s: AppState; ui: Ui; tabs: ReactNod
     </div>
     {one && <Modal wide label={one.title} onClose={() => setOpen(null)}><div className="inline"><Art g={one} /><div className="grow"><h1>{one.title}</h1>{one.publisher && <p className="dim">{one.publisher}</p>}</div></div>
       <dl className="facts">{([["Version", one.shown], ["Where", place(one)], ["Size", bytes(one) ? size(bytes(one)) : null], ["Updates", one.update ? size(one.update) : null], ["DLC", one.dlcs ? `${one.dlcs}, ${size(one.dlc)}` : null], ["Installed", one.changed ? day(one.changed) : null], ["First played", one.first ? day(one.first) : null], ["Last played", one.last ? day(one.last) : "Not played yet"], ["Play time", played(one.minutes)], ["Started", one.launches ? `${one.launches} ${one.launches === 1 ? "time" : "times"}` : null], ["Title ID", one.id.toUpperCase()]] as const).filter(([, v]) => v).map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd className="sel">{v}</dd></Fragment>)}</dl>
+      {(one.sd > 0) !== (one.nand > 0) && <p className="dim small">To move this game, use Data Management in the console's System Settings. nx2upload moves no games.</p>}
       {one.keep && <p className="note">This game cannot be deleted here. {one.keep}.</p>}
       <footer>{!one.keep && <button className="btn danger" disabled={!!busy} onClick={() => void remove(one)}>Delete game</button>}<button className="btn" onClick={() => setOpen(null)}>Close</button></footer></Modal>}</>;
 }

@@ -6,7 +6,7 @@ import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "nod
 import { basename, isAbsolute, join } from "node:path";
 import { assertSdPath, basenameSd, dirnameSd, EntryType, Transport } from "../transport/types.js";
 import { compareVersions, exeName, Link, mergeOffers, Offer, parseCatalog, Parsed, SourceDef, SOURCES, StoreApp, StorePackage, webUrl } from "./catalog.js";
-import { readSmall, writeSmall } from "./files.js";
+import { readSmall, uploadFile, writeSmall } from "./files.js";
 import { GitHub, Popularity, ReleaseNotes } from "./github.js";
 import { requireAllowed } from "./guard.js";
 import { pictureInside, projectPicture } from "./inside.js";
@@ -44,16 +44,46 @@ type Status = Pick<SourceState, "count" | "links" | "error" | "fetchedAt">;
 interface Copy { at: number; url: string; body: string; extra?: string }
 interface Deps { dataDir: string; queue: TransferQueue; /** Install progress. */ changed: () => void; /** New catalog data or numbers. */ news: () => void; /** An app was installed. */ finished?: () => void; /** A smaller copy of an icon, for this app. */ small?: (b: Buffer) => Buffer | null; /** A small JPEG for the console. */ thumb?: (b: Buffer) => Buffer | null; log?: (what: string, x: Record<string, unknown>) => void; meta: (t: Transport, path: string, size: number) => Promise<NroMeta | null>; fetch?: typeof fetch }
 
+/** What an app may bring along outside /switch: plugins, libraries for homebrew, and settings. Never kaiHEN's own programs, and never the helper. */
+export const bringable = (p: string): boolean => { try { assertSdPath(p); } catch { return false; } return !/^\/(kaihen\/plugins|config)\/nx2upload[./]/i.test(p) && (/^\/kaihen\/plugins\/([^/]+)\/(\1\.nso|(?!.*\.(nso|nsp)$).+)$/i.test(p) || /^\/kaihen\/preload\/[^/]+\.so$/i.test(p) || /^\/config\/[^/]+\/.+$/i.test(p)); };
+/** The place on the card of a file outside /switch, by its name in the archive. A plugin gets a folder of its own, where kaiHEN would move it. */
+const placeOf = (n: string): string | null => { const p = /(?:^|\/)((?:kaihen|config)\/.+)$/i.exec(n)?.[1]; return p ? "/" + p.replace(/^(kaihen\/plugins\/)([^/]+)\.nso$/i, "$1$2/$2.nso") : null; };
+/** Adds the files of an archive that belong outside /switch and are not on the card. Replaces nothing. Returns what it wrote. */
+export async function bringFiles(t: Transport, pkg: string, stage: string, signal?: AbortSignal): Promise<string[]> {
+  const list = await unzip(pkg, stage, (n) => { if (/(^|\/)(__MACOSX|\._[^/]*|\.DS_Store)(\/|$)/.test(n)) return null; const p = placeOf(n); return p && bringable(p) ? p.slice(1) : null; }, signal);
+  const todo: Array<{ local: string; to: string }> = [];
+  for (const f of list) {
+    const to = "/" + f.rel;
+    if (!bringable(to)) throw new Error(`${to} does not belong to an app`);
+    const loose = to.replace(/^(\/kaihen\/plugins\/)([^/]+)\/\2\.nso$/i, "$1$2.nso");
+    if ((await t.stat(to)).type !== EntryType.Missing || (loose !== to && (await t.stat(loose)).type !== EntryType.Missing)) continue;
+    if (/\.(nso|so)$/i.test(to)) {
+      if (f.size > 64e6) throw new Error(`${to}: the file is too large`);
+      const b = await readFile(f.local);
+      if (/\.nso$/i.test(to)) assertCompleteNso(b); else if (b.length < 64 || b.readUInt32BE(0) !== 0x7f454c46 || b[4] !== 2 || b.readUInt16LE(18) !== 183) throw new Error(`${to} is not a library for this console`);
+    }
+    todo.push({ local: f.local, to });
+  }
+  if (!todo.length) throw new Error("There is nothing to add. The files are on the card, or this app's download does not have them any more.");
+  todo.sort((a, b) => Number(/\.nso$/i.test(a.to)) - Number(/\.nso$/i.test(b.to))); // plugins last: kaiHEN starts nothing without them
+  const done: string[] = [];
+  try { for (const f of todo) { signal?.throwIfAborted(); done.push(f.to); await uploadFile(t, f.local, f.to); } } catch (e) { await takeAway(t, done).catch(() => {}); throw e; }
+  return done;
+}
+/** Undoes bringFiles. Folders go when nothing is left in them. */
+export async function takeAway(t: Transport, files: string[]): Promise<void> {
+  for (const f of files) if (bringable(f) && (await t.stat(f)).type === EntryType.File) await t.del(f);
+  for (const d of new Set(files.map(dirnameSd))) if (/^\/(kaihen\/plugins|config)\/./.test(d) && (await t.stat(d)).type === EntryType.Dir && !(await t.list(d)).length) await t.del(d);
+}
 /** Which files that an archive had for other places on the card are not there. Readmes and the like do not count. */
 export async function missing(t: Transport, skipped: string[]): Promise<string[]> {
   const out: string[] = [];
   for (const n of skipped) {
-    const p = /(?:^|\/)((?:kaihen|config)\/.+)$/i.exec(n)?.[1];
-    if (!p) continue;
-    const own = p.replace(/^(kaihen\/plugins\/)([^/]+)\.nso$/i, "$1$2/$2.nso"); // a plugin can have a folder of its own
+    const p = /(?:^|\/)((?:kaihen|config)\/.+)$/i.exec(n)?.[1], own = placeOf(n);
+    if (!p || !own) continue;
     let there = false;
-    for (const x of new Set([p, own])) there ||= (await t.stat("/" + x)).type === EntryType.File;
-    if (!there) out.push("/" + p);
+    for (const x of new Set(["/" + p, own])) there ||= (await t.stat(x)).type === EntryType.File;
+    if (!there) out.push(own);
   }
   return out;
 }
@@ -414,6 +444,21 @@ export class Homebrew {
       if (abort.signal.aborted) delete this.installs[key];
       else { this.installs[key] = { ...st, phase: "failed", error: (e as Error).message }; throw e; }
     } finally { this.aborts.delete(key); this.d.changed(); }
+  }
+  /** Adds the files that an installed app brought along for other places on the card. They come from the same download as the app. */
+  async extras(key: string, t: Transport, hold: (f: () => Promise<string[]>) => Promise<string[]>): Promise<string[]> {
+    const app = this.pkg(key), rec = (await this.records(t))[key];
+    if (!app || !rec) throw new Error("That app is no longer in the catalogs.");
+    if (rec.sha256 && app.sha256 && rec.sha256 !== app.sha256) throw new Error("There is another version of this app in the Store. Update the app first, so that its files fit together.");
+    const want = rec.sha256 || app.sha256 || (await this.published(app));
+    if (!want) throw new Error("Nobody publishes a checksum for this file. Its project page says how to add the files.");
+    const stage = join(this.staging, randomUUID()), st: InstallState = { phase: "downloading", done: 0, total: app.size ?? 0, error: null };
+    try {
+      await mkdir(stage, { recursive: true });
+      const pkg = join(stage, "package"), none = new AbortController().signal;
+      await this.download(app, pkg, want, st, none);
+      return await hold(() => bringFiles(t, pkg, join(stage, "files"), none));
+    } finally { await rm(stage, { recursive: true, force: true }).catch(() => {}); }
   }
   cancel(key: string): void {
     this.aborts.get(key)?.abort();

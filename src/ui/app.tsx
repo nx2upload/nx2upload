@@ -764,8 +764,15 @@ function Store({ s, ui, installed, go, reveal }: { s: AppState; ui: Ui; installe
   const addLink = async (): Promise<void> => { const r = await ui.ask({ title: "Add a source", body: "Any web address with a catalog, list or page, or a GitHub repository, user or gist. The format does not matter.", input: "", actions: [{ label: "Add", value: "y", style: "main-action" }] }); if (r) await add(r.text); };
   const change = async (...a: unknown[]): Promise<void> => { setBusy(true); await ui.run(() => call("storeSource", ...a)); setBusy(false); void load(); };
   const extras = async (m: Installed, a?: Listed): Promise<void> => {
-    const r = await ui.ask({ title: `Files that ${m.title} brings along`, cancel: "Close", body: <><p>These belong outside /switch, so nx2upload did not install them. {m.title} may need them. Its project page says how to add them.</p><ul className="sel small">{m.skipped.slice(0, 20).map((f) => <li key={f}>{f}</li>)}</ul></>, actions: a ? [{ label: "Open project page", value: "y", style: "main-action" }] : [] });
-    if (r && a) void ui.run(() => call("openLink", a.link));
+    const can = !!a && !!m.key && m.tracked && m.state === "current" && m.skipped.some((f) => /^\/kaihen\/(plugins|preload)\/|^\/config\//i.test(f));
+    const r = await ui.ask({ title: `Files that ${m.title} brings along`, cancel: "Close", body: <><p>These belong outside /switch, so nx2upload did not install them. {m.title} may need them.</p><ul className="sel small">{m.skipped.slice(0, 20).map((f) => <li key={f}>{f}</li>)}</ul>{can && <><p>Plugins and libraries run with wide access to the system. Install them only when you trust {a.author}.</p><p className="dim small">Only files that are not on the SD card are added. Nothing is replaced, and you can undo it.</p></>}</>, actions: [...(a ? [{ label: "Open project page", value: "page" }] : []), ...(can ? [{ label: "Install", value: "add", style: "main-action" as const }] : [])] });
+    if (r?.value === "page" && a) void ui.run(() => call("openLink", a.link));
+    if (r?.value !== "add" || !m.key) return;
+    setBusy(true);
+    const files = await ui.run(() => call("storeExtras", m.key!, true));
+    setBusy(false);
+    void loadMine();
+    if (files) ui.say(files.some((f) => /\.nso$/i.test(f)) ? `The files of ${m.title} are installed. Its plugin starts with the next kaiHEN start.` : `The files of ${m.title} are installed.`, false, { label: "Undo", run: () => void ui.run(async () => { await call("storeExtrasUndo"); void loadMine(); }, "The files were taken away again") });
   };
   const shop = (m: Installed): Known => {
     const { a, p } = listing(m), i = p && s.installs[p.key], status = statusOf(m, a);

@@ -24,6 +24,8 @@ const JOURNAL = `${STAGE}/journal.json`;
 const MENU = "/hbmenu.nro";
 const BOOT = ["/kaihen/bin/bootstrap.bin", "/kaihen/bootstrap.bin"]; // the entry points try them in this order
 const HEN = "/kaihen/bin/hen/main";
+/** Which build this is, for Companion, which cannot tell the forks apart. */
+const NOW = "/switch/nx2upload/data/kaihen-now.json";
 const CORE = [HEN, "/kaihen/bin/ro/main", "/kaihen/bin/game/main"];
 /** Everything that a release may write. Settings, plugins and mods are not in it. */
 const OURS = /^\/(kaihen\/(bin|lib)\/[^/]+(\/[^/]+)*|kaihen\/(system\.json|bootstrap\.bin)|hbmenu\.nro|switch\/(ounceshell\/)?ounceshell\.nro)$/;
@@ -200,6 +202,7 @@ export class Kaihen {
     const version = typeof sys?.version === "string" ? sys.version.slice(0, 60) : null;
     const rec = await this.record(t);
     const { hen, ...id } = await this.identify(t, rec, version);
+    if (hen !== null) await this.tellCompanion(t, id.match === "exact" ? id.build : null, hen).catch(() => {});
     const missing: string[] = [];
     for (const p of [MENU, ...CORE]) if ((await t.stat(p)).type !== EntryType.File) missing.push(p);
     if (!(await this.bootAt(t))) missing.push(BOOT[0]);
@@ -219,6 +222,14 @@ export class Kaihen {
       forks: this.repos.map((repo) => ({ repo, builtin: FORKS.includes(repo), error: this.errors[repo] ?? null, checkedAt: this.cache.releases[repo]?.at ?? null, builds: this.cache.releases[repo]?.builds ?? [] })),
       backups: await this.backups(), unfinished: (await this.journal(t))?.label ?? null,
     };
+  }
+  private async tellCompanion(t: Transport, b: Build | null, hen: number): Promise<void> {
+    if ((await t.stat("/switch/nx2upload/data")).type !== EntryType.Dir) return;
+    const newest = b && this.cache.releases[b.repo]?.builds.find((x) => x.published > b.published && x.tag !== b.tag);
+    const day = (n: number): string => (n ? new Date(n).toISOString().replace(".000Z", "Z") : "");
+    const text = JSON.stringify({ version: 1, hen, repo: b?.repo ?? "", tag: b?.tag ?? "", published: day(b?.published ?? 0), newest: newest?.tag ?? "" });
+    const was = (await t.stat(NOW)).type === EntryType.File ? (await readSmall(t, NOW, 4096)).toString("utf8") : "";
+    if (was !== text) await writeSmall(t, NOW, Buffer.from(text));
   }
   private async bootAt(t: Transport): Promise<string | null> { for (const p of BOOT) if ((await t.stat(p)).type === EntryType.File) return p; return null; }
 

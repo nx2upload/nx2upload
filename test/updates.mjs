@@ -1,6 +1,6 @@
 // Companion updates apps from GitHub without a computer. GitHub is played by a server of this computer.
 // npm run test:updates, after "make -C plugin host". FONT: any .ttf file. Needs openssl.
-import { createHash } from "node:crypto"; import fs from "node:fs"; import https from "node:https"; import os from "node:os"; import path from "node:path"; import { execFileSync, spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto"; import { crc32 } from "node:zlib"; import fs from "node:fs"; import https from "node:https"; import os from "node:os"; import path from "node:path"; import { execFileSync, spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
 const D = fileURLToPath(new URL("../", import.meta.url)), SHOTS = process.env.SHOTS; process.chdir(fs.mkdtempSync(path.join(os.tmpdir(), "nx2updates-")));
 let bad = 0, port = 28871; const ok = (n, c, x = "") => { console.log(c ? "ok  " : "FAIL", n, c ? "" : x); if (!c) bad++; };
 const limit = setTimeout(() => { console.log("FAIL took too long"); process.exit(1); }, 100_000), sha = (b) => createHash("sha256").update(b).digest("hex");
@@ -10,6 +10,7 @@ const nro = (text, s2 = true, size = 300_000) => { const b = Buffer.alloc(size, 
 const files = {}, asked = []; let slow = false;
 const release = (tag, l) => ({ tag_name: tag, body: 'A "quoted" note, {braces} and [lists] \\ é', author: { name: "x" }, assets: l.map(([name, data, digest = `sha256:${sha(data)}`]) => { files[`/dl/${tag}/${name}`] = data; return { uploader: { name: "nobody" }, name, size: data.length, digest, browser_download_url: `https://github.com/dl/${tag}/${name}` }; }) });
 const NEW = nro("new "), RELEASES = {
+  "a/kaihen": { ...release("1.0.0", []), published_at: "2026-12-29T10:00:00Z" }, "a/kaihen2": { ...release("20261201.1", []), published_at: "2026-12-01T10:00:00Z" },
   "a/good": release("v1.10.0", [["readme.txt", Buffer.from("x")], ["Good.nro", NEW]]), "a/same": release("2.0", [["same.nro", nro("same")]]), "a/damaged": release("3.0", [["damaged.nro", nro("what came"), `sha256:${sha("another")}`]]),
   "a/old": release("4.0", [["old.nro", nro("switch 1", false)]]), "a/zipped": release("5.0", [["zipped.zip", Buffer.from("PK")]]), "nx2upload/nx2upload": release("v0.1.4", [["nx2upload-0.1.4-linux.deb", Buffer.from("x")], ["nx2upload-0.1.4-switch2-companion.nro", nro("me")]]) };
 const PRE = { "a/early": release("v2.0-beta", [["early.nro", nro("early")]]) }; // a project without a release that is not a pre-release
@@ -67,6 +68,11 @@ await Promise.all([
   async () => { const R = card("store3", {}), r = await run(R, "wRRRwwwrdwaww"); ok("a wrong checksum installs nothing", /does not match/.test(r.log) && !fs.existsSync(R + "/switch/bad/bad.nro") && !Object.keys(recs(R)).length, said(r));
     ok("the newest list stays on the card", JSON.parse(fs.readFileSync(R + "/switch/nx2upload/data/store-live.json", "utf8")).packages.length === LIVE.length);
     const n = asked.length, q = await run(R, "wRRRwwrawsw", { NO_NET: "1" }, "offline"); ok("offline, the saved list is there and the computer gets the app", fs.readFileSync(R + "/switch/nx2upload/data/wanted.txt", "utf8") === "github.com/some/fresh#fresh\n" && /offline/.test(q.log), said(q)); },
+  // which kaiHEN: the computer says whose it is, GitHub says what is newer
+  async () => { const R = card("kaihen", { good: ["a/good", "1.9.3"] }), hen = Buffer.from("hen of a day"), now = (o = {}) => put(R + "/switch/nx2upload/data/kaihen-now.json", JSON.stringify({ version: 1, hen: crc32(hen), repo: "a/kaihen", tag: "20261219.1", published: "2026-12-19T00:00:00Z", newest: "", ...o })); put(R + "/kaihen/bin/hen/main", hen); put(R + "/kaihen/system.json", JSON.stringify({ version: "20261219.1" })); now();
+    const r = await run(R, LOOK + "wwwbRR.s", {}, "kaihen"); ok("a newer kaiHEN is named after a look", /kaiHEN 1\.0\.0 is out/.test(r.log) && r.code === 0, said(r));
+    now({ repo: "a/kaihen2" }); const q = await run(R, LOOK + "www"); ok("an older release is not newer", !/is out/.test(q.log.split("says:").pop()), said(q));
+    now({ hen: 5 }); const x = await run(R, LOOK + "wwwbRR.s", {}, "kaihen2"); ok("after another build was put there, nothing is said to be out", !/is out/.test(x.log.split("says:").pop()), said(x)); },
   async () => { const R = card("store4", {}), r = await run(R, "wRRRwws", { NO_NET: "1" }, "empty"); ok("no list at all is no problem", r.code === 0 && !fs.existsSync(R + "/switch/nx2upload/data/store-live.json"), said(r)); },
 ].map((f) => f()));
 slow = true;

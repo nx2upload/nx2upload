@@ -22,7 +22,7 @@ import { InstallResult, installTitle, planInstall } from "../core/titles.js";
 import { autoSaves, type AutoSaves, backupFlow, backupSave, dropFlow, FlowSave, flowSaves, GameSave, gameSaves, homeGames, HomeGame, keepNames, restoreSave, savesRoot, type SeenSaves, withContent, undoRestore, type Face, faces } from "../core/saves.js";
 import { OwnTitle, STORE } from "../transport/frame.js";
 import { Dump, dumpFolder, gamesState, GamesState, inspect, verify, verifyTar } from "../core/games.js";
-import { Homebrew, Installed, InstallState, SourceState, Storefront } from "../core/homebrew.js";
+import { Homebrew, Installed, InstallState, SourceState, Storefront, takeAway } from "../core/homebrew.js";
 import { LibraryCache } from "../core/libcache.js";
 import { DEFAULT_FOLDERS, LibraryItem, NroMeta, readNro, scan } from "../core/library.js";
 import { Kaihen, KaihenJob, KaihenState, Plan } from "../core/kaihen.js";
@@ -299,6 +299,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
 
   let refreshing: Session | null = null;
   let usb: UsbTunnel | null = null;
+  let extrasAdded: { host: string; files: string[] } | null = null;
   /** Once the helper runs, use it: the app that this connection needs may close on the console. */
   let helperRefused: Session | null = null;
   const toHelper = async (s: Session): Promise<boolean> => {
@@ -739,6 +740,21 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       throw new Error("unknown source command");
     },
     storeInstall: async (k: unknown, ok?: unknown, unverified?: unknown) => store.install(str(k, "app"), need().profile.host, await tx(), ok === true, unverified === true),
+    /** Adds an app's plugins and libraries, which the app's own install leaves out. extrasUndo takes away what the last one added. */
+    storeExtras: async (k: unknown, ok?: unknown): Promise<string[]> => {
+      if (ok !== true) throw new Error("This needs your confirmation.");
+      const host = need().profile.host, files = await store.extras(str(k, "app"), await tx(), (f) => queue.hold(f));
+      extrasAdded = { host, files };
+      log("files of an app were added", { app: k, files });
+      return files;
+    },
+    storeExtrasUndo: async (): Promise<void> => {
+      const x = extrasAdded;
+      if (!x || x.host !== need().profile.host) throw new Error("There is nothing to undo.");
+      const t = await tx();
+      await queue.hold(() => takeAway(t, x.files));
+      extrasAdded = null;
+    },
     storeCancel: async (k: unknown) => store.cancel(str(k, "app")),
     storeInstalled: async (): Promise<Installed[]> => {
       updatesAt = Date.now();

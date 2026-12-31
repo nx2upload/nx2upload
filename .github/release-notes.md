@@ -1,6 +1,8 @@
 ## New features
 
+- [DESKTOP] An app that brings kaiHEN plugins or libraries, such as OunceControl, can have them installed from Apps: "Some files are not installed". Nothing is replaced, and you can undo it.
 - [COMPANION] Games, Apps and Store can be shown as a grid, as in the desktop app. Press the left stick, or tap the button beside the search.
+- [COMPANION] The kaiHEN page says which version and whose build is on the console, and when a newer one is out.
 
 ## Changes and clean-up
 
@@ -9,6 +11,7 @@
 - [DESKTOP] Pictures of apps in the Store and in Apps are kept small on your computer too.
 - [DESKTOP] Apps shows the homebrew menu once, as a tag on the app that it is a copy of. "Change Store link" is in the details of an app.
 - [DESKTOP] Apps names files that an app still needs only when they are not on the card.
+- [DESKTOP] The details of a game say how to move it between the console memory and the SD card.
 - [DESKTOP] Update is to the left of Launch in Apps, so Launch stays in the same place.
 - [COMPANION] kaiHEN and Log are at the bottom of the menu.
 - [COMPANION] The Store no longer says "Newest list" beside the number of apps.
