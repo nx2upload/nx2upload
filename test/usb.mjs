@@ -11,14 +11,7 @@ const R=process.cwd()+"/card", UP=28711, HP=28712; fs.rmSync(R,{recursive:true,f
 const TOKEN=randomBytes(32).toString("hex"); fs.writeFileSync(R+"/switch/nx2upload/data/token",TOKEN+"\n"); fs.mkdirSync("out",{recursive:true});
 const FONT=process.env.FONT; const start=(script)=>{const p=spawn(D+"plugin/build/nx2app-host",[R,FONT,"out",script],{env:{...process.env,PORT:String(HP),USB_PORT:String(UP)},stdio:["ignore","pipe","pipe"]});p.err="";p.stderr.on("data",d=>p.err+=d);p.stdout.on("data",()=>{});p.on("exit",(c,s)=>{p.code=c??s});process.on("exit",()=>p.kill("SIGKILL"));return p};
 let app=start(".".repeat(900)+"");
-const {androidCable}=await import(D+"dist/android/cable.js"); const phone=process.argv.includes("--phone"), SOCK=process.cwd()+"/u.sock";
-const cable=phone?androidCable(SOCK):tcpCable(UP);
-if(phone) setTimeout(()=>{ // Usb.java, with TCP in the place of the device
-  const j=net.createConnection({path:SOCK}); let usb=null, released=false; const tell=(k,b)=>{const h=Buffer.alloc(5);h.write(k,0,"latin1");h.writeUInt32BE(b.length,1);j.write(h);j.write(b)}, none=Buffer.alloc(0);
-  const cut=(sock,head,size,got)=>{let r=Buffer.alloc(0);sock.on("data",c=>{r=r.length?Buffer.concat([r,c]):c;while(r.length>=head&&r.length>=head+size(r)){const n=size(r),m=r.subarray(0,head+n);r=r.subarray(head+n);got(m)}})};
-  cut(j,5,b=>b.readUInt32BE(1),m=>{const k=String.fromCharCode(m[0]),b=Buffer.from(m.subarray(5)); if(k==="R"){released=true;usb?.destroy();return} const u=usb; if(!u){tell("S",Buffer.from([0]));return} const h=Buffer.alloc(4);h.writeUInt32BE(b.length);u.write(h);u.write(b,e=>tell("S",Buffer.from([e?0:1])))}); j.on("error",()=>{});
-  const dial=()=>{if(released)return;const s=net.createConnection({host:"127.0.0.1",port:UP,noDelay:true});let up=false;s.on("connect",()=>{usb=s;up=true;tell("U",none)});cut(s,4,b=>b.readUInt32BE(0),m=>tell("F",m.subarray(4)));s.on("error",()=>{});s.on("close",()=>{if(usb===s)usb=null;if(up)tell("D",none);setTimeout(dial,300).unref()})}; dial();
-},400); const tun=new UsbTunnel(cable,()=>{});
+const cable=tcpCable(UP); const tun=new UsbTunnel(cable,()=>{});
 ok("Companion answers",await until(()=>tun.link)); ok("hands over the token",tun.link?.token===TOKEN); ok("says its version",/^\d+\.\d+\.\d+$/.test(tun.link?.app??""),tun.link?.app);
 const prof={host:"usb-x",name:"x",token:TOKEN,sshKey:null,lastSeen:0}; const s=new Session(prof,"auto",undefined,null,null,tun);
 await until(()=>tun.answers(500)); await s.open(); const st=await s.status(); ok("helper through the cable",st.kind==="nx2d"&&st.cable===true,st.server);

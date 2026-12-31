@@ -1132,7 +1132,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
         const f = new FtpTransport({ host: s.profile.host, port: s.ports.ftp });
         try { await f.connect(); token = await cardToken(f); } finally { await f.close(); }
       }
-      if (!token) throw new Error("This connection cannot read the access token. Open an FTP app on the console, or connect the console by USB cable once.");
+      if (!token) throw new Error("This connection cannot read the access token. Open an FTP app on the console and try again.");
       const p = profile(s.profile.host);
       p.token = token;
       consoleStore.save(consoles);

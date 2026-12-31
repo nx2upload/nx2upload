@@ -1650,15 +1650,17 @@
  "Refused: {0}. {1}": "Abgelehnt: {0}. {1}",
  "To move this game, use Data Management in the console's System Settings. nx2upload moves no games.": "Verschieben kannst du dieses Spiel in den Systemeinstellungen der Konsole unter Datenverwaltung. nx2upload verschiebt keine Spiele.",
  "Android asks whether to update. Open nx2upload again afterwards.": "Android fragt, ob aktualisiert werden soll. Öffne nx2upload danach wieder.",
- "A console is connected. Allow nx2upload to use it when Android asks. Did it not ask? Connect the cable again.": "Eine Konsole ist verbunden. Erlaube nx2upload den Zugriff, wenn Android fragt. Kam keine Frage? Verbinde das Kabel noch einmal.",
  "Hide the names": "Namen ausblenden",
  "Show the names": "Namen anzeigen",
- "The phone is connected the wrong way round: the other end controls the cable, so Android does not see a console. Use a USB-C to USB-A adapter at the phone and a USB-A to USB-C cable to the bottom of the console. Wi-Fi works too.": "Das Telefon ist falsch herum verbunden: Die andere Seite steuert das Kabel, daher sieht Android keine Konsole. Nutze am Telefon einen Adapter von USB-C auf USB-A und ein Kabel von USB-A auf USB-C zur Unterseite der Konsole. WLAN geht auch.",
  "Let this device use the helper": "Dieses Gerät mit dem Helfer verbinden",
  "The helper runs on the console and knows another device. This one takes the same access token from the SD card. The other device stays connected.": "Der Helfer läuft auf der Konsole und kennt ein anderes Gerät. Dieses übernimmt dasselbe Zugangstoken von der SD-Karte. Das andere Gerät bleibt verbunden.",
  "Connected to the helper": "Mit dem Helfer verbunden",
  "Let it in": "Verbinden",
  "Enter the password": "Passwort eingeben",
  "The helper did not take this device in yet. Restart kaiHEN or open nx2upload Companion on the console, then try again.": "Der Helfer hat dieses Gerät noch nicht angenommen. Starte kaiHEN neu oder öffne nx2upload Companion auf der Konsole und versuche es dann noch einmal.",
- "This connection cannot read the access token. Open an FTP app on the console, or connect the console by USB cable once.": "Über diese Verbindung lässt sich das Zugangstoken nicht lesen. Öffne eine FTP-App auf der Konsole oder verbinde die Konsole einmal per USB-Kabel."
+ "It does not answer yet. It must be awake, with airplane mode off, and on the same network as this phone. This app connects as soon as it answers.": "Sie antwortet noch nicht. Sie muss eingeschaltet sein, ohne Flugmodus und im selben Netzwerk wie dieses Telefon. Die App verbindet sich, sobald sie antwortet.",
+ "The console needs kaiHEN and the same Wi-Fi as this phone.": "Die Konsole braucht kaiHEN und dasselbe WLAN wie dieses Telefon.",
+ "You do this once, and kaiHEN is all it needs. Choose one way:": "Das machst du einmal, und es braucht nur kaiHEN. Wähle einen Weg:",
+ "Open nx2upload Companion from the homebrew menu. That starts it. From then on it starts with kaiHEN.": "Öffne nx2upload Companion im Homebrew-Menü. Das startet ihn. Danach startet er mit kaiHEN.",
+ "This connection cannot read the access token. Open an FTP app on the console and try again.": "Über diese Verbindung lässt sich das Zugangstoken nicht lesen. Öffne eine FTP-App auf der Konsole und versuche es noch einmal."
 }

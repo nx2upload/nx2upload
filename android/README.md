@@ -4,11 +4,10 @@ The same core and the same window as on a computer. Node ([nodejs-mobile](https:
 
 - `src/android/main.ts`: the core with a small web server on 127.0.0.1. It answers only to a key that the app makes at each start, so other apps on the phone get nothing.
 - `src/android/bridge.ts`: what the preload script is on a computer.
-- `src/android/cable.ts` and `Usb.java`: the USB cable. The phone is the host, and the console with Companion the device.
 - `java/`: the window, the file picker, and the notice that keeps transfers going in the background.
 - `build.sh`: builds the APK in GitHub Actions, without Gradle. `try.sh` starts it on an emulated phone there.
 
-Differences from a computer: folders open in the phone's own file app, and archives other than ZIP have to be unpacked first. It needs Android 11 or newer and a 64-bit ARM phone.
+Differences from a computer: it connects over the network and not by USB cable, folders open in the phone's own file app, and archives other than ZIP have to be unpacked first. It needs Android 11 or newer and a 64-bit ARM phone.
 
 ## Updates and signing
 

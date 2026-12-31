@@ -12,8 +12,8 @@ export interface Cable {
   /** Leaves the device to other programs until it is connected again. */ release(): void;
 }
 export interface UsbLink { /** Version of Companion. */ app: string; token: string }
-/** none: no console. trying: it was asked. ready: Companion answered. blocked: the system does not let this app use the device. turned: the console is the host, and this phone the device. */
-export type UsbState = { phase: "none" | "trying" | "ready" | "blocked" | "turned"; app: string | null };
+/** none: no console. trying: it was asked. ready: Companion answered. blocked: the system does not let this app use the device. */
+export type UsbState = { phase: "none" | "trying" | "ready" | "blocked"; app: string | null };
 
 enum T { HELLO = 1, OPEN, OPENED, DATA, CREDIT, CLOSE, AGAIN }
 const HEAD = 16, DATA_MAX = 256 * 1024 - 512, WINDOW = 1024 * 1024, STREAMS = 8, IN_FLIGHT = 2;
@@ -77,7 +77,7 @@ export class UsbTunnel {
       down: (p) => {
         if (p && p !== this.problem) log("USB", { problem: p }); else if (!p && this.state.phase !== "none") log("USB: disconnected");
         this.problem = p ?? "";
-        this.lose(p === "turned" ? "turned" : p ? "blocked" : "none");
+        this.lose(p ? "blocked" : "none");
       },
       frame: (b) => { try { this.take(b); } catch (e) { log("USB", errorOf(e)); this.lose("trying"); this.hello(0); } },
     });

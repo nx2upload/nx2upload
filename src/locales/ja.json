@@ -1650,15 +1650,17 @@
  "Refused: {0}. {1}": "拒否されました: {0}。{1}",
  "To move this game, use Data Management in the console's System Settings. nx2upload moves no games.": "このゲームを移動するには、本体の設定の「データ管理」を使ってください。nx2uploadはゲームを移動しません。",
  "Android asks whether to update. Open nx2upload again afterwards.": "更新するかどうかをAndroidが確認します。その後、nx2uploadをもう一度開いてください。",
- "A console is connected. Allow nx2upload to use it when Android asks. Did it not ask? Connect the cable again.": "本体が接続されています。Androidの確認画面でnx2uploadの使用を許可してください。表示されない場合は、ケーブルをつなぎ直してください。",
  "Hide the names": "名前を隠す",
  "Show the names": "名前を表示",
- "The phone is connected the wrong way round: the other end controls the cable, so Android does not see a console. Use a USB-C to USB-A adapter at the phone and a USB-A to USB-C cable to the bottom of the console. Wi-Fi works too.": "接続の向きが逆です。相手側がケーブルを制御しているため、Androidから本体が見えません。スマートフォンにUSB-C - USB-A変換アダプターを付け、USB-A - USB-Cケーブルで本体の下側につないでください。Wi-Fiでも使えます。",
  "Let this device use the helper": "このデバイスでヘルパーを使う",
  "The helper runs on the console and knows another device. This one takes the same access token from the SD card. The other device stays connected.": "ヘルパーは本体で動作中で、別のデバイスを認識しています。このデバイスはSDカードから同じアクセストークンを受け取ります。別のデバイスの接続はそのままです。",
  "Connected to the helper": "ヘルパーに接続しました",
  "Let it in": "許可する",
  "Enter the password": "パスワードを入力",
  "The helper did not take this device in yet. Restart kaiHEN or open nx2upload Companion on the console, then try again.": "ヘルパーはまだこのデバイスを受け入れていません。kaiHENを再起動するか、本体でnx2upload Companionを開いてから、もう一度お試しください。",
- "This connection cannot read the access token. Open an FTP app on the console, or connect the console by USB cable once.": "この接続ではアクセストークンを読み取れません。本体でFTPアプリを開くか、一度USBケーブルで接続してください。"
+ "It does not answer yet. It must be awake, with airplane mode off, and on the same network as this phone. This app connects as soon as it answers.": "まだ応答がありません。本体のスリープと機内モードを解除し、このスマートフォンと同じネットワークに接続してください。応答があり次第、接続します。",
+ "The console needs kaiHEN and the same Wi-Fi as this phone.": "本体にはkaiHENと、このスマートフォンと同じWi-Fiが必要です。",
+ "You do this once, and kaiHEN is all it needs. Choose one way:": "この作業は一度だけで、必要なのはkaiHENだけです。方法を選んでください:",
+ "Open nx2upload Companion from the homebrew menu. That starts it. From then on it starts with kaiHEN.": "Homebrewメニューからnx2upload Companionを開くと起動します。以降はkaiHENと一緒に起動します。",
+ "This connection cannot read the access token. Open an FTP app on the console and try again.": "この接続ではアクセストークンを読み取れません。本体でFTPアプリを開いて、もう一度お試しください。"
 }

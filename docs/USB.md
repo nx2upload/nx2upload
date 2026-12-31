@@ -1,6 +1,6 @@
 # USB cable: one-time setup
 
-On macOS and Android there is nothing to set up. For all systems: use a cable for data, the port at the **bottom** of the console,
+On macOS there is nothing to set up. For all systems: use a cable for data, the port at the **bottom** of the console,
 and keep **nx2upload Companion** open on the console. The cable works only while Companion is open.
 
 Companion itself has to be put on the console once over Wi-Fi or with the SD card. Without it, nothing on the console
@@ -25,15 +25,6 @@ Linux lets only the administrator use the device until a rule allows it. Run thi
 echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="057e", ATTR{idProduct}=="3000", MODE="0660", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/50-nx2upload.rules
 sudo udevadm control --reload
 ```
-
-## Android
-
-Connect the phone's USB-C port and the bottom port of the console with a USB-C cable for data. Android asks whether
-nx2upload may use the console: choose **OK**.
-
-When it does not ask, the console has probably taken the part of the computer (the USB host), and Android sees nothing
-that it could ask about. The phone's setting "USB controlled by this device" may not change that. A **USB-C to USB-A adapter**
-at the phone and a USB-A to USB-C cable to the console do: with them the phone is always the host. It then powers the cable.
 
 ## It does not connect
 
