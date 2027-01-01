@@ -13,6 +13,10 @@ try {
   $drv = Join-Path (Get-Location) "build\driver"
   if (Test-Path (Join-Path $drv "nx2usb.inf")) {
     Remove-Item (Join-Path $drv "nx2usb.cat"), (Join-Path $drv "nx2usb.cer") -ErrorAction SilentlyContinue
+    Import-Module PKI -ErrorAction SilentlyContinue
+    if (-not (Get-PSDrive Cert -ErrorAction SilentlyContinue)) {
+      New-PSDrive -Name Cert -PSProvider Certificate -Root "\" -Scope Global -ErrorAction SilentlyContinue | Out-Null
+    }
     $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=nx2upload" `
       -CertStoreLocation "Cert:\CurrentUser\My" -KeyExportPolicy Exportable -NotAfter (Get-Date).AddYears(10)
     Export-Certificate -Cert $cert -FilePath (Join-Path $drv "nx2usb.cer") -Type CERT | Out-Null

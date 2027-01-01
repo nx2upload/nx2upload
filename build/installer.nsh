@@ -2,6 +2,13 @@
 ; without Zadig. It is offered on its own page; the default is to skip it. Everything here is
 ; guarded, so a missing tool or asset never fails the build or the install — USB just needs
 ; Zadig then, and Wi-Fi is unaffected.
+;
+; electron-builder compiles this file once for the installer and once for the uninstaller
+; (BUILD_UNINSTALLER). The page and its functions belong to the installer only: in the
+; uninstaller pass the "Page custom" that references them is never inserted, so without this
+; guard NSIS would warn that the functions are unreferenced and, with warnings-as-errors, fail.
+!ifndef BUILD_UNINSTALLER
+
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
 !include "WinMessages.nsh"
@@ -74,6 +81,8 @@ FunctionEnd
     ${EndIf}
   ${EndIf}
 !macroend
+
+!endif ; BUILD_UNINSTALLER
 
 !macro customUnInstall
   ; Remove the certificate we added; leaving the WinUSB binding in place is harmless.
