@@ -29,6 +29,7 @@ import { Kaihen, KaihenJob, KaihenState, Plan } from "../core/kaihen.js";
 import { ModAction, ModJob, ModList, ModOffer, Mods } from "../core/mods.js";
 import { Reach, reach } from "../core/reach.js";
 import { redact } from "../core/report.js";
+import { TEST_BUILD } from "../core/built.js";
 import { listTrash, moveToTrash, purge, restore, Trashed, undo } from "../core/trash.js";
 import { sameContent, Usage, usage } from "../core/usage.js";
 import { CardTransport } from "../transport/card.js";
@@ -209,7 +210,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     if (steps.size > queue.jobs.length + 1000) { const have = new Set(queue.jobs.map((j) => j.id)); for (const id of steps.keys()) if (!have.has(id)) steps.delete(id); }
   };
   const changed = (): void => push(state());
-  const updater = new Updater({ version: shell.version, arch: process.arch, copy: shell.copy, shell: shell.shell, fetcher: (...a) => fetch(...a), changed, busy: () => busy(), quit: shell.quit, installApk: shell.installApk });
+  const updater = new Updater({ version: shell.version, test: TEST_BUILD, arch: process.arch, copy: shell.copy, shell: shell.shell, fetcher: (...a) => fetch(...a), changed, busy: () => busy(), quit: shell.quit, installApk: shell.installApk });
   const store = new Homebrew({ dataDir: shell.dataDir, queue, meta: nroMeta, changed, news: () => { storeTick++; changed(); }, finished: () => lookForUpdates(), thumb: shell.shrinkPicture && ((b) => shell.shrinkPicture!(b, 128)), small: shell.shrinkIcon, log }, async (host) => { if (session?.profile.host !== host) throw new Error(`not connected to ${host}`); return session.main(); });
 
   const kaihen = new Kaihen({ dataDir: shell.dataDir, backupDir: () => settings.backupDir, github: store.github, changed: () => changed() });
@@ -1140,7 +1141,11 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       consoleStore.save(consoles);
       log("took the helper's access token from the card", { over: s.kind });
       helperRefused = null;
-      if (!(await toHelper(s).catch((e: Error) => { log("change to the helper", errorOf(e)); return false; }))) throw new Error("The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.");
+      if (!(await toHelper(s).catch((e: Error) => { log("change to the helper", errorOf(e)); return false; }))) {
+        const r = await s.check().catch(() => null); // Home says at once what to do now, not at the next regular look
+        if (r && session === s) { status = r; changed(); }
+        throw new Error("The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.");
+      }
       changed();
     },
     /** Sends Companion to the NetLoader of a console's homebrew menu. It carries all that the console needs,

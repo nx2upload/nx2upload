@@ -11,6 +11,9 @@
 
 ## Bug fixes
 
+- [ANDROID] The app finds new versions on time, also after the phone was asleep.
+- [ANDROID] The Credits page fits the screen.
+- Home says at once what to do when the helper refuses a device.
 - [DESKTOP] The Store shows nx2upload Companion as installed, and its button leads to the Home page.
 - [DESKTOP] Packages for a whole SD card are no longer offered for installation as an app, and two versions of one app are listed once.
 

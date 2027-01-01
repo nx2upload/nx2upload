@@ -146,6 +146,13 @@ jobs:
       - name: The newest software
         shell: bash
         run: rm -rf vendor plugin/kaicheat && tar xzf software.tar.gz
+      - name: Mark a build for testing
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        run: |
+          sed -i.was 's/TEST_BUILD: boolean = false/TEST_BUILD: boolean = true/' src/core/built.ts
+          rm src/core/built.ts.was
+          grep -q 'TEST_BUILD: boolean = true' src/core/built.ts
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - uses: actions/download-artifact@v4
@@ -193,6 +200,13 @@ jobs:
         with: { name: software }
       - name: The newest software
         run: rm -rf vendor plugin/kaicheat && tar xzf software.tar.gz
+      - name: Mark a build for testing
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        run: |
+          sed -i.was 's/TEST_BUILD: boolean = false/TEST_BUILD: boolean = true/' src/core/built.ts
+          rm src/core/built.ts.was
+          grep -q 'TEST_BUILD: boolean = true' src/core/built.ts
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - uses: actions/download-artifact@v4

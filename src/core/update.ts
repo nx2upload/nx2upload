@@ -26,7 +26,7 @@ export interface UpdateState {
 /** What this copy of the app is and how it is replaced. */
 export type Copy = { kind: "mac"; app: string } | { kind: "setup"; exe: string } | { kind: "portable"; exe: string } | { kind: "appimage"; exe: string } | /** Android. dir: where the download goes. */ { kind: "apk"; dir: string } | { kind: "other"; why: string };
 interface Asset { name: string; url: string; size: number; sha256: string }
-interface Host { version: string; arch: string; copy: Copy; /** Its Electron and packaging (small.ts); null: not known, so every update is a whole one. */ shell: string | null; fetcher: typeof fetch; changed(): void; /** Transfers or changes on the card are running. */ busy(): boolean; quit(): void; /** Hands an APK to Android's installer, which asks the user. False: the user said no. */ installApk?(file: string): Promise<boolean>; /** Tests: the new version is put in place at once and not opened. */ stay?: boolean }
+interface Host { version: string; /** A build for testing: the release with the same number is newer. */ test?: boolean; arch: string; copy: Copy; /** Its Electron and packaging (small.ts); null: not known, so every update is a whole one. */ shell: string | null; fetcher: typeof fetch; changed(): void; /** Transfers or changes on the card are running. */ busy(): boolean; quit(): void; /** Hands an APK to Android's installer, which asks the user. False: the user said no. */ installApk?(file: string): Promise<boolean>; /** Tests: the new version is put in place at once and not opened. */ stay?: boolean }
 
 export function thisCopy(packaged: boolean, platform: NodeJS.Platform, exe: string, env: NodeJS.ProcessEnv): Copy {
   if (!packaged) return { kind: "other", why: "This copy runs from its source code." };
@@ -70,18 +70,19 @@ export class Updater {
   private small: Asset | null = null;
   private whole = false; // a small update did not work here
   private timer: NodeJS.Timeout | null = null;
+  private looked = 0;
   private stop: AbortController | null = null;
   constructor(private readonly host: Host) {}
 
   private set(p: Partial<UpdateState>): void { this.state = { ...this.state, ...p }; this.host.changed(); }
   private get working(): boolean { return ["checking", "downloading", "installing"].includes(this.state.phase); }
 
-  /** Looks now and every six hours, as long as the setting allows it. */
-  start(allowed: () => boolean): void {
-    const look = (): void => { if (allowed() && !this.working) void this.check(true); };
+  /** Looks now and every six hours, as long as the setting allows it. By the clock: a timer stands still while a phone or laptop sleeps. */
+  start(allowed: () => boolean, every = 60_000): void {
+    const look = (): void => { if (allowed() && !this.working && Math.abs(Date.now() - this.looked) >= EVERY) { this.looked = Date.now(); void this.check(true); } };
     void this.tidy();
     look();
-    this.timer = setInterval(look, EVERY);
+    this.timer = setInterval(look, every);
     this.timer.unref();
   }
   end(): void { if (this.timer) clearInterval(this.timer); this.stop?.abort(); }
@@ -95,7 +96,7 @@ export class Updater {
       if (r.status === 403 || r.status === 429) throw new Error("GitHub's request limit is reached. Try again later.");
       if (!r.ok) throw new Error(`GitHub answered ${r.status}.`);
       const list = ((await r.json()) as Array<Record<string, unknown>>).filter((x) => x.draft === false && x.prerelease === false && /^v?\d+\.\d+\.\d+$/.test(String(x.tag_name)))
-        .map((x) => ({ x, v: String(x.tag_name).replace(/^v/, "") })).filter((x) => compareVersions(x.v, this.host.version) > 0).sort((a, b) => compareVersions(b.v, a.v));
+        .map((x) => ({ x, v: String(x.tag_name).replace(/^v/, "") })).filter((x) => compareVersions(x.v, this.host.version) > (this.host.test ? -1 : 0)).sort((a, b) => compareVersions(b.v, a.v));
       if (this.working && this.state.phase !== "checking") return; // an update began meanwhile
       if (!list.length) { this.asset = this.small = null; this.set({ phase: "current", version: null, notes: "", error: "" }); return; }
       const top = list[0], end = wanted(this.host.copy, this.host.arch), prefix = `https://github.com/${REPO}/releases/download/`;
