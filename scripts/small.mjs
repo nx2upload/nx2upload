@@ -30,7 +30,7 @@ export function small(os, version) {
   if (!at.length || !existsSync(at[0])) throw new Error("There is no built app for the small update.");
   // One file serves both kinds of Mac.
   if (new Set(at.map((r) => JSON.stringify(["app.asar", ...files(join(r, "plugin")).map((f) => `plugin/${f}`)].map((f) => [f, sha(readFileSync(join(r, f)))])))).size > 1) throw new Error("The two Mac apps differ in more than Electron.");
-  const others = readdirSync(at[0]).filter((n) => !["app.asar", "plugin", "icon.icns", "LICENSE.electron.txt", "LICENSES.chromium.html", "elevate.exe"].includes(n) && !n.endsWith(".lproj"));
+  const others = readdirSync(at[0]).filter((n) => !["app.asar", "plugin", "driver", "icon.icns", "LICENSE.electron.txt", "LICENSES.chromium.html", "elevate.exe"].includes(n) && !n.endsWith(".lproj"));
   if (others.length) throw new Error(`The small update does not know these files: ${others.join(", ")}`);
   const { head, data } = pack(at[0], version, id);
   if (os === "mac") for (const r of at) { const have = JSON.parse(execFileSync("/usr/bin/plutil", ["-extract", "ElectronAsarIntegrity", "json", "-o", "-", join(r, "..", "Info.plist")], { encoding: "utf8" }))["Resources/app.asar"].hash; if (have !== head.integrity) throw new Error("Electron's checksum of app.asar is made in another way now."); }
