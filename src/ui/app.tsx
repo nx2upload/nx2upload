@@ -1082,6 +1082,7 @@ function Backups({ s, ui }: { s: AppState; ui: Ui }) {
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState("");
   const [order, setOrder] = useOrder("backups", "name");
+  const [menu, setMenu] = useState<MenuAt | null>(null);
   const running = s.jobs.some((j) => j.group?.startsWith("backup:") && !["done", "skipped", "failed"].includes(j.state));
   const load = useCallback(async () => { const [l, i] = await Promise.all([ui.run(() => call("backups")), ui.run(() => call("backupItems"))]); setList(l ?? []); setItems(i ?? []); }, [ui]);
   useEffect(() => { void ui.run(() => call("backupSources")).then((x) => setSrc(x ?? [])); }, [ui]);
@@ -1104,7 +1105,7 @@ function Backups({ s, ui }: { s: AppState; ui: Ui }) {
   };
   return <><div className="head"><h1>Backups</h1><button className="btn" onClick={() => void ui.run(() => call("open", "backups"))}><Icon n="external" />Open folder</button><button className="btn main-action" disabled={!ids.length || running} onClick={() => void ui.run(() => call("backupStart", ids), "Backup started")}><Icon n="backups" />{running ? "Backing up…" : "Back up now"}</button></div><div className="body">
     {s.restoreError && <div className="note" role="alert">{s.restoreError}</div>}{busy && <div className="note" role="status">{busy}…</div>}
-    <ShelfBar what="Search backups" q={q} setQ={setQ} sorts={[{ label: "Name", by: "name" }, ...BACKUP_HEADS]} order={order} setOrder={setOrder}><select aria-label="Type" value={kinds.includes(kind as ItemKind) ? kind : "all"} onChange={(e) => setKind(e.target.value as ItemKind | "all")}><option value="all">All types</option>{kinds.map((k) => <option key={k} value={k}>{KINDS[k]}</option>)}</select></ShelfBar>
+    <ShelfBar what="Search backups" q={q} setQ={setQ} sorts={[{ label: "Name", by: "name" }, ...BACKUP_HEADS]} order={order} setOrder={setOrder}>{(() => { const cur = kinds.includes(kind as ItemKind) ? (kind as ItemKind) : "all"; return <button className="btn" aria-haspopup="menu" aria-label="Type" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.left, y: b.bottom + 4, items: [{ label: "All types", n: "backups", hint: cur === "all" ? "✓" : undefined, run: () => setKind("all") }, ...kinds.map((k) => ({ label: KINDS[k], n: KIND_ICON[k], hint: cur === k ? "✓" : undefined, run: () => setKind(k) }))] }); }}><Icon n={cur === "all" ? "backups" : KIND_ICON[cur]} />{cur === "all" ? "All types" : KINDS[cur]}<Icon n="down" size={14} /></button>; })()}</ShelfBar>
     {!items ? <Busy>Looking at your backups…</Busy> : !shown.length ? <Empty icon="backups"><p>{items.length ? "No backup matches." : "No backups yet."}</p></Empty> :
       <Shelf view="list" first="Item" heads={BACKUP_HEADS} order={order} setOrder={setOrder}>{shown.map((i) => <Item key={i.key} title={i.title} sub={i.kind === "save" ? (i.user === "shared" ? "All users" : i.user || "Unknown user") : i.path} art={<span className="mark"><Icon n={KIND_ICON[i.kind]} /></span>}
         cells={[KINDS[i.kind], String(i.versions.length), size(i.versions[0].bytes), when(i.versions[0].created)]} facts={[]} actions={<button className="btn" disabled={!!busy} onClick={() => setOpen(i.key)}>Restore</button>} />)}</Shelf>}
@@ -1115,7 +1116,7 @@ function Backups({ s, ui }: { s: AppState; ui: Ui }) {
   </div></div>
   {from && <Modal wide label="Choose a version" onClose={() => setOpen(null)}><h1>Restore {from.title}</h1><p className="dim">{KINDS[from.kind]}{from.kind === "save" ? `, ${from.user === "shared" ? "all users" : from.user || "unknown user"}` : `, ${from.path}`}. You are asked once more before anything changes.</p>
     <div className="rows" style={{ maxHeight: "50vh", overflow: "auto" }}>{from.versions.map((v, n) => <div className="row" key={v.id}><div className="grow"><b>{when(v.created)}</b>{n === 0 && <span className="dim small"> newest</span>}<p className="dim small">{from.kind !== "save" && `${files(v.files)}, `}{size(v.bytes)}</p>{v.missing > 0 && <p className="small" style={{ color: "var(--warn)" }}>Not complete: {files(v.missing)} could not be copied</p>}</div><button className="btn" onClick={() => void restore(from, v)}>Restore</button></div>)}</div>
-    <footer><button className="btn" onClick={() => setOpen(null)}>Cancel</button></footer></Modal>}</>;
+    <footer><button className="btn" onClick={() => setOpen(null)}>Cancel</button></footer></Modal>}{menu && <Menu at={menu} close={() => setMenu(null)} />}</>;
 }
 
 // ---- settings ----

@@ -11,6 +11,7 @@
 - [DESKTOP] [COMPANION] The button to install something again says "Reinstall". In the Store it asks first.
 - [DESKTOP] Apps: the action columns and the card-check status line are aligned.
 - [DESKTOP] "Updates Pending" keeps you on the Apps page, and a short note shows how kaiHEN starts.
+- [DESKTOP] The Backups type filter is a menu that shows each type's icon.
 - [ANDROID] Texts say "this device" instead of "this computer".
 
 ## Bug fixes
