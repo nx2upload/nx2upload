@@ -1,15 +1,13 @@
 // Stars and downloads from GitHub, without an account. Stars come 40 repositories at a time.
 // Downloads need one request per repository and GitHub allows 60 an hour, so they are filled in
 // over time, the most starred first, and kept. A daily record shows how an app gains users.
-import { compareVersions, offer, Offer, repoOf } from "./catalog.js";
+import { CARD, compareVersions, offer, Offer, repoOf } from "./catalog.js";
 import type { JsonStore } from "./store.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const RESERVE = 8; // requests left for installs and new sources
 const SWITCH2 = /switch[\s_-]?2|nx2|ns2|sw2|kaihen|ounce|(^|[^a-z0-9])s2([^a-z0-9]|$)/i;
-/** A whole SD card (sdout.zip, sdout-ounce.zip): libraries, overlays and settings, not an app. */
-const CARD = /^sd[-_]?out([^a-z]|$)/i;
 const OTHER = /switch[\s_-]?1([^\d]|$)|nx1|ns1|windows|win(32|64)|macos|darwin|linux|android|(^|[^a-z])pc([^a-z]|$)|debug|symbols|source/i;
 
 export interface Asset { url: string; name: string; sha256: string | null; size: number; downloads: number }

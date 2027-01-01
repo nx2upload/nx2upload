@@ -1,11 +1,13 @@
 ## Changes and clean-up
 
+- [DESKTOP] An app's page in the Store has one Install button. Only projects with several programs still list them.
 - [ANDROID] The menu closes by itself when you choose a page.
 - [ANDROID] Texts say "this device" instead of "this computer".
 
 ## Bug fixes
 
 - [DESKTOP] The Store shows nx2upload Companion as installed, and its button leads to the Home page.
+- [DESKTOP] Packages for a whole SD card are no longer offered for installation as an app, and two versions of one app are listed once.
 
 ## Good to know
 

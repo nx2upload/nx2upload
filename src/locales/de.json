@@ -1667,5 +1667,6 @@
  "The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.": "Der Helfer lehnt dieses Gerät weiterhin ab. Wähle in nx2upload Companion auf der Konsole neben dem Helfer „Restart“ und versuche es dann noch einmal.",
  "Runs the app's core inside the Android app. Not part of the desktop app.": "Führt den Kern der App in der Android-App aus. Nicht Teil der Desktop-App.",
  "The Home page installs and updates it, together with its helper": "Die Startseite installiert und aktualisiert es, zusammen mit seinem Helfer",
- "Show on Home": "Auf Start zeigen"
+ "Show on Home": "Auf Start zeigen",
+ "It is a set of files for the whole SD card, with parts outside /switch.": "Es ist ein Satz von Dateien für die ganze SD-Karte, mit Teilen außerhalb von /switch."
 }

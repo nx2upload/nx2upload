@@ -1667,5 +1667,6 @@
  "The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.": "助手仍然拒绝此设备。请在主机的 nx2upload Companion 中选择助手旁的“Restart”，然后重试。",
  "Runs the app's core inside the Android app. Not part of the desktop app.": "在 Android 应用内运行本应用的核心。不包含在桌面应用中。",
  "The Home page installs and updates it, together with its helper": "在主页上与其助手一起安装和更新",
- "Show on Home": "在主页中显示"
+ "Show on Home": "在主页中显示",
+ "It is a set of files for the whole SD card, with parts outside /switch.": "这是用于整张 SD 卡的一组文件，其中一部分位于 /switch 之外。"
 }

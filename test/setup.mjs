@@ -58,6 +58,15 @@ const sha = (b) => crypto.createHash("sha256").update(b).digest("hex"), HP = 287
   const { helperState } = await import(D + "dist/core/plugins.js"), rec = Buffer.from(JSON.stringify({ version: "0.1.2", sha256: "0".repeat(64), size: 7 })), reads = [];
   const t = { alive: true, stat: async (p) => p.endsWith("/nx2upload.nso") ? { type: 1, size: 7 } : p.endsWith("/helper.json") ? { type: 1, size: rec.length } : { type: 0, size: 0 }, readRange: async (p) => { reads.push(p); if (reads.length === 1) throw new Error("interrupted"); return rec; } };
   const r = await helperState(t, null).catch((e) => e); ok("the record of the helper is read once more after an interruption", r.installed?.version === "0.1.2" && reads.length === 2, JSON.stringify([r, reads, String(r)])); }
+{ // a project that only has whole SD cards: one entry that leads to its page. Two versions of one file: the newer one
+  const { parseCatalog, mergeOffers } = await import(new URL("../dist/core/catalog.js", import.meta.url));
+  const of = (t) => mergeOffers([parseCatalog("s", t).offers], new Map(), (r) => r), at = "https://github.com/some/overlay/releases/latest/download/";
+  const [c, ...more] = of(`Quick: get [\`sdout.zip\`](${at}sdout.zip) for the old one\n2. Get [\`sdout-ounce.zip\`](${at}sdout-ounce.zip) for the new one`);
+  ok("whole SD cards of a list are one entry without an install", !more.length && c.packages.length === 1 && /sdout-ounce/.test(c.packages[0].url) && /whole SD card/.test(c.blocked) && c.title === "overlay" && /^Get /.test(c.description), JSON.stringify(c));
+  const [d] = of(`[card](${at}sdout.zip)\n[app](${at}tool.nro)`); ok("beside an app they are left out", d.packages.length === 1 && d.packages[0].kind === "nro" && !d.blocked, JSON.stringify(d));
+  const v = (n) => ({ name: "x" + n, title: n === "0.8.2" ? "Flow" : "flow game", version: n, url: "https://github.com/some/flow", download_url: `https://github.com/some/flow/releases/download/v${n}/flow-${n}.zip` }), [f] = of(JSON.stringify({ packages: [v("0.4.0"), v("0.8.2")] }));
+  ok("two versions of one file are one app, the newer", f.packages.length === 1 && f.packages[0].version === "0.8.2", JSON.stringify(f.packages));
+  const [g] = of(JSON.stringify({ packages: [{ ...v("1.0.0"), download_url: "https://github.com/some/flow/releases/download/v1/a.nro" }, { ...v("1.0.1"), title: "Other", download_url: "https://github.com/some/flow/releases/download/v1/b.nro" }] })); ok("two different programs stay two", g.packages.length === 2, JSON.stringify(g.packages)); }
 { // nx2upload Companion is in the Store too: it counts as installed, and only Home changes it
   const at = "/switch/nx2upload/nx2upload.nro", key = "github.com/nx2upload/nx2upload#nx2upload", pack = { key, title: "nx2upload Companion", version: "9.9.9", kind: "nro", target: at, source: "s", sources: ["s"], sha256: "a", size: 5, url: "https://github.com/nx2upload/nx2upload" };
   const t = { alive: true, list: async () => [], stat: async (p) => p === at && there ? { type: 1, size: 7 } : { type: 0, size: 0 }, readRange: async () => Buffer.alloc(0) }; let there = true;

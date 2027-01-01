@@ -1667,5 +1667,6 @@
  "The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.": "헬퍼가 아직 이 기기를 거부합니다. 콘솔의 nx2upload Companion에서 헬퍼 옆의 ‘Restart’를 선택한 다음 다시 시도하세요.",
  "Runs the app's core inside the Android app. Not part of the desktop app.": "Android 앱 안에서 앱의 핵심 부분을 실행합니다. 데스크톱 앱에는 포함되지 않습니다.",
  "The Home page installs and updates it, together with its helper": "홈 페이지에서 헬퍼와 함께 설치하고 업데이트합니다",
- "Show on Home": "홈에서 보기"
+ "Show on Home": "홈에서 보기",
+ "It is a set of files for the whole SD card, with parts outside /switch.": "SD 카드 전체에 쓰이는 파일 모음이며 일부는 /switch 밖에 들어갑니다."
 }

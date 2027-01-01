@@ -90,7 +90,7 @@ let known;
 
 // The rest of the app sends finished texts to the window: errors, and these fields of its state. The window
 // finds their translation by the text (tr() in i18n.tsx).
-const FIELDS = new Set(["error", "note", "reason", "detail", "what", "why", "warning"]);
+const FIELDS = new Set(["blocked", "error", "note", "reason", "detail", "what", "why", "warning"]);
 function sent(name, src, text) {
   const sf = ts.createSourceFile(name, src, ts.ScriptTarget.Latest, true);
   const put = (n) => { if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) { if (looks(n.text) && n.text.includes(" ")) text(n.text, n); } else if (ts.isTemplateExpression(n)) { if (looks(template(n))) text(template(n), n); } else if (ts.isConditionalExpression(n)) { put(n.whenTrue); put(n.whenFalse); } else if (ts.isBinaryExpression(n)) { put(n.left); put(n.right); } else if (ts.isParenthesizedExpression(n)) put(n.expression); };

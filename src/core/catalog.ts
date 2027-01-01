@@ -170,7 +170,7 @@ function parseText(source: string, body: string, out: Array<Offer | null>, links
     const files = urls.filter(isPackage), hashes = [...new Set(line.match(/\b[0-9a-f]{64}\b/gi) ?? [])];
     const projects = urls.filter((u) => !isPackage(u) && !/\.(png|jpe?g|gif|svg|webp)([?#]|$)/i.test(u) && repoOf(u));
     const good = (n: string | undefined): string => (n && n.length > 1 && !/^https?:|^(download|here|link|github|repo|release|source|latest)s?$/i.test(n) ? n.slice(0, 80) : "");
-    const cells = line.includes("](") || line.includes("|") || /^\s*[-*]/.test(line) ? plain(line.replace(/!?\[([^[\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "")).slice(0, 400) : "";
+    const cells = line.includes("](") || line.includes("|") || /^\s*[-*]/.test(line) ? plain(line.replace(/!?\[([^[\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "")).replace(/^(\d+[.)]|-) /, "").slice(0, 400) : "";
     for (const url of files) {
       const own = webUrl(url)!.pathname.split("/").pop()!.replace(PACKAGE, "");
       out.push(offer(source, { id: own, title: good(names.get(url)) || own, description: cells, url, project: files.length === 1 && projects.length === 1 ? projects[0] : undefined, sha: files.length === 1 && hashes.length === 1 ? hashes[0] : null }));
@@ -253,13 +253,19 @@ export const exeName = (o: Offer): string => (o.member ? basenameSd("/" + o.memb
 const BROKEN = /[\p{L}]\?[\p{L}]/u; // in brackets for scripts/android.mjs
 const quality = (o: Offer): number => (o.description.length < 20 || /upload_plan|Official latest|Agreed override|catalog hash|verified by KaiUpdater/i.test(o.description) ? 0 : BROKEN.test(o.description) ? 1 : o.source === "dadadush" || o.source === "mariomasta" ? 3 : 2);
 const plainName = (s: string): string => s.toLowerCase().replace(/\.(nro|nso|zip)$/, "").replace(/[-_ .]*v?\d+(\.\d+)+.*$/, "").replace(/[^\p{L}\p{N}]/gu, "");
+/** A whole SD card (sdout.zip, sdout-ounce.zip): libraries, overlays and settings, not an app. */
+export const CARD = /^sd[-_]?out([^a-z]|$)/i;
+const fileOf = (o: Offer): string => basenameSd(new URL(o.url).pathname);
 const max = (l: Array<number | null>): number | null => l.reduce<number | null>((a, b) => (b !== null && (a === null || b > a) ? b : a), null);
 
 /** Merges by repository address. canon gives the current address of a renamed repository. */
 export function mergeOffers(lists: Offer[][], notes: Map<string, string>, canon: (repo: string) => string): StoreApp[] {
   const repos = new Map<string, Offer[]>();
   for (const o of lists.flat()) { const k = canon(o.repo); repos.set(k, [...(repos.get(k) ?? []), o]); }
-  return [...repos].map(([key, all]): StoreApp => {
+  return [...repos].map(([key, every]): StoreApp => {
+    // Of a project that only has whole SD cards, one stays, for its page. The one for the Switch 2 comes first.
+    const apps = every.filter((o) => !CARD.test(fileOf(o))), whole = !apps.length;
+    const all = whole ? [every.find((o) => /ounce|switch[-_]?2|nx2/i.test(fileOf(o))) ?? every[0]] : apps;
     const perSource = new Map<string, number>();
     for (const o of all) { const k = o.source + o.kind; perSource.set(k, (perSource.get(k) ?? 0) + 1); }
     const several = [...perSource.values()].some((n) => n > 1);
@@ -267,7 +273,7 @@ export function mergeOffers(lists: Offer[][], notes: Map<string, string>, canon:
     // of a repository do names have to tell them apart.
     const groups: Offer[][] = [];
     for (const o of all) {
-      const g = groups.find((x) => (x[0].kind === "plugin") === (o.kind === "plugin") && (!several || x.some((y) => y.url === o.url && y.member === o.member || plainName(exeName(y)) === plainName(exeName(o)) || plainName(y.title) === plainName(o.title))));
+      const g = groups.find((x) => (x[0].kind === "plugin") === (o.kind === "plugin") && (!several || x.some((y) => y.url === o.url && y.member === o.member || plainName(exeName(y)) === plainName(exeName(o)) || plainName(y.title) === plainName(o.title) || y.url !== o.url && plainName(fileOf(y)) === plainName(fileOf(o)))));
       if (g) g.push(o); else groups.push([o]);
     }
     const packages = groups.map((g): StorePackage => {
@@ -280,9 +286,9 @@ export function mergeOffers(lists: Offer[][], notes: Map<string, string>, canon:
     // Some catalogs hold build notes or damaged letters where others have proper text.
     const text = [...all].sort((a, b) => quality(b) - quality(a))[0];
     return {
-      key, link: all[0].link, title: packages.length > 1 ? all[0].link.split("/").pop()! : packages[0].title, author: all.find((o) => o.author)?.author || (key.split("/")[1] ?? ""), description: quality(text) > 0 ? text.description : "",
+      key, link: all[0].link, title: whole || packages.length > 1 ? all[0].link.split("/").pop()! : packages[0].title, author: all.find((o) => o.author)?.author || (key.split("/")[1] ?? ""), description: quality(text) > 0 ? text.description : "",
       category: all.find((o) => o.category !== "Other")?.category ?? "Other", icon: all.find((o) => o.icon)?.icon ?? null, sources: [...new Set(all.map((o) => o.source))],
-      stars: max(all.map((o) => o.stars)), downloads: max(all.map((o) => o.downloads)), published: max(all.map((o) => o.published)), blocked: notes.get(key) ?? null, packages,
+      stars: max(all.map((o) => o.stars)), downloads: max(all.map((o) => o.downloads)), published: max(all.map((o) => o.published)), blocked: notes.get(key) ?? (whole ? "It is a set of files for the whole SD card, with parts outside /switch." : null), packages,
     };
   }).sort((a, b) => a.title.localeCompare(b.title));
 }
