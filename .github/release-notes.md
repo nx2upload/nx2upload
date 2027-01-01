@@ -1,27 +1,6 @@
-## New features
-
-- [DESKTOP] **Files that an app brings along**, such as the kaiHEN plugin of OunceControl, can be installed from Apps. Existing files are never replaced, and the step can be undone.
-- [DESKTOP] **Access for a second device.** If the helper on the console is already paired with another device, choose **Let it in** on the Home page. The other device stays paired.
-- [COMPANION] **Grid view** for Games, Apps and Store. Press the left stick, or tap the button beside the search.
-- [COMPANION] The kaiHEN page shows the installed version and its publisher, and tells you when a newer one is available.
-- [ANDROID] **nx2upload for Android.** Manage the console from a phone or tablet over Wi-Fi, with the same pages as the desktop app. It requires Android 11 or newer on a 64-bit device, and it can update itself.
-
 ## Changes and clean-up
 
-- [DESKTOP] The menu is now grouped: apps, games, backups, files and kaiHEN.
-- [DESKTOP] Captures, Store and Apps load faster after the first visit, because small copies of their pictures are kept on your computer.
-- [DESKTOP] Apps lists the homebrew menu once, as a tag on the app it belongs to. **Change Store link** is now in the details of an app.
-- [DESKTOP] Apps mentions additional files only if they are missing from the SD card.
-- [DESKTOP] The details of a game explain how to move it between the console memory and the SD card.
-- [DESKTOP] In Apps, **Update** is now to the left of **Launch**, so that Launch keeps its place.
-- [COMPANION] kaiHEN and Log are now at the bottom of the menu.
-- [COMPANION] The Store no longer shows the label "Newest list".
-
-## Bug fixes
-
-- [DESKTOP] Installing the helper over FTP no longer locks out devices that are already paired.
-- [DESKTOP] If the helper refuses the connection, the Home page explains how to solve it.
-- [DESKTOP] If the version of the helper cannot be read because of a brief interruption, the app tries again before it offers an update.
+- [ANDROID] Texts say "this device" instead of "this computer".
 
 ## Good to know
 
