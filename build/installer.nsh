@@ -9,6 +9,7 @@
 ; guard NSIS would warn that the functions are unreferenced and, with warnings-as-errors, fail.
 !ifndef BUILD_UNINSTALLER
 
+!include "MUI2.nsh"
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
 !include "WinMessages.nsh"
@@ -31,17 +32,18 @@ Var nx2UsbChoice ; "1" = install the driver, "0" = skip (the default)
 !macroend
 
 Function nx2UsbPageCreate
+  !insertmacro MUI_HEADER_TEXT "Transfer over a USB cable" "Optional — set up a USB driver now, or skip and use Wi-Fi."
   nsDialogs::Create 1018
   Pop $0
   ${If} $0 == error
     Abort
   ${EndIf}
-  ${NSD_CreateLabel} 0 0 100% 120u "Transfer over a USB cable (optional)$\n$\nTo let this computer talk to your console over a USB cable, Setup can:$\n    -  install the WinUSB driver for the console (USB ID 057E:3000)$\n    -  add nx2upload's certificate to this computer's trusted store, so Windows allows that driver$\n$\nThis changes this computer only. Nothing is sent anywhere, and uninstalling nx2upload removes both.$\n$\nWi-Fi transfers need none of this, so you can skip it."
+  ${NSD_CreateLabel} 0 0 100% 92u "To let this computer talk to your console over a USB cable, Setup can install the WinUSB driver for the console (USB ID 057E:3000) and add nx2upload's certificate to this computer's trusted store, so Windows allows that driver.$\n$\nThis changes this computer only. Nothing is sent anywhere, and uninstalling nx2upload removes both.$\n$\nWi-Fi transfers need none of this, so you can skip it."
   Pop $0
-  ${NSD_CreateButton} 0 135u 130u 15u "Skip, use Wi-Fi only"
+  ${NSD_CreateButton} 0u 106u 150u 16u "Skip, use Wi-Fi only"
   Pop $1
   ${NSD_OnClick} $1 nx2UsbSkip
-  ${NSD_CreateButton} 140u 135u 70u 15u "Next"
+  ${NSD_CreateButton} 160u 106u 90u 16u "Next"
   Pop $2
   ${NSD_OnClick} $2 nx2UsbNext
   GetDlgItem $3 $HWNDPARENT 1
