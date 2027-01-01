@@ -26,7 +26,10 @@ sees '="Store"' # an icon at the left, with its name for screen readers
 adb exec-out screencap -p > "$SHOTS/first.png"
 adb logcat -d -s nx2upload | grep "the core is ready"
 # Closed and opened again, the core of the same process goes on
-adb shell input keyevent KEYCODE_HOME; adb shell am start -W -n "$APP/.MainActivity"
+adb shell input keyevent KEYCODE_HOME
+for _ in $(seq 30); do adb shell dumpsys window | grep mCurrentFocus | grep -q "$APP" || break; sleep 1; done # Home takes a moment: opened before that, the app would go away again
+sleep 2
+adb shell am start -W -n "$APP/.MainActivity"
 sees '="Store"'
 if adb logcat -d -s AndroidRuntime DEBUG | grep -E "FATAL|signal"; then echo "FAIL it crashed"; exit 1; fi
 adb exec-out screencap -p > "$SHOTS/again.png"
