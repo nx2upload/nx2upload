@@ -1671,5 +1671,11 @@
  "The save on the console is newer.": "主机上的存档更新。",
  "It was last saved {0}, after this backup was made. Progress since then is replaced.": "它最后保存于 {0}，晚于此备份。此后的进度将被替换。",
  "It was last saved {0}, the one on the SD card {1}.": "它最后保存于 {0}，SD 卡上的存档保存于 {1}。",
- "Looking at the save on the console": "正在查看主机上的存档"
+ "Looking at the save on the console": "正在查看主机上的存档",
+ "Reinstall {0}?": "要重新安装 {0} 吗？",
+ "Replace {0}?": "要替换 {0} 吗？",
+ "Version {0} is downloaded again and replaces the one on the console.": "将重新下载版本 {0}，并替换主机上的版本。",
+ "Version {0} replaces the one on the console.": "版本 {0} 将替换主机上的版本。",
+ "from the Store": "商店中的版本",
+ "Its settings and saves are kept. The present files of the app are not kept.": "其设置和存档会保留。应用当前的文件不会保留。"
 }

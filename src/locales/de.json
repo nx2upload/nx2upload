@@ -1671,5 +1671,11 @@
  "The save on the console is newer.": "Der Spielstand auf der Konsole ist neuer.",
  "It was last saved {0}, after this backup was made. Progress since then is replaced.": "Er wurde zuletzt {0} gespeichert, nach diesem Backup. Der Fortschritt seitdem wird ersetzt.",
  "It was last saved {0}, the one on the SD card {1}.": "Er wurde zuletzt {0} gespeichert, der auf der SD-Karte {1}.",
- "Looking at the save on the console": "Der Spielstand auf der Konsole wird geprüft"
+ "Looking at the save on the console": "Der Spielstand auf der Konsole wird geprüft",
+ "Reinstall {0}?": "{0} neu installieren?",
+ "Replace {0}?": "{0} ersetzen?",
+ "Version {0} is downloaded again and replaces the one on the console.": "Version {0} wird noch einmal geladen und ersetzt die auf der Konsole.",
+ "Version {0} replaces the one on the console.": "Version {0} ersetzt die auf der Konsole.",
+ "from the Store": "aus dem Store",
+ "Its settings and saves are kept. The present files of the app are not kept.": "Einstellungen und Spielstände bleiben. Die jetzigen Dateien der App bleiben nicht erhalten."
 }

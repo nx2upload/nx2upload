@@ -5,7 +5,7 @@
 ## Changes and clean-up
 
 - [DESKTOP] An app's page in the Store has one Install button. Only projects with several programs still list them.
-- [DESKTOP] [COMPANION] The button for an app that is already there says "Reinstall".
+- [DESKTOP] [COMPANION] The button to install something again says "Reinstall". In the Store it asks first.
 - [ANDROID] The menu closes by itself when you choose a page.
 - [ANDROID] Texts say "this device" instead of "this computer".
 

@@ -1671,5 +1671,11 @@
  "The save on the console is newer.": "La partida de la consola es más reciente.",
  "It was last saved {0}, after this backup was made. Progress since then is replaced.": "Se guardó por última vez el {0}, después de hacer esta copia. Se reemplaza el progreso posterior.",
  "It was last saved {0}, the one on the SD card {1}.": "Se guardó por última vez el {0}; la de la tarjeta SD, el {1}.",
- "Looking at the save on the console": "Comprobando la partida de la consola"
+ "Looking at the save on the console": "Comprobando la partida de la consola",
+ "Reinstall {0}?": "¿Reinstalar {0}?",
+ "Replace {0}?": "¿Reemplazar {0}?",
+ "Version {0} is downloaded again and replaces the one on the console.": "La versión {0} se descarga otra vez y reemplaza la de la consola.",
+ "Version {0} replaces the one on the console.": "La versión {0} reemplaza la de la consola.",
+ "from the Store": "de la tienda",
+ "Its settings and saves are kept. The present files of the app are not kept.": "Se conservan sus ajustes y partidas. Los archivos actuales de la aplicación no se conservan."
 }

@@ -1671,5 +1671,11 @@
  "The save on the console is newer.": "콘솔의 저장 데이터가 더 최신입니다.",
  "It was last saved {0}, after this backup was made. Progress since then is replaced.": "마지막 저장은 {0}로, 이 백업보다 나중입니다. 그 이후의 진행 상황은 교체됩니다.",
  "It was last saved {0}, the one on the SD card {1}.": "마지막 저장은 {0}, SD 카드의 저장 데이터는 {1}입니다.",
- "Looking at the save on the console": "콘솔의 저장 데이터를 확인하는 중"
+ "Looking at the save on the console": "콘솔의 저장 데이터를 확인하는 중",
+ "Reinstall {0}?": "{0}을(를) 다시 설치할까요?",
+ "Replace {0}?": "{0}을(를) 교체할까요?",
+ "Version {0} is downloaded again and replaces the one on the console.": "버전 {0}을(를) 다시 다운로드하여 콘솔에 있는 것을 교체합니다.",
+ "Version {0} replaces the one on the console.": "버전 {0}이(가) 콘솔에 있는 것을 교체합니다.",
+ "from the Store": "스토어의 버전",
+ "Its settings and saves are kept. The present files of the app are not kept.": "설정과 저장 데이터는 유지됩니다. 앱의 현재 파일은 남지 않습니다."
 }

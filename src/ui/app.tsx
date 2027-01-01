@@ -724,6 +724,8 @@ function Store({ s, ui, installed, go, reveal }: { s: AppState; ui: Ui; installe
   const sourceName = (id: string): string => sources.find((x) => x.id === id)?.name ?? id;
 
   const install = async (a: Listed, p: StorePackage): Promise<void> => {
+    const m = have.get(p.key), failed = s.installs[p.key]?.phase === "failed", same = m?.state === "current";
+    if (m && m.state !== "update" && !failed && !(await ui.ask({ title: same ? `Reinstall ${m.title}?` : `Replace ${m.title}?`, body: <><p>{same ? `Version ${p.version || m.version} is downloaded again and replaces the one on the console.` : `Version ${p.version || "from the Store"} replaces the one on the console.`}</p><p className="dim small">Its settings and saves are kept. The present files of the app are not kept.</p></>, actions: [{ label: same ? "Reinstall" : "Replace", value: "y", style: "main-action" }] }))) return;
     let ok = false;
     if (p.kind === "plugin") { const c = await clearance(ui, [p.target], "write"); if (c === null) return; ok = c; }
     let unverified = false;

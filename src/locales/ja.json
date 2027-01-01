@@ -1671,5 +1671,11 @@
  "The save on the console is newer.": "本体のセーブデータの方が新しいです。",
  "It was last saved {0}, after this backup was made. Progress since then is replaced.": "最後のセーブは {0} で、このバックアップより後です。それ以降の進行は置き換えられます。",
  "It was last saved {0}, the one on the SD card {1}.": "最後のセーブは {0}、SDカードの方は {1} です。",
- "Looking at the save on the console": "本体のセーブデータを確認しています"
+ "Looking at the save on the console": "本体のセーブデータを確認しています",
+ "Reinstall {0}?": "{0}を再インストールしますか？",
+ "Replace {0}?": "{0}を置き換えますか？",
+ "Version {0} is downloaded again and replaces the one on the console.": "バージョン {0} をもう一度ダウンロードし、本体のものと置き換えます。",
+ "Version {0} replaces the one on the console.": "バージョン {0} が本体のものと置き換わります。",
+ "from the Store": "ストアのもの",
+ "Its settings and saves are kept. The present files of the app are not kept.": "設定とセーブデータは残ります。アプリの現在のファイルは残りません。"
 }
