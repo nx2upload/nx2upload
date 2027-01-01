@@ -1,7 +1,7 @@
 // The first start after 0.1.3: the window works while the system still asks about the user's folders.
 // electron --no-sandbox test/first.mjs, after "npm run build". Everything is in a temporary folder.
 import { tidy } from "./tidy.mjs";
-import { app, BrowserWindow } from "electron"; import dgram from "node:dgram"; import fs from "node:fs"; import { syncBuiltinESMExports } from "node:module"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { pathToFileURL } from "node:url";
+import { app, BrowserWindow } from "electron"; app.commandLine.appendSwitch("mute-audio"); import dgram from "node:dgram"; import fs from "node:fs"; import { syncBuiltinESMExports } from "node:module"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { pathToFileURL } from "node:url";
 process.on("uncaughtException", (e) => { console.log("UNCAUGHT", e.stack); process.exit(1); });
 const U = fs.mkdtempSync(path.join(os.tmpdir(), "nx2first-")), D = path.resolve(import.meta.dirname, ".."), sleep = (n) => new Promise((r) => setTimeout(r, n));
 tidy(U);

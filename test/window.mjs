@@ -1,7 +1,7 @@
 // The app's window against Companion on this computer: dragging on the Files page.
 // xvfb-run electron --no-sandbox test/window.mjs, after "make -C plugin host" and "npm run build". FONT: any .ttf file.
 import { tidy } from "./tidy.mjs";
-import { app, BrowserWindow, ipcMain, shell } from "electron"; import { spawn } from "node:child_process"; import dgram from "node:dgram"; import fs from "node:fs"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
+import { app, BrowserWindow, ipcMain, shell } from "electron"; app.commandLine.appendSwitch("mute-audio"); import { spawn } from "node:child_process"; import dgram from "node:dgram"; import fs from "node:fs"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 process.on("uncaughtException", (e) => { console.log("UNCAUGHT", e.stack); process.exit(1); });
 const D = fileURLToPath(new URL("../", import.meta.url)), U = fs.mkdtempSync(path.join(os.tmpdir(), "nx2window-")), R = U + "/card", HP = 28290, UP = 28762;
 tidy(U);

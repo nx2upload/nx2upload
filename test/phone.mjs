@@ -1,7 +1,7 @@
 // The Android app's core and page on this computer, in a window as large as a phone.
 // electron --no-sandbox test/phone.mjs, after "make -C plugin host", "npm run build" and "node scripts/android.mjs".
 import { tidy } from "./tidy.mjs";
-import { app, BrowserWindow, session } from "electron"; import { spawn } from "node:child_process"; import fs from "node:fs"; import http from "node:http"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { fileURLToPath } from "node:url";
+import { app, BrowserWindow, session } from "electron"; app.commandLine.appendSwitch("mute-audio"); import { spawn } from "node:child_process"; import fs from "node:fs"; import http from "node:http"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { fileURLToPath } from "node:url";
 process.on("uncaughtException", (e) => { console.log("UNCAUGHT", e.stack); process.exit(1); });
 const D = fileURLToPath(new URL("../", import.meta.url)), U = fs.mkdtempSync(path.join(os.tmpdir(), "nx2phone-")), R = U + "/card", KEY = "k".repeat(64), TOKEN = "5".repeat(64), NODE = process.env.NODE ?? "node", kids = [];
 tidy(U);
