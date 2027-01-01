@@ -1665,5 +1665,7 @@
  "Restart the helper on the console": "Starte den Helfer auf der Konsole neu",
  "The helper runs, but still uses an older access token and refuses this device. In nx2upload Companion on the console, choose Restart next to the helper. Then try again here.": "Der Helfer läuft, verwendet aber noch ein älteres Zugangstoken und lehnt dieses Gerät ab. Wähle in nx2upload Companion auf der Konsole neben dem Helfer „Restart“. Versuche es dann hier noch einmal.",
  "The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.": "Der Helfer lehnt dieses Gerät weiterhin ab. Wähle in nx2upload Companion auf der Konsole neben dem Helfer „Restart“ und versuche es dann noch einmal.",
- "Runs the app's core inside the Android app. Not part of the desktop app.": "Führt den Kern der App in der Android-App aus. Nicht Teil der Desktop-App."
+ "Runs the app's core inside the Android app. Not part of the desktop app.": "Führt den Kern der App in der Android-App aus. Nicht Teil der Desktop-App.",
+ "The Home page installs and updates it, together with its helper": "Die Startseite installiert und aktualisiert es, zusammen mit seinem Helfer",
+ "Show on Home": "Auf Start zeigen"
 }

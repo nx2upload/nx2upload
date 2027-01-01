@@ -32,13 +32,14 @@ export interface InstallState { phase: "downloading" | "checking" | "sending" | 
 interface Rec { title: string; version: string; sha256: string; exe: string; files: string[]; installedAt: number; source: string; /** Archive files outside /switch, which are left out. */ skipped: string[] }
 interface Pending { key: string; host: string; group: string; stage: string; rec: Rec; left: string[] }
 export interface Installed {
-  key: string | null; title: string; path: string; size: number; version: string; tracked: boolean; files: number;
+  key: string | null; title: string; path: string; size: number; version: string; tracked: boolean; files: number; /** nx2upload Companion itself: Home installs and updates it, with its helper. */ own?: boolean;
   switch2: boolean | null; plugin: boolean; /** likely: the title fits a store app, but the file is not where that app installs. copy: the app is on the card twice. */
   state: "current" | "newer" | "update" | "unknown" | "unlisted" | "likely" | "copy"; /** The store cannot install this app: its project page says how. */ manual: boolean; /** Name of the store app that it belongs to. */ store: string | null; latest: string | null; skipped: string[];
 }
 export interface Listed extends StoreApp { popularity: Popularity }
 export interface Storefront { apps: Listed[]; /** Linked projects that GitHub has not been asked about. */ unread: number; waitUntil: number | null }
 /** nx2upload's own files on the card. They come and go with nx2upload itself, never through the store. */
+export const OWN = "/switch/nx2upload/nx2upload.nro";
 export const ownPack = (p: string): boolean => /^\/switch\/nx2upload\/nx2(upload|-game)\.nro$/i.test(p);
 type Status = Pick<SourceState, "count" | "links" | "error" | "fetchedAt">;
 interface Copy { at: number; url: string; body: string; extra?: string }
@@ -637,7 +638,7 @@ export class Homebrew {
    * has no catalogs: it looks for updates of what is in this list.
    */
   async linkSure(t: Transport, l: Installed[]): Promise<void> {
-    const sure = l.filter((a) => !a.tracked && !a.plugin && a.key && a.switch2 && !a.manual && ["update", "current", "newer"].includes(a.state));
+    const sure = l.filter((a) => !a.own && !a.tracked && !a.plugin && a.key && a.switch2 && !a.manual && ["update", "current", "newer"].includes(a.state));
     if (!sure.length) return;
     await this.adopt(t, sure.map((a) => ({ path: a.path, key: a.key! })));
     for (const a of sure) a.tracked = true;
@@ -685,6 +686,11 @@ export class Homebrew {
       const copy = !!hit && taken.has(hit.key), app = copy ? undefined : hit;
       if (app) taken.add(app.key);
       out.push({ key: app?.key ?? null, title: m?.title || basenameSd(n.path).replace(/\.nro$/i, ""), path: n.path, size: n.size, version: m?.version ?? "", tracked: false, files: 1, switch2: m?.switch2 ?? null, plugin: false, state: copy ? "copy" : app && !sure ? "likely" : state(app, m?.version ?? "", !!app?.exeSize && app.exeSize === n.size), store: hit?.title ?? null, latest: app?.version ?? null, manual: manual(app), skipped: [] });
+    }
+    const own = await t.stat(OWN);
+    if (own.type === EntryType.File) {
+      const m = await this.d.meta(t, OWN, own.size).catch(() => null), app = this.packages.find((a) => a.target.toLowerCase() === OWN);
+      out.push({ key: app?.key ?? null, title: m?.title || "nx2upload Companion", path: OWN, size: own.size, version: m?.version ?? "", tracked: false, files: 1, own: true, switch2: true, plugin: false, state: "current", store: app?.title ?? null, latest: app?.version ?? null, manual: false, skipped: [] });
     }
     for (const p of (await listPlugins(t)).plugins) {
       const path = `/kaihen/plugins/${p.name}/${p.name}.nso`;

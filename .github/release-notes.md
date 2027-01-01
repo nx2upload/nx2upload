@@ -3,6 +3,10 @@
 - [ANDROID] The menu closes by itself when you choose a page.
 - [ANDROID] Texts say "this device" instead of "this computer".
 
+## Bug fixes
+
+- [DESKTOP] The Store shows nx2upload Companion as installed, and its button leads to the Home page.
+
 ## Good to know
 
 - **Before you start:** back up your saves, do not update the console, and keep in mind that going online with homebrew can get it banned.

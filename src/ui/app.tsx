@@ -692,7 +692,7 @@ function AppNotes({ a, m, ui, close }: { a: Listed; m: Installed; ui: Ui; close(
     <footer><button className="btn" onClick={() => open(a.key.startsWith("github.com/") ? `https://${a.key}/releases` : a.link)}><Icon n="external" />{a.key.startsWith("github.com/") ? "Open on GitHub" : "Open project page"}</button><button className="btn" onClick={close}>Close</button></footer></Modal>;
 }
 /** Apps in the menu is this page with Installed chosen. */
-function Store({ s, ui, installed, go, reveal }: { s: AppState; ui: Ui; installed: boolean; /** To Apps, or to the Store. */ go(p: "library" | "store"): void; reveal(p: string): void }) {
+function Store({ s, ui, installed, go, reveal }: { s: AppState; ui: Ui; installed: boolean; /** To Apps, or to the Store. */ go(p: "library" | "store" | "home"): void; reveal(p: string): void }) {
   const [late, setLate] = useState(false), filter = installed ? "installed" : late ? "updates" : "all", only = filter !== "all"; // only: what is on the console, instead of the whole store
   const [trash, setTrash] = useState(false), [again, setAgain] = useState(0);
   const hop = useRef(false); // the search stays when a filter leads to the other page, but not when the menu does
@@ -732,6 +732,7 @@ function Store({ s, ui, installed, go, reveal }: { s: AppState; ui: Ui; installe
   };
   const action = (a: Listed, p: StorePackage): ReactNode => {
     const i = s.installs[p.key], m = have.get(p.key);
+    if (p.target.toLowerCase() === "/switch/nx2upload/nx2upload.nro" && !(i && i.phase !== "failed")) return <button className={`btn ${m ? "" : "tint"}`} disabled={!on} title={on ? "The Home page installs and updates it, together with its helper" : "Connect to a console first"} onClick={() => go("home")}>{m ? "Show on Home" : "Install"}</button>;
     if (i && i.phase !== "failed") return <><span className="dim small num">{i.phase === "downloading" ? (i.total ? `Downloading ${Math.floor((i.done / i.total) * 100)}%` : "Downloading…") : i.phase === "checking" ? "Checking…" : "Sending…"}</span><button className="btn" onClick={() => void ui.run(() => call("storeCancel", p.key))}>Cancel</button></>;
     if (a.blocked) return <><button className="btn" title={`The store cannot install this app: ${a.blocked} Its page says how.`} onClick={() => void ui.run(() => call("openLink", a.link))}><Icon n="external" />Project page</button></>;
     const label = i ? "Try again" : !m ? "Install" : m.state === "update" ? "Update" : m.state === "unknown" ? `Replace with ${p.version || "the listed version"}` : m.state === "newer" ? `Go back to ${p.version}` : "Install again";

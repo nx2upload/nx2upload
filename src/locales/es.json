@@ -1652,9 +1652,9 @@
  "Android asks whether to update. Open nx2upload again afterwards.": "Android pregunta si quieres actualizar. Después vuelve a abrir nx2upload.",
  "Hide the names": "Ocultar los nombres",
  "Show the names": "Mostrar los nombres",
- "Let this device use the helper": "Permitir que este dispositivo use el ayudante",
- "The helper runs on the console and knows another device. This one takes the same access token from the SD card. The other device stays connected.": "El ayudante funciona en la consola y conoce otro dispositivo. Este toma el mismo token de acceso de la tarjeta SD. El otro dispositivo sigue conectado.",
- "Connected to the helper": "Conectado al ayudante",
+ "Let this device use the helper": "Permitir que este dispositivo use el asistente",
+ "The helper runs on the console and knows another device. This one takes the same access token from the SD card. The other device stays connected.": "El asistente funciona en la consola y conoce otro dispositivo. Este toma el mismo token de acceso de la tarjeta SD. El otro dispositivo sigue conectado.",
+ "Connected to the helper": "Conectado al asistente",
  "Let it in": "Permitir",
  "Enter the password": "Introducir la contraseña",
  "It does not answer yet. It must be awake, with airplane mode off, and on the same network as this phone. This app connects as soon as it answers.": "Aún no responde. Debe estar encendida, sin modo avión y en la misma red que este teléfono. La aplicación se conecta en cuanto responda.",
@@ -1662,8 +1662,10 @@
  "You do this once, and kaiHEN is all it needs. Choose one way:": "Esto se hace una vez y solo necesita kaiHEN. Elige una forma:",
  "Open nx2upload Companion from the homebrew menu. That starts it. From then on it starts with kaiHEN.": "Abre nx2upload Companion desde el menú homebrew. Eso lo inicia. A partir de entonces se inicia con kaiHEN.",
  "This connection cannot read the access token. Open an FTP app on the console and try again.": "Esta conexión no puede leer el token de acceso. Abre una aplicación FTP en la consola e inténtalo de nuevo.",
- "Restart the helper on the console": "Reinicia el ayudante en la consola",
- "The helper runs, but still uses an older access token and refuses this device. In nx2upload Companion on the console, choose Restart next to the helper. Then try again here.": "El ayudante funciona, pero aún usa un token de acceso anterior y rechaza este dispositivo. En nx2upload Companion, en la consola, elige «Restart» junto al ayudante. Después, inténtalo de nuevo aquí.",
- "The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.": "El ayudante sigue rechazando este dispositivo. En nx2upload Companion, en la consola, elige «Restart» junto al ayudante e inténtalo de nuevo.",
- "Runs the app's core inside the Android app. Not part of the desktop app.": "Ejecuta el núcleo de la app dentro de la app para Android. No forma parte de la app de escritorio."
+ "Restart the helper on the console": "Reinicia el asistente en la consola",
+ "The helper runs, but still uses an older access token and refuses this device. In nx2upload Companion on the console, choose Restart next to the helper. Then try again here.": "El asistente funciona, pero aún usa un token de acceso anterior y rechaza este dispositivo. En nx2upload Companion, en la consola, elige «Restart» junto al asistente. Después, inténtalo de nuevo aquí.",
+ "The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.": "El asistente sigue rechazando este dispositivo. En nx2upload Companion, en la consola, elige «Restart» junto al asistente e inténtalo de nuevo.",
+ "Runs the app's core inside the Android app. Not part of the desktop app.": "Ejecuta el núcleo de la app dentro de la app para Android. No forma parte de la app de escritorio.",
+ "The Home page installs and updates it, together with its helper": "La página Inicio lo instala y actualiza, junto con su asistente",
+ "Show on Home": "Ver en Inicio"
 }
