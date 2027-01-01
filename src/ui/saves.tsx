@@ -12,6 +12,11 @@ const HEADS: Head[] = [{ label: "Origin", by: "origin" }, { label: "Saves", by: 
 const who = (g: GameSave): string => (g.type === 3 ? "All users" : g.user || "Unknown user");
 const slot = (c: FlowSave): string => c.user || (c.origin === "BreRun" ? `Slot ${c.path.slice(-1)}` : "Unknown user");
 const at = (s: number | undefined): string => (s ? when(s * 1000) : "");
+/** A restore would take away progress: the console's save is from after the other one. A minute apart is the same, as two clocks differ. */
+export function Newer({ saved, than, backup = true }: { saved: number | null | undefined; than: number | undefined; backup?: boolean }) {
+  if (!saved || !than || saved * 1000 <= than + 60_000) return null;
+  return <div className="note" role="alert"><b>The save on the console is newer.</b> {backup ? `It was last saved ${when(saved * 1000)}, after this backup was made. Progress since then is replaced.` : `It was last saved ${when(saved * 1000)}, the one on the SD card ${when(than)}.`}</div>;
+}
 function byGame({ home, card }: Lists): Game[] {
   const out = new Map<string, Game>();
   for (const s of [...home, ...card]) {
@@ -44,8 +49,8 @@ export function SavesPage({ s, ui }: { s: AppState; ui: Ui }) {
     if (bad.length) await ui.ask({ title: `${good} of ${good + bad.length} saves are backed up`, body: <ul className="steps">{bad.map((b, i) => <li key={i}>{b}</li>)}</ul>, actions: [{ label: "OK", value: "y" }] }); else ui.say(good === 1 ? "The save is backed up" : `${good} saves are backed up`);
     void load();
   };
-  const restore = async (g: GameSave, file: string, name: string): Promise<void> => {
-    if (!(await ui.ask({ title: `Replace the save of ${g.title}?`, body: <><p>{g.user ? `${g.user}'s save` : "The shared save"} on the console is replaced with {name}. Close the game first.</p><p className="dim small">The present save is copied first. Undo restore brings it back.</p></>, actions: [{ label: "Replace the save", value: "y", style: "danger" }] }))) return;
+  const restore = async (g: GameSave, file: string, name: string, made?: number): Promise<void> => {
+    if (!(await ui.ask({ title: `Replace the save of ${g.title}?`, body: <><Newer saved={g.empty ? 0 : g.saved} than={made} /><p>{g.user ? `${g.user}'s save` : "The shared save"} on the console is replaced with {name}. Close the game first.</p><p className="dim small">The present save is copied first. Undo restore brings it back.</p></>, actions: [{ label: "Replace the save", value: "y", style: "danger" }] }))) return;
     await work(`Restoring ${g.title}`, () => call("saveRestore", g.id, file), "The save was restored");
   };
   const undo = async (g: GameSave): Promise<void> => { if (await ui.ask({ title: `Undo the last change to ${g.title}?`, body: "The save becomes what it was before the last restore, copy or delete. Progress made since then is lost.", actions: [{ label: "Undo restore", value: "y", style: "danger" }] })) await work(`Restoring ${g.title}`, () => call("saveUndo", g.id), "The earlier save is back"); };
@@ -56,7 +61,7 @@ export function SavesPage({ s, ui }: { s: AppState; ui: Ui }) {
   };
   const home = async (c: FlowSave, to: GameSave[]): Promise<void> => {
     if (!to.length) { await ui.ask({ title: "HOME has no save of this game", body: "Start the game once from the HOME Menu, so that the console makes one. Then copy yours.", actions: [{ label: "OK", value: "y" }] }); return; }
-    const r = await ui.ask({ title: "Copy it to HOME?", body: <><p>It replaces the console's own save of {to.length === 1 ? who(to[0]) : "the user you choose"}. Close the game first.</p><p className="dim small">The present one is copied first. Undo restore brings it back.</p></>, actions: to.map((g) => ({ label: to.length === 1 ? "Replace the save" : who(g), value: g.id, style: "danger" as const })) });
+    const r = await ui.ask({ title: "Copy it to HOME?", body: <>{to.length === 1 && <Newer backup={false} saved={to[0].empty ? 0 : to[0].saved} than={c.saved * 1000} />}<p>It replaces the console's own save of {to.length === 1 ? who(to[0]) : "the user you choose"}. Close the game first.</p><p className="dim small">The present one is copied first. Undo restore brings it back.</p></>, actions: to.map((g) => ({ label: to.length === 1 ? "Replace the save" : who(g), value: g.id, style: "danger" as const })) });
     if (r) await work(`Copying the save of ${c.title} to HOME`, () => call("cardSaveHome", c.path, r.value), "The save is on HOME now");
   };
   const last = (g: Game): number => g.backups[0]?.created ?? 0, games = byGame(list ?? { home: [], card: [] }), count = (g: Game): number => g.home.length + g.card.length;
@@ -85,7 +90,7 @@ export function SavesPage({ s, ui }: { s: AppState; ui: Ui }) {
           {!(card && x.origin === "BreRun") && <button className="btn" disabled={!!busy || (!card && x.fixed)} onClick={() => void drop(x)}>Delete</button>}</div></td></tr>; })}</tbody></table></div>
       <footer><button className="btn" onClick={() => setGame(null)}>Close</button></footer></Modal>}
     {from && <Modal wide label="Restore a save" onClose={() => setOpen(null)}><h1>Restore {from.title}</h1><p className="dim">Choose what replaces {from.type === 3 ? "the save that all users share" : `${from.user || "this user"}'s save`}. You are asked once more before anything changes.</p>
-      {from.backups.length > 0 && <div className="rows" style={{ maxHeight: "50vh", overflow: "auto" }}>{from.backups.map((b: SaveBackup) => <div className="row" key={b.file}><div className="grow"><b>{when(b.created)}</b><p className="dim small cut" title={b.name}>{b.name}, {size(b.bytes)}</p></div><button className="btn" onClick={() => { setOpen(null); void restore(from, b.file, `the backup from ${when(b.created)}`); }}>Restore</button></div>)}</div>}
+      {from.backups.length > 0 && <div className="rows" style={{ maxHeight: "50vh", overflow: "auto" }}>{from.backups.map((b: SaveBackup) => <div className="row" key={b.file}><div className="grow"><b>{when(b.created)}</b><p className="dim small cut" title={b.name}>{b.name}, {size(b.bytes)}</p></div><button className="btn" onClick={() => { setOpen(null); void restore(from, b.file, `the backup from ${when(b.created)}`, b.created); }}>Restore</button></div>)}</div>}
       <p className="dim small">{from.backups.length ? "" : "There is no backup of it yet. "}A ZIP with the files of the save works too, also from another console.</p>
       <footer><button className="btn" onClick={() => setOpen(null)}>Cancel</button><button className="btn" onClick={async () => { const g = from, [f] = (await ui.run(() => call("pick", "files"))) ?? []; if (f) { setOpen(null); await restore(g, f, f.split(/[\\/]/).pop()!); } }}>Choose a file</button></footer></Modal>}</>;
 }

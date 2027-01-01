@@ -1668,5 +1668,9 @@
  "Runs the app's core inside the Android app. Not part of the desktop app.": "Führt den Kern der App in der Android-App aus. Nicht Teil der Desktop-App.",
  "The Home page installs and updates it, together with its helper": "Die Startseite installiert und aktualisiert es, zusammen mit seinem Helfer",
  "Show on Home": "Auf Start zeigen",
- "It is a set of files for the whole SD card, with parts outside /switch.": "Es ist ein Satz von Dateien für die ganze SD-Karte, mit Teilen außerhalb von /switch."
+ "It is a set of files for the whole SD card, with parts outside /switch.": "Es ist ein Satz von Dateien für die ganze SD-Karte, mit Teilen außerhalb von /switch.",
+ "The save on the console is newer.": "Der Spielstand auf der Konsole ist neuer.",
+ "It was last saved {0}, after this backup was made. Progress since then is replaced.": "Er wurde zuletzt {0} gespeichert, nach diesem Backup. Der Fortschritt seitdem wird ersetzt.",
+ "It was last saved {0}, the one on the SD card {1}.": "Er wurde zuletzt {0} gespeichert, der auf der SD-Karte {1}.",
+ "Looking at the save on the console": "Der Spielstand auf der Konsole wird geprüft"
 }

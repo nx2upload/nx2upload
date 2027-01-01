@@ -1668,5 +1668,9 @@
  "Runs the app's core inside the Android app. Not part of the desktop app.": "Androidアプリの中でアプリの中核部分を動かします。デスクトップアプリには含まれません。",
  "The Home page installs and updates it, together with its helper": "ホームページから、ヘルパーと一緒にインストール・更新します",
  "Show on Home": "ホームで表示",
- "It is a set of files for the whole SD card, with parts outside /switch.": "SDカード全体用のファイル一式で、/switch の外に入る部分があります。"
+ "It is a set of files for the whole SD card, with parts outside /switch.": "SDカード全体用のファイル一式で、/switch の外に入る部分があります。",
+ "The save on the console is newer.": "本体のセーブデータの方が新しいです。",
+ "It was last saved {0}, after this backup was made. Progress since then is replaced.": "最後のセーブは {0} で、このバックアップより後です。それ以降の進行は置き換えられます。",
+ "It was last saved {0}, the one on the SD card {1}.": "最後のセーブは {0}、SDカードの方は {1} です。",
+ "Looking at the save on the console": "本体のセーブデータを確認しています"
 }

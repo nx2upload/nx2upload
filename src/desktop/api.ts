@@ -260,6 +260,8 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
   const sweep = (): void => { for (const [g, d] of unpacked) if (!queue.jobs.some((j) => j.group === g && !["done", "skipped"].includes(j.state))) { unpacked.delete(g); void rm(d, { recursive: true, force: true }); } };
   let savesAt = 0;
   let copies: AppState["autoSaves"] = null, copying: Promise<AutoSaves | null> | null = null;
+  /** The saves on the console that a backup belongs to. */
+  const ofItem = (l: GameSave[], item: { app?: string; user?: string }): GameSave[] => l.filter((s) => s.app.toLowerCase() === item.app && (!item.user || safeLocalName(s.user || "shared").toLowerCase() === item.user.toLowerCase()));
   const seenSaves = new JsonStore<SeenSaves>(shell.dataDir, "saves.json", {});
   const saves = async (force: boolean): Promise<AutoSaves | null> => {
     if (copying) return copying;
@@ -1183,6 +1185,13 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     backupStart: async (ids: unknown) => backup.startBackup(queue, await tx(), need().profile.host, settings.backupDir, strs(ids, "choice")),
     backups: async () => { await ready; return backup.listBackups(settings.backupDir); },
     backupItems: async () => { await ready; const l = await backup.listItems(settings.backupDir); hide(l.flatMap((i) => (i.user ? [i.user] : [])), "<user>"); return l; },
+    /** When the save that a backup would replace was last saved, in seconds. null: nothing that could be lost, or not known. */
+    backupItemSaved: async (key: unknown, id: unknown): Promise<number | null> => {
+      const { item } = await backup.pickVersion(settings.backupDir, str(key, "item"), str(id, "version"));
+      if (item.kind !== "save" || need().kind !== "nx2d") return null;
+      const t = await need().installer("saves");
+      try { const mine = ofItem(withContent(await gameSaves(t, savesRoot(settings.backupDir)), [], seenSaves.load()).home, item); return mine.length === 1 && !mine[0].empty ? mine[0].saved || null : null; } finally { await t.close(); }
+    },
     /** One version of one thing. "sent": its files are in the transfers now. */
     backupItemRestore: async (key: unknown, id: unknown): Promise<"sent" | "done"> => {
       const { item, version } = await backup.pickVersion(settings.backupDir, str(key, "item"), str(id, "version")), host = need().profile.host;
@@ -1193,8 +1202,7 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       if (item.kind !== "save") { await backup.restoreItem(queue, await tx(), host, settings.backupDir, item, version.id, (why) => { restoreError = why; log("restore stopped", { why }); changed(); }); return "sent"; }
       const t = await need().installer("saves");
       try {
-        const there = (await gameSaves(t, savesRoot(settings.backupDir))).filter((s) => s.app.toLowerCase() === item.app);
-        const mine = item.user ? there.filter((s) => safeLocalName(s.user || "shared").toLowerCase() === item.user!.toLowerCase()) : there;
+        const mine = ofItem(await gameSaves(t, savesRoot(settings.backupDir)), item);
         if (!mine.length && /(nx2-flow|brerun)( \d+)?$/i.test(item.user ?? "")) throw new Error("This save comes from the SD card. On the Saves page, open the game and choose Restore next to a save on HOME to put it there.");
         if (!mine.length) throw new Error(`${item.title} has no save${item.user && item.user !== "shared" ? " of this user" : ""} on the console. Start the game once, then try again.`);
         if (mine.length > 1) throw new Error("It is not clear whose save this is. Restore it on the Saves page.");

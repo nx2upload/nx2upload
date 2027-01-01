@@ -126,11 +126,14 @@ async function nameOnDisk(root: string, app: string): Promise<string> {
   for (const d of await readdir(root).catch(() => [] as string[])) { const m = /^(.+) \[([0-9a-f]{16})\]$/i.exec(d); if (m && m[2].toLowerCase() === app.toLowerCase() && !/^Game [0-9a-f]{16}$/i.test(m[1])) return m[1]; }
   return "";
 }
+const STAMP = /^(\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\.(\d\d) /;
+/** When a backup was made. Its name says it: the file's own date changes when the folder is copied. */
+export const madeAt = (name: string, mtime: number): number => { const x = STAMP.exec(name); return x ? new Date(+x[1], +x[2] - 1, +x[3], +x[4], +x[5], +x[6]).getTime() : mtime; };
 async function backupsOf(root: string, app: string): Promise<SaveBackup[]> {
   const out: SaveBackup[] = [];
   for (const d of await readdir(root).catch(() => [] as string[])) {
     if (!d.toLowerCase().endsWith(`[${app}]`)) continue;
-    for (const f of await readdir(join(root, d))) if (/\.zip$/i.test(f)) { const s = await stat(join(root, d, f)); out.push({ file: join(root, d, f), name: f.replace(/\.zip$/i, ""), created: s.mtimeMs, bytes: s.size }); }
+    for (const f of await readdir(join(root, d))) if (/\.zip$/i.test(f)) { const s = await stat(join(root, d, f)); out.push({ file: join(root, d, f), name: f.replace(/\.zip$/i, ""), created: madeAt(f, s.mtimeMs), bytes: s.size }); }
   }
   return out.sort((a, b) => b.created - a.created);
 }

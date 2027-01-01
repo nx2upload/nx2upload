@@ -4,7 +4,7 @@ import type { AppState } from "../desktop/api.js";
 import type { BackupInfo, BackupItem, ItemKind, ItemVersion } from "../core/backup.js";
 import type { StorePackage } from "../core/catalog.js";
 import type { CardDump, DumpShelf, LiveDump } from "../core/dumps.js";
-import { MoveDialog, SavesPage } from "./saves.js";
+import { MoveDialog, Newer, SavesPage } from "./saves.js";
 import { HomeGames } from "./homegames.js";
 import { Head, Item, Shelf, ShelfBar, sorted, SortHead, useOrder } from "./shelf.js";
 import type { InstallFile } from "../desktop/api.js";
@@ -1071,7 +1071,9 @@ function Backups({ s, ui }: { s: AppState; ui: Ui }) {
   const kinds = (Object.keys(KINDS) as ItemKind[]).filter((k) => items?.some((i) => i.kind === k)), from = items?.find((i) => i.key === open);
   const shown = sorted((items ?? []).filter((i) => (kind === "all" || i.kind === kind) && `${i.title} ${i.user ?? ""} ${KINDS[i.kind]}`.toLowerCase().includes(q.toLowerCase())), order, (i, by) => (by === "kind" ? KINDS[i.kind] : by === "versions" ? i.versions.length : by === "size" ? i.versions[0].bytes : by === "newest" ? i.versions[0].created : i.title), (a, b) => a.title.localeCompare(b.title) || a.key.localeCompare(b.key));
   const restore = async (i: BackupItem, v: ItemVersion): Promise<void> => {
-    const body = i.kind === "save" ? <><p>The save on the console is replaced with this version. Close the game first.</p><p className="dim small">The present save is copied first. Undo restore on the Saves page brings it back.</p></>
+    let saved: number | null = null;
+    if (i.kind === "save" && s.status) { setBusy("Looking at the save on the console"); saved = await call("backupItemSaved", i.key, v.id).catch(() => null); setBusy(""); }
+    const body = i.kind === "save" ? <><Newer saved={saved} than={v.created} /><p>The save on the console is replaced with this version. Close the game first.</p><p className="dim small">The present save is copied first. Undo restore on the Saves page brings it back.</p></>
       : <><p>{files(v.files)} {v.files === 1 ? "goes" : "go"} back to {i.path} on the SD card and {v.files === 1 ? "replaces" : "replace"} what is there now. Other files in that folder stay.</p><p className="dim small">What is there now is copied first, and appears here as a version of its own.</p></>;
     if (!(await ui.ask({ title: `Restore ${i.title} from ${when(v.created)}?`, body, actions: [{ label: "Restore", value: "y", style: "danger" }] }))) return;
     setOpen(null);

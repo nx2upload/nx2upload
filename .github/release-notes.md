@@ -1,3 +1,7 @@
+## New features
+
+- [DESKTOP] Restoring a save warns you when the save on the console is newer than the backup.
+
 ## Changes and clean-up
 
 - [DESKTOP] An app's page in the Store has one Install button. Only projects with several programs still list them.

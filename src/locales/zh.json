@@ -1668,5 +1668,9 @@
  "Runs the app's core inside the Android app. Not part of the desktop app.": "在 Android 应用内运行本应用的核心。不包含在桌面应用中。",
  "The Home page installs and updates it, together with its helper": "在主页上与其助手一起安装和更新",
  "Show on Home": "在主页中显示",
- "It is a set of files for the whole SD card, with parts outside /switch.": "这是用于整张 SD 卡的一组文件，其中一部分位于 /switch 之外。"
+ "It is a set of files for the whole SD card, with parts outside /switch.": "这是用于整张 SD 卡的一组文件，其中一部分位于 /switch 之外。",
+ "The save on the console is newer.": "主机上的存档更新。",
+ "It was last saved {0}, after this backup was made. Progress since then is replaced.": "它最后保存于 {0}，晚于此备份。此后的进度将被替换。",
+ "It was last saved {0}, the one on the SD card {1}.": "它最后保存于 {0}，SD 卡上的存档保存于 {1}。",
+ "Looking at the save on the console": "正在查看主机上的存档"
 }
