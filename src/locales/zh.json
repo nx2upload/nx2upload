@@ -1664,5 +1664,6 @@
  "This connection cannot read the access token. Open an FTP app on the console and try again.": "此连接无法读取访问令牌。请在主机上打开 FTP 应用，然后重试。",
  "Restart the helper on the console": "请在主机上重启助手",
  "The helper runs, but still uses an older access token and refuses this device. In nx2upload Companion on the console, choose Restart next to the helper. Then try again here.": "助手正在运行，但仍在使用旧的访问令牌，因此拒绝了此设备。请在主机的 nx2upload Companion 中选择助手旁的“Restart”，然后在此重试。",
- "The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.": "助手仍然拒绝此设备。请在主机的 nx2upload Companion 中选择助手旁的“Restart”，然后重试。"
+ "The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.": "助手仍然拒绝此设备。请在主机的 nx2upload Companion 中选择助手旁的“Restart”，然后重试。",
+ "Runs the app's core inside the Android app. Not part of the desktop app.": "在 Android 应用内运行本应用的核心。不包含在桌面应用中。"
 }

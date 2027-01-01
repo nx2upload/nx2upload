@@ -25,6 +25,7 @@ export const CREDITS: Credit[] = [
   { name: "switch-cheats-db", by: "HamletDuFromage and the authors of the cheats", repo: "HamletDuFromage/switch-cheats-db", license: null, use: "data", what: "The cheats themselves.", tracked: null },
   { name: "kaiHEN", by: "ouncebrew, SeanHeuc and contributors", repo: "ouncebrew/kaihen", license: "GPL-2.0", use: "format", what: "The system that all of this runs on. Releases are downloaded when you choose one.", tracked: null },
   { name: "stb_truetype", by: "Sean Barrett", repo: "nothings/stb", license: "MIT", use: "code", what: "Draws the text of the app on the console. Public domain, or MIT.", tracked: null },
+  { name: "Node.js for Mobile", by: "the nodejs-mobile and Node.js contributors", repo: "nodejs-mobile/nodejs-mobile", license: "MIT", use: "bundled", what: "Runs the app's core inside the Android app. Not part of the desktop app.", tracked: null },
   { name: "libkaihen", by: "kaiHEN contributors", repo: "SeanHeuc/kaihen", license: "ISC", use: "code", what: "Starts the helper as a kaiHEN plugin and answers kaiHEN's requests to it. Its files are compiled unchanged.",
     tracked: null },
   { name: "libounce", by: "ouncebrew, and the authors of libnx", repo: "ouncebrew/libounce", license: "ISC", use: "code", what: "The system library inside the helper. It comes from the ounce devkit when the helper is built.", tracked: null },

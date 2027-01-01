@@ -1664,5 +1664,6 @@
  "This connection cannot read the access token. Open an FTP app on the console and try again.": "Esta conexión no puede leer el token de acceso. Abre una aplicación FTP en la consola e inténtalo de nuevo.",
  "Restart the helper on the console": "Reinicia el ayudante en la consola",
  "The helper runs, but still uses an older access token and refuses this device. In nx2upload Companion on the console, choose Restart next to the helper. Then try again here.": "El ayudante funciona, pero aún usa un token de acceso anterior y rechaza este dispositivo. En nx2upload Companion, en la consola, elige «Restart» junto al ayudante. Después, inténtalo de nuevo aquí.",
- "The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.": "El ayudante sigue rechazando este dispositivo. En nx2upload Companion, en la consola, elige «Restart» junto al ayudante e inténtalo de nuevo."
+ "The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.": "El ayudante sigue rechazando este dispositivo. En nx2upload Companion, en la consola, elige «Restart» junto al ayudante e inténtalo de nuevo.",
+ "Runs the app's core inside the Android app. Not part of the desktop app.": "Ejecuta el núcleo de la app dentro de la app para Android. No forma parte de la app de escritorio."
 }

@@ -1664,5 +1664,6 @@
  "This connection cannot read the access token. Open an FTP app on the console and try again.": "이 연결로는 액세스 토큰을 읽을 수 없습니다. 콘솔에서 FTP 앱을 열고 다시 시도하세요.",
  "Restart the helper on the console": "콘솔에서 도우미를 다시 시작하세요",
  "The helper runs, but still uses an older access token and refuses this device. In nx2upload Companion on the console, choose Restart next to the helper. Then try again here.": "도우미가 실행 중이지만 아직 이전 액세스 토큰을 사용하고 있어 이 기기를 거부합니다. 콘솔의 nx2upload Companion에서 도우미 옆의 ‘Restart’를 선택한 다음 여기에서 다시 시도하세요.",
- "The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.": "도우미가 아직 이 기기를 거부합니다. 콘솔의 nx2upload Companion에서 도우미 옆의 ‘Restart’를 선택한 다음 다시 시도하세요."
+ "The helper still refuses this device. In nx2upload Companion on the console, choose Restart next to the helper, then try again.": "도우미가 아직 이 기기를 거부합니다. 콘솔의 nx2upload Companion에서 도우미 옆의 ‘Restart’를 선택한 다음 다시 시도하세요.",
+ "Runs the app's core inside the Android app. Not part of the desktop app.": "Android 앱 안에서 앱의 핵심 부분을 실행합니다. 데스크톱 앱에는 포함되지 않습니다."
 }

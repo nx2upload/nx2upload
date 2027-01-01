@@ -64,6 +64,12 @@ By Sean Barrett. License: MIT.
 Its code is part of this app. Draws the text of the app on the console. Public domain, or MIT.
 Version here: 2186693, commit 21866938dc8288aec83f31bb02e655a0d3847cd7
 
+## Node.js for Mobile
+
+https://github.com/nodejs-mobile/nodejs-mobile
+By the nodejs-mobile and Node.js contributors. License: MIT.
+Comes with this app as a separate program, unchanged. Runs the app's core inside the Android app. Not part of the desktop app.
+
 ## libkaihen
 
 https://github.com/SeanHeuc/kaihen
@@ -89,7 +95,7 @@ Written against: 76d4657
 
 https://github.com/wolfSSL/wolfssl
 By wolfSSL Inc.. License: GPL-3.0-or-later.
-Its code is part of this app. Encryption for SSH in the helper. The needed files are in vendor/wolfssl, unchanged.
+Its code is part of this app. Encryption for SSH in the helper, and for the updates that Companion gets from GitHub. The needed files are in vendor/wolfssl, unchanged.
 Version here: 5.9.6, commit e45c9bb894c69176b7c1b8c45aa04fbe258a3370
 
 ## wolfSSH

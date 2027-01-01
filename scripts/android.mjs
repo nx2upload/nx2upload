@@ -37,5 +37,6 @@ const html = readFileSync("dist/ui/index.html", "utf8"), put = (t, a, b) => { if
 writeFileSync(OUT + "/ui/index.html", put(put(put(html, "media-src nx2clip:", "media-src 'self'; connect-src 'self'"), '<script src="app.js">', '<script src="bridge.js"></script><script src="app.js">'), '<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">'));
 for (const f of ["app.js", "style.css", "icon.png"]) cpSync(`dist/ui/${f}`, `${OUT}/ui/${f}`);
 cpSync("dist/licenses", OUT + "/licenses", { recursive: true });
+cpSync("android/node-LICENSE.txt", OUT + "/licenses/nodejs-mobile.txt");
 for (const f of ["VERSION", "nx2upload.nso", "nx2upload.nro", "toolbox.json", "nx2-game.nro", "nx2-game-LICENSES.txt", "kaicheat"]) if (existsSync(`plugin/${f}`) || !process.argv.includes("--test")) cpSync(`plugin/${f}`, `${OUT}/plugin/${f}`, { recursive: true });
 console.log("dist/apk is ready");

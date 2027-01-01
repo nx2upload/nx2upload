@@ -8,9 +8,11 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { tidy } from "../test/tidy.mjs";
 
 const D = fileURLToPath(new URL("../", import.meta.url)), OUT = path.resolve(process.argv.slice(2).find((a) => !a.startsWith("-") && !a.endsWith(".mjs")) ?? D + "docs/images");
 const U = fs.mkdtempSync(path.join(os.tmpdir(), "nx2window-")), R = U + "/card", HP = 28290, UP = 28762;
+tidy(U);
 const sleep = (n) => new Promise((r) => setTimeout(r, n));
 // Nothing here may reach a network, and nothing of this computer may be in the pictures.
 os.networkInterfaces = () => ({});

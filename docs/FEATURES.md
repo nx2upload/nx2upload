@@ -12,6 +12,12 @@
 - Several consoles with names, reconnect, password for SW2Transfer (kept in memory only)
 - Network errors in plain words with a next step
 
+### On Android
+- The same pages as the desktop app on a phone or tablet with Android 11 or newer, over Wi-Fi
+- A strip of icons at the left. The button at the top shows their names
+- Files are picked with Android's own picker, and downloads go to the Download folder
+- Updates itself from GitHub: downloads the APK, checks it and hands it to Android, which asks first
+
 ### On the console
 The app "nx2upload Companion" in the homebrew menu.
 - Light or dark, as the console's own theme, also when that changes while it is open. Theme on Home sets it to always light or always dark
@@ -109,6 +115,7 @@ The app "nx2upload Companion" in the homebrew menu.
 - Sends Companion to the homebrew menu's NetLoader. Companion is one file that carries the helper and the game loader, and installs or updates them after a question
 - Puts the same straight on an SD card in this computer
 - Keeps the console awake while this app is connected. Can be turned off in Settings
+- Lets a second computer or phone use the helper, with the access token from the SD card. The first one stays paired
 - Helper versions: offers an update when this app has a newer one, and goes one step back
 
 ### Scripts and AI agents
@@ -204,4 +211,4 @@ PORTING.md lists what ps5upload has and which Switch 2 tools could provide it.
 | Start a dump from this computer | KaiDump has no remote control. |
 | USB while a game runs | The cable works while Companion is open. See ROADMAP.md. |
 | Mods straight from GameBanana | KaiMods on the console can. Here, download the file first. |
-| Phone and browser access | Would open the console to the network through this computer. Needs a login design first. |
+| Browser access | Would open the console to the network through this computer. Needs a login design first. |

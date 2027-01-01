@@ -1,116 +1,119 @@
 <p align="center"><img src="build/icon.png" width="128" alt=""></p>
 <h1 align="center">nx2upload</h1>
-<p align="center"><b>Manage your Switch 2 from your computer.</b><br>Files, homebrew, games, saves, mods, cheats and screenshots, over your home Wi-Fi or a USB cable.<br>For Windows, macOS and Linux.</p>
-<p align="center"><a href="https://github.com/nx2upload/nx2upload/releases"><b>Download</b></a> · <a href="#getting-started">Getting started</a> · <a href="#help">Help</a> · <a href="#credits"><b>Credits</b></a></p>
+<p align="center"><b>Manage your Switch 2 from your computer or phone.</b><br>Files, homebrew, games, saves, mods, cheats and captures in one app.<br>For Windows, macOS, Linux and Android.</p>
+<p align="center"><a href="https://github.com/nx2upload/nx2upload/releases/latest"><b>Download</b></a> · <a href="#getting-started">Getting started</a> · <a href="docs/FEATURES.md">Features</a> · <a href="#troubleshooting">Troubleshooting</a> · <a href="#credits">Credits</a></p>
 
 <p align="center">
 <img src="docs/images/desktop-light.png" width="49%" alt="nx2upload on a computer, in the light theme: the Home page with the state of the console, recently played games and the latest captures">
 <img src="docs/images/desktop-dark.png" width="49%" alt="nx2upload on a computer, in the dark theme: the Home page with the state of the console, recently played games and the latest captures">
-<br><sub>On your computer, in light or dark</sub></p>
+<br><sub>The desktop app, light and dark</sub></p>
 <p align="center">
 <img src="docs/images/companion-light.png" width="49%" alt="nx2upload Companion on the Switch 2, in the light theme: the list of installed apps">
 <img src="docs/images/companion-dark.png" width="49%" alt="nx2upload Companion on the Switch 2, in the dark theme: the list of installed apps">
-<br><sub>nx2upload Companion on the console, in the theme of the console</sub></p>
+<br><sub>nx2upload Companion on the Switch 2, light and dark</sub></p>
 
-> **You need a Switch 2 that already runs [kaiHEN](https://github.com/ouncebrew/kaihen).** nx2upload does not jailbreak a console.
+> [!IMPORTANT]
+> nx2upload needs a Switch 2 that already runs [kaiHEN](https://github.com/ouncebrew/kaihen). It does not jailbreak a console.
 
-## Standing on the shoulders of others
+## Overview
 
-nx2upload exists because of the people who made **kaiHEN, nx2-flow, KaiCheat, KaiMods, ps5upload** and many more.
-**[See everyone in the credits](#credits)**, and please give their projects a star.
+nx2upload has two parts:
 
-## What you can do with it
+- **The app** for your computer or Android device, where you manage the console.
+- **nx2upload Companion** for the Switch 2. It brings a background helper that gives the app a fast connection, and it has a store, your apps and your games on the console itself. The app installs it for you.
 
-- 📁 **Files:** drag files and folders to the SD card and back. Every file is checked, and a transfer that was cut off continues.
-- 🛍️ **Store:** find, install and update homebrew from many sources in one place.
-- 🎮 **Games:** see your games, and play your own dumps from the SD card.
-- 💾 **Saves:** back up your saves to your computer, and put them back.
-- 🧩 **Mods and cheats:** add them, and switch them on and off per game.
-- 📸 **Captures:** look at your screenshots, play your clips, and download them.
-- 🚀 **Launch:** start an app on the console from your computer.
-- 🔧 **kaiHEN:** update it, and manage its plugins.
+| | |
+|---|---|
+| **Files** | Copy files and folders in both directions. Every file is checked, and interrupted transfers continue. |
+| **Store and apps** | Find, install, update and remove homebrew from many sources in one place. |
+| **Games** | See your games, and play your own dumps from the SD card. |
+| **Saves** | Back up and restore saves. Changed saves can be backed up automatically. |
+| **Mods and cheats** | Add them, and turn them on or off for each game. |
+| **Captures** | View and download screenshots and clips. |
+| **Storage** | See what fills the SD card, and clean it up. |
+| **kaiHEN** | Update it, and manage its plugins. |
 
-[The full list of features](docs/FEATURES.md) · [What is coming next](docs/ROADMAP.md)
+See the [full list of features](docs/FEATURES.md) and the [roadmap](docs/ROADMAP.md).
 
 ## Getting started
 
-### 1. Install nx2upload on your computer
+### 1. Install the app
 
-Get the newest version from the [download page](https://github.com/nx2upload/nx2upload/releases):
+Download the file for your device from the [latest release](https://github.com/nx2upload/nx2upload/releases/latest):
 
-| Your computer | File to download |
+| Device | File |
 |---|---|
-| Windows | the one that ends in `-setup.exe` |
-| Mac with an M1 or newer | the one that ends in `mac-arm64.dmg` |
-| Mac with an Intel chip | the one that ends in `mac-x64.dmg` |
-| Linux | the `.AppImage`, or the `.deb` for Ubuntu and Debian |
+| Windows | `…-win-x64-setup.exe` |
+| Mac with Apple chip (M1 or newer) | `…-mac-arm64.dmg` |
+| Mac with Intel chip | `…-mac-x64.dmg` |
+| Linux | `…-linux-x86_64.AppImage`, or `…-linux-amd64.deb` for Debian and Ubuntu |
+| Android 11 or newer, 64-bit | `…-android-arm64.apk` |
 
-Your computer warns you the first time, because the app has no paid certificate:
+The app has no paid certificate and is not in an app store, so your device asks for confirmation the first time:
 
 - **Windows:** choose **More info**, then **Run anyway**.
-- **Mac:** open the app once and close the warning. Then go to **System Settings → Privacy & Security**, scroll down and choose **Open Anyway**.
-- **Linux:** right-click the AppImage, open **Properties** and allow it to run as a program.
+- **macOS:** open the app once and close the warning. Then choose **Open Anyway** in **System Settings → Privacy & Security**.
+- **Linux:** allow the AppImage to run as a program in its **Properties**.
+- **Android:** open the APK, and allow your browser or file manager to install apps when Android asks.
 
-### 2. Connect your Switch 2
+### 2. Connect the console
 
-1. Start kaiHEN on the console as usual.
-2. Connect the console and your computer to the **same Wi-Fi**.
-3. On the console, open the homebrew menu, then **OunceShell**, and press **−**. This turns on its file transfer (FTP).
-4. Open nx2upload on your computer. It looks for the console by itself. If it finds nothing, type the address that OunceShell shows.
+1. Start kaiHEN on the console.
+2. Connect the console and your device to the same Wi-Fi.
+3. On the console, open **OunceShell** from the homebrew menu and press **−** to turn on file transfer (FTP).
+4. Open nx2upload. It finds the console by itself. If it does not, enter the address that OunceShell shows.
 
-### 3. Install the companion
+### 3. Install nx2upload Companion
 
-nx2upload offers to install **nx2upload Companion** on the console. Say yes. Then open it from the homebrew menu.
+nx2upload offers to install Companion on the console. Accept, then open **nx2upload Companion** from the homebrew menu.
 
-**Other ways, if that doesn't work:**
+From then on the app connects by itself whenever kaiHEN runs, and OunceShell is no longer needed for this. nx2upload tells you when a new version is available.
 
-- **NetLoader:** open NetLoader in the homebrew menu and keep it open. In nx2upload, choose **Send** next to **With NetLoader**. Companion opens on the console: choose **Install**.
-- **One file:** download `nx2upload-…-switch2-companion.nro` from the [download page](https://github.com/nx2upload/nx2upload/releases) and copy it to the `switch` folder on the SD card. Open it from the homebrew menu and choose **Install**. Then connect the console with a USB cable once, so that your computer gets to know it.
-- **SD card:** put the console's SD card in your computer and choose **With the SD card** in nx2upload.
+<details>
+<summary><b>Other ways to install Companion</b></summary>
 
-That's it. nx2upload tells you when a new version is out, and updates itself with one click. From now on the console connects by itself whenever kaiHEN runs, and you don't need OunceShell for this any more.
+- **NetLoader:** open NetLoader in the homebrew menu and keep it open. In nx2upload, choose **Send** next to **With NetLoader**. When Companion opens on the console, choose **Install**.
+- **By hand:** download `…-switch2-companion.nro` from the [latest release](https://github.com/nx2upload/nx2upload/releases/latest) and copy it to the `switch` folder of the SD card. Open it from the homebrew menu and choose **Install**. Then connect the console to your computer by USB cable once, so that the two can pair.
+- **SD card:** put the console's SD card in your computer and choose **With the SD card** in the desktop app.
 
-### Use a USB cable instead of Wi-Fi
+</details>
 
-Once Companion is installed, you can also use a cable, and the console doesn't need a network any more. The cable can't do the first install: use one of the ways above.
+### USB instead of Wi-Fi
 
-1. Take the console out of the dock and connect a USB cable from your computer to the port at its **bottom**. The cable must be one for data, not only for charging.
+The desktop app also works over a USB cable once Companion is installed. The Android app connects over Wi-Fi only.
+
+1. Take the console out of the dock and connect its **bottom** port to your computer with a USB data cable.
 2. Open **nx2upload Companion** on the console and keep it open.
-3. Open nx2upload on your computer. It connects by itself. If it's already connected over Wi-Fi, choose **Use the cable**.
+3. Open nx2upload. It connects by itself. If it is already connected over Wi-Fi, choose **Use the cable**.
 
-On a Mac this needs nothing else. **Windows and Linux need a [one-time setup](docs/USB.md).**
+Windows and Linux need a [one-time setup](docs/USB.md) first.
 
-## Staying safe
+## Safety
 
-- **Don't update your console.** A system update can remove kaiHEN for good.
-- **Going online with homebrew, cheats or dumps can get your console banned** by Nintendo.
-- **Back up your saves first**, before you install a game, add mods or use cheats.
-- **Installing a game to the HOME Menu changes the console itself**, not only the SD card. Read [the safety page](docs/SAFETY.md) before you do it.
-- nx2upload never touches the firmware. Deleted files go to a trash first, so you can put them back.
-- There is no guarantee. You use nx2upload at your own risk.
+- **Do not update the console.** A system update can remove kaiHEN permanently.
+- **Going online with homebrew, cheats or dumps can get the console banned** by Nintendo.
+- **Back up your saves** before you install games, add mods or use cheats.
+- **Installing a game to the HOME Menu changes the console itself**, not only the SD card. Read the [safety page](docs/SAFETY.md) first.
 
-nx2upload contains no games and no console keys, and can't get them for you. Use it only with your own console and your own copies of games.
+nx2upload does not touch the firmware, and deleted files go to a trash first. It comes without any warranty, and you use it at your own risk.
 
-## Help
+nx2upload contains no games and no console keys, and does not provide them. Use it only with your own console and your own copies of games.
 
-**It can't find my console.**
-Check that both are on the same Wi-Fi, that airplane mode is off on the console, and that a VPN is off on the computer. Then open nx2upload Companion, which shows the console's address, and type that address into nx2upload.
+## Troubleshooting
 
-**"Open nx2upload Companion first"**
-Apps can only start from your computer while Companion is open on the console's screen.
+| Problem | What to do |
+|---|---|
+| The app does not find the console | Check that both are on the same Wi-Fi, that airplane mode is off on the console, and that no VPN is active on your device. Then enter the address that Companion shows. |
+| "Open nx2upload Companion first" | Apps can be started from nx2upload only while Companion is open on the console. |
+| The helper refuses a second device | Choose **Let it in** on the Home page. If Home asks for it, restart the helper in Companion. |
+| Cheats have no effect | Cheats work in Switch 1 games started from the HOME Menu, and only with the exact game version they were made for. |
+| kaiHEN no longer starts | Turn the console off, put the SD card in your computer and delete the folder `/kaihen/plugins/nx2upload`. |
 
-**My cheats do nothing.**
-Cheats work in Switch 1 games that you start from the HOME Menu, and only with the exact version of the game they were made for.
-
-**kaiHEN doesn't start any more.**
-Turn the console off, put the SD card in your computer and delete the folder `/kaihen/plugins/nx2upload`.
-
-**Something else is wrong.**
-Choose **Export logs** on the **Log** page, then [open an issue](https://github.com/nx2upload/nx2upload/issues) and attach the file. Names, addresses and keys are taken out, but names of games and files stay in, so have a look at it first.
+For anything else, choose **Export logs** on the **Log** page and [open an issue](https://github.com/nx2upload/nx2upload/issues) with the file. Names, addresses and keys are removed, but names of games and files remain, so check the file before you share it.
 
 ## Credits
 
-**None of this would exist without these projects and the people behind them. Thank you.**
+nx2upload would not exist without these projects and the people behind them. **Thank you.** Please consider giving them a star.
 
 | Project | By | What it does here |
 |---|---|---|
@@ -124,6 +127,7 @@ Choose **Export logs** on the **Log** page, then [open an issue](https://github.
 | **[NXGallery](https://github.com/wowilookgood/NXGallery)** | Jonathan Verbeek; Switch 2 port by wowilookgood | Screenshots and clips in the console's storage. |
 | **[switch-cheats-db](https://github.com/HamletDuFromage/switch-cheats-db)** | HamletDuFromage and the authors of the cheats | The cheats themselves. |
 | **[stb_truetype](https://github.com/nothings/stb)** | Sean Barrett | Draws the text of the app on the console. Public domain, or MIT. |
+| **[Node.js for Mobile](https://github.com/nodejs-mobile/nodejs-mobile)** | the nodejs-mobile and Node.js contributors | Runs the app's core inside the Android app. Not part of the desktop app. |
 | **[libkaihen](https://github.com/SeanHeuc/kaihen)** | kaiHEN contributors | Starts the helper as a kaiHEN plugin and answers kaiHEN's requests to it. Its files are compiled unchanged. |
 | **[libounce](https://github.com/ouncebrew/libounce)** | ouncebrew, and the authors of libnx | The system library inside the helper. It comes from the ounce devkit when the helper is built. |
 | **[sshd-switch2](https://github.com/shubshub/sshd-switch2)** | shubshub | SSH in the helper follows it: login, host key, line editor and library settings. |
@@ -134,9 +138,9 @@ Choose **Export logs** on the **Log** page, then [open an issue](https://github.
 
 Licenses and exact versions are in [NOTICE.md](NOTICE.md). Is something missing or wrong? Please [open an issue](https://github.com/nx2upload/nx2upload/issues).
 
-## What's inside
+## Included software
 
-Each release is built with the newest version of the software that comes with it. The newest release has:
+The latest release contains:
 
 <!-- versions -->
 | Software | Version | Date |
@@ -152,10 +156,12 @@ Each release is built with the newest version of the software that comes with it
 | [stb_truetype](https://github.com/nothings/stb) | [2186693](https://github.com/nothings/stb/tree/21866938dc8288aec83f31bb02e655a0d3847cd7) | 2026-12-11 |
 <!-- /versions -->
 
-kaiHEN itself, the cheats and the apps in the Store are not part of nx2upload. They are downloaded when you ask for them, in the version you choose.
+kaiHEN, the cheats and the apps in the Store are not part of nx2upload. They are downloaded only when you choose them.
 
-## For developers
+## Development
 
 [Build it yourself](docs/BUILDING.md) · [Architecture](docs/ARCHITECTURE.md) · [Protocol](docs/PROTOCOL.md) · [The console side](plugin/README.md) · [Store sources](docs/STORE.md) · [Porting and upstream](docs/PORTING.md) · [Roadmap](docs/ROADMAP.md)
 
-License: [GPL-3.0-or-later](LICENSE). Not affiliated with Nintendo.
+## License
+
+[GPL-3.0-or-later](LICENSE). nx2upload is not affiliated with Nintendo.

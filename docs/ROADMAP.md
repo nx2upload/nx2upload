@@ -14,7 +14,7 @@ There are no dates: this is made in spare time, and plans change. Is something m
 | **Basic Switch 1 support**: recognize the console, then files, previews, storage, captures on the SD card and Switch 1 apps, over FTP. What only fits a Switch 2 stays hidden |
 | **Where each game is stored**: in the console's memory or on the SD card, how large it is, and how to move it in System Settings. nx2upload only shows this and moves nothing |
 | **Move to a new SD card**: a full copy, with every file checked |
-| **Android app** (APK), to manage the console from a phone or tablet |
+| **USB for the Android app.** It connects over Wi-Fi for now |
 | **Web version** for Docker and home servers: open nx2upload in a browser, with a login, and send files from the server |
 | USB while a game runs |
 | USB on Windows without setting up a driver by hand |
@@ -29,6 +29,9 @@ There are no dates: this is made in spare time, and plans change. Is something m
 | What | Release |
 |---|---|
 | **Small updates** for macOS, Windows and the Linux AppImage | 0.1.5 |
+| **Android app**, to manage the console from a phone or tablet over Wi-Fi | 0.1.6 |
+| **A second device** can use the helper, with the access token from the SD card | 0.1.6 |
+| **Grid view** in Companion for Games, Apps and Store | 0.1.6 |
 | **kaiHEN's version in Companion**, and a notice when a newer one is out | 0.1.6 |
 | **Files that an app brings along** (plugins, libraries, settings) can be installed, with Undo | 0.1.6 |
 | **kaiHEN 1.0.0:** starting plugins with kaiHEN | 0.1.5 |
