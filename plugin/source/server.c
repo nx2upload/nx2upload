@@ -10,6 +10,7 @@
 //    knows the token; without a token file, nothing does.
 #include "fast.h"
 #include "server.h"
+#include "playtime.h"
 #include "titles.h"
 #include "saves.h"
 #include "crypto.h"
@@ -1250,8 +1251,10 @@ void nx2d_serve(int port, int ssh_port, volatile bool *quit) {
     uint16_t knock = 0;
     uint64_t knocked = plat_now_ms();
     bool deaf = false;
+    uint64_t pt_at = 0;
     while (!*quit) {
         reap(false);
+        if (plat_now_ms() - pt_at >= 15000) { pt_at = plat_now_ms(); playtime_tick(); } // time an nx2-flow game
         if (g_ssh_port && g_healthy && !ssh && !(ssh = plat_thread_start_stack(ssh_main, NULL, 0x20000))) g_ssh_port = 0;
         if (g_healthy && !fast && nx2d_fast_on() && !(fast = plat_thread_start_stack(fast_main, NULL, 0x40000))) nx2d_fast_refused("no thread for them");
         if (tcp < 0 && (tcp = open_socket(SOCK_STREAM, port)) >= 0) logf_("listening on port %d", port);

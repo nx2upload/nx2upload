@@ -6,6 +6,7 @@
 #include "platform.h"
 #include "platform_switch.h"
 #include "server.h"
+#include "playtime.h"
 #include "titles.h"
 #include <dirent.h>
 #include <stdio.h>
@@ -96,9 +97,14 @@ uint32_t plat_games_list(char **json) {
             PdmPlayStatistics p;
             memset(&p, 0, sizeof p);
             if (R_SUCCEEDED(pr)) { Result q = pdmqryQueryPlayStatisticsByApplicationId(g[i].app, true, &p); if (R_FAILED(q)) { memset(&p, 0, sizeof p); nx2d_log("games: no history of %016llx (0x%x)", (unsigned long long)g[i].app, q); } }
+            // Add the time nx2-flow played, which the console's own record leaves out (docs/PLAY.md).
+            uint64_t last = when(p.last_timestamp_user, p.last_timestamp_network);
+            int64_t flast = playtime_last(g[i].app);
+            if (flast > 0 && (uint64_t)flast > last) last = (uint64_t)flast;
+            uint64_t minutes = p.playtime / 60000000000ull + playtime_seconds(g[i].app) / 60;
             k += (size_t)snprintf(o + k, EACH, "%s{\"id\":\"%016llx\",\"version\":%u,\"card\":%llu,\"nand\":%llu,\"sd\":%llu,\"update\":%llu,\"dlc\":%llu,\"dlcs\":%u,\"changed\":%llu,\"first\":%llu,\"last\":%llu,\"minutes\":%llu,\"launches\":%u}", i ? "," : "",
                 (unsigned long long)g[i].app, (unsigned)g[i].version, (unsigned long long)g[i].size[CARD], (unsigned long long)g[i].size[NAND], (unsigned long long)g[i].size[SD], (unsigned long long)g[i].update, (unsigned long long)g[i].dlc, (unsigned)g[i].dlcs,
-                (unsigned long long)g[i].added, (unsigned long long)when(p.first_timestamp_user, p.first_timestamp_network), (unsigned long long)when(p.last_timestamp_user, p.last_timestamp_network), (unsigned long long)(p.playtime / 60000000000ull), (unsigned)p.total_launches);
+                (unsigned long long)g[i].added, (unsigned long long)when(p.first_timestamp_user, p.first_timestamp_network), (unsigned long long)last, (unsigned long long)minutes, (unsigned)p.total_launches);
         }
         if (R_SUCCEEDED(pr)) pdmqryExit();
         o[k++] = ']';

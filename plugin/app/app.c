@@ -923,6 +923,7 @@ static void key_dir(const char *key, char *o, size_t n) { // key: "/save", "/sav
 }
 // When a game was played last: Companion notes each start, and a game that was started in another way has written its save.
 #define PLAYED CONFIG "/played.txt" // lines of "0400000000030000 1791000000"
+#define PLAYING CONFIG "/playing.txt" // the one game nx2-flow just started, so the helper times it
 static void mark_played(void) {
     char *b = slurp(PLAYED, 256 * 1024, NULL);
     for (int i = 0; i < g_count; i++) {
@@ -961,6 +962,8 @@ static void note_played(uint64_t id) {
         fclose(f);
     }
     free(b);
+    FILE *p = fopen(full(PLAYING), "wb"); // the helper reads this to time the session that just began
+    if (p) { fprintf(p, "%016llX %lld\n", (unsigned long long)id, (long long)now); fclose(p); }
 }
 static void flow_row(const char *key, bool used) {
     char dir[600], who[64];
