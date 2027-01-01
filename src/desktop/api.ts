@@ -18,6 +18,7 @@ import { CheatDetail, CheatGame, Cheats, readKaiCheat } from "../core/cheats.js"
 import { downloadFile, isClosed, readSmall, safeLocalName, writeSmall } from "../core/files.js";
 import { checkChange, requireAllowed, Verdict } from "../core/guard.js";
 import { connectKaiDump, DumpShelf, findKaiDump, giveToSeedswap, LiveDump, shelf } from "../core/dumps.js";
+import { type EntryInfo, entryMethods } from "../core/entry.js";
 import { InstallResult, installTitle, planInstall } from "../core/titles.js";
 import { autoSaves, type AutoSaves, backupFlow, backupSave, dropFlow, FlowSave, flowSaves, GameSave, gameSaves, homeGames, HomeGame, keepNames, restoreSave, savesRoot, type SeenSaves, withContent, undoRestore, type Face, faces } from "../core/saves.js";
 import { OwnTitle, STORE } from "../transport/frame.js";
@@ -928,6 +929,8 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
 
     // ---- plugins ----
     plugins: async () => listPlugins(await tx()),
+    /** Read-only: the entry methods (kaiHEN loaders) found on the card, for display only. */
+    entryMethods: async (): Promise<EntryInfo[]> => { const t = await tx(); return entryMethods(t, (p, n) => nroMeta(t, p, n)); },
     setPlugin: async (name: unknown, set: { autoStart?: unknown; priority?: unknown }) => setPlugin(await tx(), str(name, "plugin"), { ...(typeof set?.autoStart === "boolean" && { autoStart: set.autoStart }), ...(set?.priority !== undefined && { priority: Number(set.priority) }) }),
     /** A restart of the helper is done when the new one answers. */
     pluginAction: async (name: unknown, action: unknown) => {

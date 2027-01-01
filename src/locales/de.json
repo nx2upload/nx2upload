@@ -1677,5 +1677,9 @@
  "Version {0} is downloaded again and replaces the one on the console.": "Version {0} wird noch einmal geladen und ersetzt die auf der Konsole.",
  "Version {0} replaces the one on the console.": "Version {0} ersetzt die auf der Konsole.",
  "from the Store": "aus dem Store",
- "Its settings and saves are kept. The present files of the app are not kept.": "Einstellungen und Spielstände bleiben. Die jetzigen Dateien der App bleiben nicht erhalten."
+ "Its settings and saves are kept. The present files of the app are not kept.": "Einstellungen und Spielstände bleiben. Die jetzigen Dateien der App bleiben nicht erhalten.",
+ "How kaiHEN starts": "Wie kaiHEN startet",
+ "The entry method loads kaiHEN at each boot. nx2upload never changes its save on the console; update it yourself with the method's own tool.": "Die Einstiegsmethode lädt kaiHEN bei jedem Start. nx2upload ändert ihren Spielstand auf der Konsole nie; aktualisiere sie selbst mit dem eigenen Werkzeug der Methode.",
+ "On this card": "Auf dieser Karte",
+ "Releases": "Releases"
 }

@@ -13,6 +13,7 @@ import type { ReleaseNotes } from "../core/github.js";
 import type { Installed, Listed, SourceState, Storefront } from "../core/homebrew.js";
 import type { LibraryItem, NroMeta } from "../core/library.js";
 import type { Build, Fork, KaihenState } from "../core/kaihen.js";
+import { ENTRY_METHODS, type EntryInfo } from "../core/entry.js";
 import type { HelperState, PluginAction, PluginInfo, PluginList } from "../core/plugins.js";
 import type { Conflict, Job } from "../core/queue.js";
 import type { Reach } from "../core/reach.js";
@@ -693,11 +694,11 @@ function AppNotes({ a, m, ui, close }: { a: Listed; m: Installed; ui: Ui; close(
 }
 /** Apps in the menu is this page with Installed chosen. */
 function Store({ s, ui, installed, go, reveal }: { s: AppState; ui: Ui; installed: boolean; /** To Apps, or to the Store. */ go(p: "library" | "store" | "home"): void; reveal(p: string): void }) {
-  const [late, setLate] = useState(false), filter = installed ? "installed" : late ? "updates" : "all", only = filter !== "all"; // only: what is on the console, instead of the whole store
+  const [late, setLate] = useState(false), filter = late ? "updates" : installed ? "installed" : "all", only = filter !== "all"; // only: what is on the console, instead of the whole store
   const [trash, setTrash] = useState(false), [again, setAgain] = useState(0);
   const hop = useRef(false); // the search stays when a filter leads to the other page, but not when the menu does
   useEffect(() => { if (!hop.current) { setQ(""); setLate(false); } hop.current = false; }, [installed]);
-  const setFilter = (f: "all" | "installed" | "updates"): void => { hop.current = (f === "installed") !== installed; if (f !== "installed") setLate(f === "updates"); if (hop.current) go(f === "installed" ? "library" : "store"); };
+  const setFilter = (f: "all" | "installed" | "updates"): void => { if (f === "updates") { setLate(true); return; } setLate(false); if ((f === "installed") !== installed) { hop.current = true; go(f === "installed" ? "library" : "store"); } }; // updates stays on this page; all/installed pick the page
   const [settings, setSettings] = useState(false);
   const [front, setFront] = useState<Storefront | null>(null);
   const [mine, setMine] = useState<Installed[] | null>(null);
@@ -988,7 +989,23 @@ function KaihenPage({ s, ui }: { s: AppState; ui: Ui }) {
               {!self && <IconBtn n="trash" danger label={`Delete ${p.name}`} disabled={lock} onClick={() => void del(p)} />}
             </div></td></tr>; })}</tbody></table></div> : <Empty icon="plugins"><p>No plugins found. Install one from a file, or from the Store.</p></Empty>}</section>
     <Version s={s} ui={ui} turn={turn} />
+    <EntryMethods s={s} ui={ui} turn={turn} />
   </div></Drop></>;
+}
+
+/** Read-only: how kaiHEN starts on this console, and where to update that loader yourself. */
+function EntryMethods({ s, ui, turn }: { s: AppState; ui: Ui; turn: number }) {
+  const [list, setList] = useState<EntryInfo[] | null>(null);
+  useEffect(() => { let on = true; if (!s.status) { setList(null); return; } void call("entryMethods").then((x) => { if (on) setList(x); }, () => {}); return () => { on = false; }; }, [turn, s.status?.host, s.status?.kind]);
+  const open = (l: string): void => void ui.run(() => call("openLink", l));
+  return <><div className="part"><h2>How kaiHEN starts</h2></div>
+    <section><p className="dim">The entry method loads kaiHEN at each boot. nx2upload never changes its save on the console; update it yourself with the method's own tool.</p>
+      <div className="rows">{ENTRY_METHODS.map((m) => { const info = list?.find((i) => i.method.name === m.name), here = info && info.found.length > 0; return (
+        <div className="row" key={m.name}><span className={`mark ${here ? "good" : ""}`}><Icon n={here ? "check" : "plugins"} /></span>
+          <div className="grow"><b>{m.name}</b>{here && <span className="tag">On this card</span>}<p className="dim small">{m.about}</p>
+            {here && info!.found.map((f) => <p className="dim small sel" key={f.path}>{f.path.split("/").pop()}{f.version ? ` ${f.version}` : ""}</p>)}</div>
+          <button className="btn" onClick={() => open(m.link)}>{m.repo ? "Releases" : "Project"}</button></div>); })}</div>
+    </section></>;
 }
 
 const day = (t: number): string => new Date(t).toLocaleDateString(LANG, { year: "numeric", month: "short", day: "numeric" });

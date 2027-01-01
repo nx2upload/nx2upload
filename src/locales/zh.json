@@ -1677,5 +1677,9 @@
  "Version {0} is downloaded again and replaces the one on the console.": "将重新下载版本 {0}，并替换主机上的版本。",
  "Version {0} replaces the one on the console.": "版本 {0} 将替换主机上的版本。",
  "from the Store": "商店中的版本",
- "Its settings and saves are kept. The present files of the app are not kept.": "其设置和存档会保留。应用当前的文件不会保留。"
+ "Its settings and saves are kept. The present files of the app are not kept.": "其设置和存档会保留。应用当前的文件不会保留。",
+ "How kaiHEN starts": "kaiHEN 如何启动",
+ "The entry method loads kaiHEN at each boot. nx2upload never changes its save on the console; update it yourself with the method's own tool.": "入口方式在每次开机时加载 kaiHEN。nx2upload 从不改动主机上它的存档；请用该方式自带的工具自行更新。",
+ "On this card": "在此卡上",
+ "Releases": "发布版本"
 }

@@ -1677,5 +1677,9 @@
  "Version {0} is downloaded again and replaces the one on the console.": "バージョン {0} をもう一度ダウンロードし、本体のものと置き換えます。",
  "Version {0} replaces the one on the console.": "バージョン {0} が本体のものと置き換わります。",
  "from the Store": "ストアのもの",
- "Its settings and saves are kept. The present files of the app are not kept.": "設定とセーブデータは残ります。アプリの現在のファイルは残りません。"
+ "Its settings and saves are kept. The present files of the app are not kept.": "設定とセーブデータは残ります。アプリの現在のファイルは残りません。",
+ "How kaiHEN starts": "kaiHEN の起動方法",
+ "The entry method loads kaiHEN at each boot. nx2upload never changes its save on the console; update it yourself with the method's own tool.": "エントリー方式は起動のたびに kaiHEN を読み込みます。nx2upload は本体のそのセーブを変更しません。方式付属のツールで自分で更新してください。",
+ "On this card": "このカードにあり",
+ "Releases": "リリース"
 }
