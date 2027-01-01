@@ -128,7 +128,7 @@ input[type=password] { background: var(--panel); border: 1px solid var(--line); 
 .wrap { flex-wrap: wrap; } .filters { margin-bottom: 12px; } .filters .search { min-width: 200px; } .views { margin-left: auto; }
 .btn.filter[aria-pressed=true] { background: var(--soft); color: var(--accent-text); border-color: var(--accent); }
 /* Games, Apps, Saves and Store (shelf.tsx) */
-.hush { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .sum { margin-bottom: 10px; }
+.hush { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .sum { margin-bottom: 10px; } .spin.mini { width: 13px; height: 13px; } .btn-gap { width: 34px; flex: none; }
 table.shelf { table-layout: auto; } .shelf th, .shelf td { padding: 7px 10px; } .shelf th { white-space: nowrap; } .shelf td { white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; } .shelf .num { text-align: right; }
 .shelf td:first-child { width: 100%; max-width: 0; white-space: normal; } .shelf th:first-child { min-width: 200px; } .shelf td.end { max-width: none; } .shelf td.end .inline { justify-content: flex-end; } .shelf tr.more td { border-bottom: 0; }
 .shelf .about { min-width: 0; } .shelf .name { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 600; color: inherit; } .shelf .named { display: flex; align-items: center; min-width: 0; } .shelf .named .tag { flex: none; } .shelf .path { display: block; overflow: hidden; text-overflow: ellipsis; }
