@@ -1,5 +1,6 @@
 ## Changes and clean-up
 
+- [ANDROID] The menu closes by itself when you choose a page.
 - [ANDROID] Texts say "this device" instead of "this computer".
 
 ## Good to know

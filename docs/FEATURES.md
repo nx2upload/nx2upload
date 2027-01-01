@@ -14,7 +14,7 @@
 
 ### On Android
 - The same pages as the desktop app on a phone or tablet with Android 11 or newer, over Wi-Fi
-- A strip of icons at the left. The button at the top shows their names
+- A strip of icons at the left. The button at the top shows their names until you choose a page
 - Files are picked with Android's own picker, and downloads go to the Download folder
 - Updates itself from GitHub: downloads the APK, checks it and hands it to Android, which asks first
 

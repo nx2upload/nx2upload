@@ -1189,7 +1189,7 @@ function App() {
   const host = s?.status?.host;
   useEffect(() => { if (host) started = true; }, [host]); // from now on the user chooses
   
-  const [wide, setWide] = useState(false); // on Android: the names beside the icons
+  const [wide, setWide] = useState(false); // on Android: the names beside the icons, until a page or the button is pressed
   const first = useRef(window.nx2page as Page | undefined), there = !!s;
   useEffect(() => { setDir("/"); setPage(first.current ?? (host ? "home" : "files")); if (there) first.current = undefined; setApps([]); }, [host, there]);
   const idle = !s?.jobs.some((j) => ["active", "verifying", "waiting"].includes(j.state));
@@ -1229,7 +1229,7 @@ function App() {
     if (st) { for (const d of [...new Set([...(places.pins ?? []), ...(places.recent ?? [])])]) l.push({ label: d, n: places.pins?.includes(d) ? "star" : "files", note: "folder", run: () => { setDir(d); to("files"); } }); for (const a of apps) l.push({ label: base(a.path), n: "app", note: a.path.slice(0, a.path.lastIndexOf("/")) || "/", also: "app show", run: () => reveal(a.path) }); }
     return l;
   };
-  return <div className={`app ${PHONE ? (wide ? "strip wide" : "strip") : ""}`}><aside className="side">
+  return <div className={`app ${PHONE ? (wide ? "strip wide" : "strip") : ""}`}><aside className="side" onClick={(e) => { const b = (e.target as HTMLElement).closest("button"); if (wide && b && !b.classList.contains("burger")) setWide(false); }}>
     <div className="brand">{PHONE && <button className="btn quiet burger" aria-label={wide ? "Hide the names" : "Show the names"} aria-expanded={wide} onClick={() => setWide(!wide)}><Icon n="menu" size={20} /></button>}<img src="icon.png" alt="" width={30} height={30} /><b>nx2upload</b></div>
     <nav className="side-nav" aria-label="Pages"><div className="menu">{pages.map((x, i) => !LAST.includes(x[0]) && link(x, i))}</div><div className="menu last">{pages.map((x, i) => LAST.includes(x[0]) && link(x, i))}</div></nav>
     <div className="foot"><Now s={s} open={() => setPage("transfers")} /></div>
