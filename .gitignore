@@ -18,3 +18,5 @@ plugin/build/
 plugin/*.nso
 plugin/nx2upload.nro
 consoles.json
+build/driver/nx2usb.cat
+build/driver/nx2usb.cer

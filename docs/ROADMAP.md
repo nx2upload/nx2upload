@@ -18,7 +18,6 @@ There are no dates: this is made in spare time, and plans change. Is something m
 | **USB for the Android app.** It connects over Wi-Fi for now |
 | **Web version** for Docker and home servers: open nx2upload in a browser, with a login, and send files from the server |
 | USB while a game runs |
-| USB on Windows without setting up a driver by hand |
 | Start games from the computer. Apps can be started already |
 | Signed installers, so that macOS and Windows stop warning about them |
 | Full command line tool |
@@ -29,6 +28,7 @@ There are no dates: this is made in spare time, and plans change. Is something m
 
 | What | Release |
 |---|---|
+| **USB on Windows with no manual driver**: the Setup program installs WinUSB for the console, or skip it for Wi-Fi | 0.1.7 |
 | **Small updates** for macOS, Windows and the Linux AppImage | 0.1.5 |
 | **Android app**, to manage the console from a phone or tablet over Wi-Fi | 0.1.6 |
 | **A second device** can use the helper, with the access token from the SD card | 0.1.6 |

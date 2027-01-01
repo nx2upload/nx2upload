@@ -1,0 +1,41 @@
+; nx2usb.inf — binds the in-box WinUSB driver to the nx2upload console USB interface,
+; so USB-cable transfers work without Zadig. The console presents USB ID 057E:3000.
+; Installed only when the user chooses it in Setup; Uninstall removes it again.
+[Version]
+Signature   = "$Windows NT$"
+Class       = USBDevice
+ClassGuid   = {88BAE032-5A81-49F0-BC3D-A4FF138216D6}
+Provider    = %ProviderName%
+CatalogFile = nx2usb.cat
+DriverVer   = 01/01/2027,1.0.0.0
+PnpLockdown = 1
+
+[Manufacturer]
+%ProviderName% = Standard,NTamd64
+
+[Standard.NTamd64]
+%DeviceName% = USB_Install, USB\VID_057E&PID_3000
+
+[USB_Install]
+Include = winusb.inf
+Needs   = WINUSB.NT
+
+[USB_Install.Services]
+Include = winusb.inf
+Needs   = WINUSB.NT.Services
+
+[USB_Install.Wdf]
+KmdfService = WINUSB, WinUsb_Install
+
+[WinUsb_Install]
+KmdfLibraryVersion = 1.11
+
+[USB_Install.HW]
+AddReg = Dev_AddReg
+
+[Dev_AddReg]
+HKR,,DeviceInterfaceGUIDs,0x10000,"{9F5E2C3A-1B7D-4E0A-9C21-3A6F2D8B4E10}"
+
+[Strings]
+ProviderName = "nx2upload"
+DeviceName   = "nx2upload console (WinUSB)"

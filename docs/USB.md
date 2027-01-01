@@ -10,6 +10,13 @@ answers at the cable.
 
 Windows has no driver for this kind of device and needs to be told to use its own, WinUSB. You do this once.
 
+**The easy way — the installer.** When you install nx2upload with the setup program (not the portable build),
+Setup offers a page named *Transfer over a USB cable*. Choose **Next** there and it installs the WinUSB driver for the
+console and adds nx2upload's certificate so Windows allows that driver; plug in the console afterwards and USB works.
+Choose **Skip, use Wi-Fi only** if you do not need USB. Uninstalling nx2upload removes both again.
+
+**By hand — Zadig.** If you used the portable build or skipped the step above:
+
 1. Connect the cable and open nx2upload Companion on the console.
 2. Download [Zadig](https://zadig.akeo.ie/) and start it. Choose **Options → List All Devices**.
 3. In the list, choose the device with the USB ID **057E 3000**. Check the ID: changing the driver of another device can

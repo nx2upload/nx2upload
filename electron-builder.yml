@@ -16,6 +16,10 @@ files:
   - "!node_modules/ssh2/lib/protocol/crypto/build/**"
 extraResources:
   - { from: plugin, to: plugin, filter: [nx2upload.nso, nx2upload.nro, nx2-game.nro, nx2-game-LICENSES.txt, toolbox.json, VERSION, "kaicheat/**"] }
+  # The optional WinUSB driver for USB-cable transfers on Windows. build/driver always holds the
+  # INF; scripts/build-windows.ps1 adds a signed catalog + certificate when the Windows SDK is
+  # present. macOS and Linux bundle the folder too but never look at it.
+  - { from: build/driver, to: driver }
 mac:
   category: public.app-category.utilities
   icon: build/icon.icns
@@ -28,7 +32,7 @@ mac:
 win:
   icon: build/icon.ico
   target: [{ target: nsis, arch: [x64] }, { target: portable, arch: [x64] }]
-nsis: { oneClick: false, allowToChangeInstallationDirectory: true, artifactName: "${productName}-${version}-win-${arch}-setup.${ext}" }
+nsis: { oneClick: false, allowToChangeInstallationDirectory: true, include: build/installer.nsh, artifactName: "${productName}-${version}-win-${arch}-setup.${ext}" }
 portable: { artifactName: "${productName}-${version}-win-${arch}-portable.${ext}" }
 linux:
   icon: build/icon.png
