@@ -398,7 +398,7 @@ static void job_check(void) {
         note("says: %s", m);
         snprintf(m + strlen(m), sizeof m - strlen(m), " Installing the helper again can repair this.");
         ask("That did not work", m);
-        choice("Install again", D_INSTALL); choice("Cancel", D_CLOSE);
+        choice("Reinstall", D_INSTALL); choice("Cancel", D_CLOSE);
     }
 }
 

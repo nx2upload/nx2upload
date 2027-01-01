@@ -735,7 +735,7 @@ function Store({ s, ui, installed, go, reveal }: { s: AppState; ui: Ui; installe
     if (p.target.toLowerCase() === "/switch/nx2upload/nx2upload.nro" && !(i && i.phase !== "failed")) return <button className={`btn ${m ? "" : "tint"}`} disabled={!on} title={on ? "The Home page installs and updates it, together with its helper" : "Connect to a console first"} onClick={() => go("home")}>{m ? "Show on Home" : "Install"}</button>;
     if (i && i.phase !== "failed") return <><span className="dim small num">{i.phase === "downloading" ? (i.total ? `Downloading ${Math.floor((i.done / i.total) * 100)}%` : "Downloading…") : i.phase === "checking" ? "Checking…" : "Sending…"}</span><button className="btn" onClick={() => void ui.run(() => call("storeCancel", p.key))}>Cancel</button></>;
     if (a.blocked) return <><button className="btn" title={`The store cannot install this app: ${a.blocked} Its page says how.`} onClick={() => void ui.run(() => call("openLink", a.link))}><Icon n="external" />Project page</button></>;
-    const label = i ? "Try again" : !m ? "Install" : m.state === "update" ? "Update" : m.state === "unknown" ? `Replace with ${p.version || "the listed version"}` : m.state === "newer" ? `Go back to ${p.version}` : "Install again";
+    const label = i ? "Try again" : !m ? "Install" : m.state === "update" ? "Update" : m.state === "unknown" ? `Replace with ${p.version || "the listed version"}` : m.state === "newer" ? `Go back to ${p.version}` : "Reinstall";
     return <button className={`btn ${m?.state === "update" ? "main-action" : !m ? "tint" : ""}`} disabled={!on} title={on ? undefined : "Connect to a console first"} onClick={() => void install(a, p)}>{label}</button>;
   };
   const app = front?.apps.find((a) => a.key === open);
