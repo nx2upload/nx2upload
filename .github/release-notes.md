@@ -1,22 +1,25 @@
 ## New features
 
 - [DESKTOP] Windows USB with no manual driver: the setup program offers to install WinUSB for the console, so USB transfers work without Zadig. Choose "Skip, use Wi-Fi only" if you don't need it. (Portable build still uses Zadig.)
+- [COMPANION] Play time now counts nx2-flow: time played through nx2-flow is added to the figure the console keeps, which on its own leaves it out.
 - [DESKTOP] Restoring a save warns you when the save on the console is newer than the backup.
 
 ## Changes and clean-up
 
+- [ANDROID] The menu closes by itself when you choose a page.
 - [DESKTOP] An app's page in the Store has one Install button. Only projects with several programs still list them.
 - [DESKTOP] [COMPANION] The button to install something again says "Reinstall". In the Store it asks first.
-- [ANDROID] The menu closes by itself when you choose a page.
+- [DESKTOP] Apps: the action columns and the card-check status line are aligned.
+- [DESKTOP] "Updates Pending" keeps you on the Apps page, and a short note shows how kaiHEN starts.
 - [ANDROID] Texts say "this device" instead of "this computer".
 
 ## Bug fixes
 
 - [ANDROID] The app finds new versions on time, also after the phone was asleep.
 - [ANDROID] The Credits page fits the screen.
-- Home says at once what to do when the helper refuses a device.
 - [DESKTOP] The Store shows nx2upload Companion as installed, and its button leads to the Home page.
 - [DESKTOP] Packages for a whole SD card are no longer offered for installation as an app, and two versions of one app are listed once.
+- Home says at once what to do when the helper refuses a device.
 
 ## Good to know
 
