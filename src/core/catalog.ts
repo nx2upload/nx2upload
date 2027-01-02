@@ -25,10 +25,10 @@ export interface SourceDef { id: string; name: string; url: string; extra?: stri
 /** The list names no pictures. They are beside it in the project, as .png or .jpg. */
 const HPAK_FILES = "https://api.github.com/repos/ouncebrew/hpak-repo/git/trees/main?recursive=1";
 export const SOURCES: SourceDef[] = [
-  { id: "sw2store", name: "SW2 Store (All NRO)", url: "https://raw.githubusercontent.com/theeteempire/allnrostore-catalog/refs/heads/main/catalog.json" },
-  { id: "dadadush", name: "dadadush (Cheese)", url: "https://raw.githubusercontent.com/dadadush/switch2-homebrew-catalog/main/catalog/catalog-v4.tsv" },
-  { id: "mariomasta", name: "MarioMasta64 (Cheese)", url: "https://raw.githubusercontent.com/MarioMasta64/switch2-homebrew-catalog/main/catalog/catalog-v4.tsv" },
-  { id: "switch2homebrew", name: "Switch2Homebrew", url: "https://raw.githubusercontent.com/coldbreathAI/Switch2Homebrew-Store/main/source/catalog-reviewed.json", extra: "https://raw.githubusercontent.com/coldbreathAI/Switch2Homebrew-Store/main/source/catalog-en.json" },
+  { id: "sw2store", name: "Orbit (SW2 Store)", url: "https://raw.githubusercontent.com/theeteempire/orbit-catalog/refs/heads/main/switch2-kaihen-catalog.json" },
+  { id: "dadadush", name: "dadadush", url: "https://raw.githubusercontent.com/dadadush/switch2-homebrew-catalog/main/catalog/catalog-v4.tsv" },
+  { id: "mariomasta", name: "MarioMasta64", url: "https://raw.githubusercontent.com/MarioMasta64/switch2-homebrew-catalog/main/catalog/catalog-v4.tsv" },
+  { id: "herxayah", name: "HerXayah (brewstore)", url: "https://raw.githubusercontent.com/HerXayah/brewstore-repo/refs/heads/main/catalog.json" },
   { id: "kaiupdater", name: "KaiUpdater", url: "https://raw.githubusercontent.com/thedavidweng/KaiUpdater/main/catalog/v1/catalog.json" },
   { id: "ouncebrew", name: "Ouncebrew (hpak)", url: "https://hpak.ouncebrew.org/core/repo.json", extra: HPAK_FILES },
   { id: "ouncebrew-community", name: "Ouncebrew Community (hpak)", url: "https://hpak.ouncebrew.org/community/repo.json", extra: HPAK_FILES },
@@ -235,9 +235,11 @@ function parseCheese(source: string, body: string, out: Array<Offer | null>): vo
   }
 }
 
-/** -1, 0 or 1 by the leading numbers; null when either has none. */
+/** -1, 0 or 1 by the leading numbers; null when either has none. A number is only read when it
+ *  leads the string (after an optional v/V/#/space), so a tag like "switch-2-port" has no version
+ *  and compares as null instead of being misread as 2 — which used to show phantom updates. */
 export function compareVersions(a: string, b: string): number | null {
-  const n = (v: string): number[] | null => /^\D{0,12}?(\d+(?:\.\d+)*)/.exec(v)?.[1].split(".").map(Number) ?? null;
+  const n = (v: string): number[] | null => /^[vV#\s]{0,4}(\d+(?:\.\d+)*)/.exec(v)?.[1].split(".").map(Number) ?? null;
   const x = n(a), y = n(b);
   if (!x || !y) return a === b && a ? 0 : null;
   for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d) return d < 0 ? -1 : 1; }
