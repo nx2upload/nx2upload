@@ -31,6 +31,7 @@ export const SOURCES: SourceDef[] = [
   { id: "herxayah", name: "HerXayah (brewstore)", url: "https://raw.githubusercontent.com/HerXayah/brewstore-repo/refs/heads/main/catalog.json" },
   { id: "switch2homebrew", name: "Switch2Homebrew", url: "https://raw.githubusercontent.com/coldbreathAI/Switch2Homebrew-Store/main/source/catalog-reviewed.json", extra: "https://raw.githubusercontent.com/coldbreathAI/Switch2Homebrew-Store/main/source/catalog-en.json" },
   { id: "kaiupdater", name: "KaiUpdater", url: "https://raw.githubusercontent.com/thedavidweng/KaiUpdater/main/catalog/v1/catalog.json" },
+  { id: "ns2store", name: "NS2 Homebrew Store", url: "https://raw.githubusercontent.com/fsmirne/ns2-homebrew-store/main/catalog.json" },
   { id: "ouncebrew", name: "Ouncebrew (hpak)", url: "https://hpak.ouncebrew.org/core/repo.json", extra: HPAK_FILES },
   { id: "ouncebrew-community", name: "Ouncebrew Community (hpak)", url: "https://hpak.ouncebrew.org/community/repo.json", extra: HPAK_FILES },
 ];
