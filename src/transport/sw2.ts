@@ -2,6 +2,7 @@
 // its README. SW2Transfer runs on the console as an app or as a kaiHEN plugin. It takes one file
 // over several connections at once, and works out SHA-256 on the console.
 import http from "node:http";
+import { sourceFor } from "./netsource.js";
 import type { Readable, Writable } from "node:stream";
 import { crc32 } from "node:zlib";
 import { type FileTimes, AbortedError, assertSdPath, basenameSd, DirEntry, dirnameSd, EntryType, HashResult, RemoteError, StatResult, TransferOptions, Transport } from "./types.js";
@@ -28,7 +29,7 @@ export class Sw2Client implements Transport {
     return new Promise((resolve, reject) => {
       const fail = (e: Error): void => reject(signal?.aborted ? new AbortedError() : e);
       if (signal?.aborted) return fail(new AbortedError());
-      const req = http.request({ host: this.opts.host, port: this.opts.port ?? SW2_PORT, method, path, agent: this.agent, signal, timeout: TIMEOUT,
+      const req = http.request({ host: this.opts.host, port: this.opts.port ?? SW2_PORT, method, path, agent: this.agent, signal, timeout: TIMEOUT, localAddress: sourceFor(this.opts.host),
         headers: { "User-Agent": "nx2upload", ...(this.token && { Authorization: `Bearer ${this.token}` }), ...(body && { "Content-Length": String(body.length), "Content-Type": "application/octet-stream" }), ...headers } }, (r) => {
         const parts: Buffer[] = [];
         let n = 0;

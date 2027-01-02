@@ -3,6 +3,7 @@
 // and status. One command at a time per connection; calls are queued.
 import { createHmac } from "node:crypto";
 import net from "node:net";
+import { sourceFor } from "./netsource.js";
 import type { Readable, Writable } from "node:stream";
 import { crc32 } from "node:zlib";
 import { type FileTimes,
@@ -95,7 +96,7 @@ abstract class FrameClient implements Transport {
   async connect(): Promise<void> {
     const { host, port = this.defaultPort, connectTimeoutMs = 5000, idleTimeoutMs = 90_000 } = this.opts;
     const sock = await new Promise<net.Socket>((resolve, reject) => {
-      const s = net.createConnection({ host, port, noDelay: true });
+      const s = net.createConnection({ host, port, noDelay: true, localAddress: sourceFor(host) });
       const timer = setTimeout(() => s.destroy(new Error(`no answer from ${host}:${port}`)), connectTimeoutMs);
       s.once("error", (e) => { clearTimeout(timer); reject(e); });
       s.once("connect", () => { clearTimeout(timer); s.removeAllListeners("error"); resolve(s); });

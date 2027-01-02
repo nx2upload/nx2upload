@@ -5,21 +5,13 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import { NX2D_PORT, S2XFER_PORT } from "./frame.js";
+import { bcastOf, broadcastTargets, lanIfaces, sourceFor } from "./netsource.js";
 import { FTP_PORT, OUNCESHELL_PORT } from "./ftp.js";
 import { SW2_PORT } from "./sw2.js";
 
 export interface Found { host: string; service: "nx2d" | "s2xfer" | "sw2" | "ftp"; port: number; version?: string; busy?: boolean }
 
-export function broadcastTargets(): string[] {
-  const t = new Set<string>();
-  for (const list of Object.values(os.networkInterfaces()))
-    for (const n of list ?? []) {
-      if (n.family !== "IPv4" || n.internal) continue;
-      const mask = n.netmask.split(".").map(Number);
-      t.add(n.address.split(".").map((o, i) => (Number(o) & mask[i]) | (~mask[i] & 255)).join("."));
-    }
-  return t.size ? [...t] : ["255.255.255.255"]; // macOS refuses the limited broadcast
-}
+export { lanIfaces, sourceFor, broadcastTargets };
 
 export function parseReply(host: string, msg: string): Found | null {
   const service = msg.startsWith("NX2!") ? "nx2d" : msg.startsWith("S2X!") ? "s2xfer" : null;
@@ -30,21 +22,24 @@ export function parseReply(host: string, msg: string): Found | null {
   return { host, service, port, version: kv.ver, busy: kv.busy === "1" };
 }
 
-export function discover(timeoutMs = 1500, targets = broadcastTargets(), ports = { nx2d: NX2D_PORT, s2xfer: S2XFER_PORT }): Promise<Found[]> {
+export function discover(timeoutMs = 1500, ifaces = lanIfaces(), ports = { nx2d: NX2D_PORT, s2xfer: S2XFER_PORT }): Promise<Found[]> {
   return new Promise((resolve) => {
-    const sock = dgram.createSocket("udp4");
     const found = new Map<string, Found>(), mine = own();
-    const done = (): void => { clearTimeout(timer); try { sock.close(); } catch { /* closed */ } resolve([...found.values()]); };
+    const socks: dgram.Socket[] = [];
+    const done = (): void => { clearTimeout(timer); for (const s of socks) try { s.close(); } catch { /* closed */ } resolve([...found.values()]); };
     const timer = setTimeout(done, timeoutMs);
-    sock.on("error", done);
-    sock.on("message", (b, r) => { const f = parseReply(r.address, b.toString("utf8")); if (f && !mine.has(f.host)) found.set(`${f.host}:${f.service}`, f); });
-    sock.bind(() => {
-      sock.setBroadcast(true);
-      for (const a of targets) {
-        sock.send("NX2?", ports.nx2d, a, () => {}); // errors of one interface are not fatal
-        sock.send("S2X?", ports.s2xfer, a, () => {});
-      }
-    });
+    // One socket per interface, bound to that interface's address, so its broadcast leaves that NIC
+    // even when a VPN owns the default route. No interface: the default route, limited broadcast.
+    const legs = ifaces.length ? ifaces.map((n) => ({ from: n.address, to: bcastOf(n) })) : [{ from: undefined, to: "255.255.255.255" }];
+    for (const { from, to } of legs) {
+      const sock = dgram.createSocket({ type: "udp4", reuseAddr: true });
+      socks.push(sock);
+      sock.on("error", () => { try { sock.close(); } catch { /* closed */ } }); // one NIC failing is not fatal
+      sock.on("message", (b, r) => { const f = parseReply(r.address, b.toString("utf8")); if (f && !mine.has(f.host)) found.set(`${f.host}:${f.service}`, f); });
+      sock.bind(from ? { port: 0, address: from } : { port: 0 }, () => {
+        try { sock.setBroadcast(true); sock.send("NX2?", ports.nx2d, to, () => {}); sock.send("S2X?", ports.s2xfer, to, () => {}); } catch { /* NIC gone */ }
+      });
+    }
   });
 }
 
@@ -55,7 +50,7 @@ const OUNCESHELL = /^220[ -]Hello!\s*$/;
 function greets(host: string, port: number, ms: number): Promise<boolean> {
   return new Promise((resolve) => {
     let text = "";
-    const s = net.createConnection({ host, port });
+    const s = net.createConnection({ host, port, localAddress: sourceFor(host) });
     const end = (): void => { clearTimeout(t); s.destroy(); resolve(text.startsWith("220") && (text.includes(FTPD_BANNER) || (port === OUNCESHELL_PORT && OUNCESHELL.test(text)))); };
     const t = setTimeout(end, ms);
     s.on("data", (b) => { text += b.toString("latin1"); if (text.includes("\n") || text.length > 512) end(); });
@@ -81,7 +76,7 @@ function isSw2(host: string, port: number, ms: number): Promise<boolean> {
   return new Promise((resolve) => {
     let text = "";
     const end = (ok: boolean): void => { clearTimeout(t); q.destroy(); resolve(ok); };
-    const q = http.get({ host, port, path: "/api/info", agent: false, headers: { "User-Agent": "nx2upload" } }, (r) => {
+    const q = http.get({ host, port, path: "/api/info", agent: false, localAddress: sourceFor(host), headers: { "User-Agent": "nx2upload" } }, (r) => {
       if (r.statusCode === 401) return end(true);
       r.on("data", (b: Buffer) => { text += b.toString("latin1"); if (text.length > 4096) end(false); });
       r.on("end", () => end(/"name"\s*:\s*"[^"]*sw2transfer/i.test(text)));
@@ -104,7 +99,7 @@ async function sweep(hosts: string[], service: Found["service"], port: number, a
 
 export function portOpen(host: string, port: number, timeoutMs = 1500): Promise<boolean> {
   return new Promise((resolve) => {
-    const s = net.createConnection({ host, port });
+    const s = net.createConnection({ host, port, localAddress: sourceFor(host) });
     const end = (ok: boolean): void => { clearTimeout(t); s.destroy(); resolve(ok); };
     const t = setTimeout(() => end(false), timeoutMs);
     s.once("connect", () => end(true));

@@ -4,6 +4,7 @@ import dgram from "node:dgram";
 import net from "node:net";
 import { deflateSync } from "node:zlib";
 import { broadcastTargets } from "./discovery.js";
+import { sourceFor } from "./netsource.js";
 
 export const NETLOADER_PORT = 28280, NETLOADER_REPLY = 28771; // the first is s2xfer's port too, but only one of the two is open at a time
 const CHUNK = 16 * 1024; // the most that receivers have room for
@@ -28,7 +29,7 @@ export function findNetLoaders(ms = 2500, targets = broadcastTargets(), port = N
 
 const WHY: Record<number, string> = { [-1]: "it cannot write the file to the SD card", [-2]: "the SD card is full", [-3]: "it has too little memory" };
 export async function sendByNetLoader(host: string, name: string, file: Buffer, port = NETLOADER_PORT): Promise<void> {
-  const s = net.createConnection({ host, port });
+  const s = net.createConnection({ host, port, localAddress: sourceFor(host) });
   let got = Buffer.alloc(0), failed: Error | null = null, wake = (): void => {};
   const fail = (e: Error): void => { failed ??= e; wake(); };
   s.setTimeout(30_000, () => fail(new Error("NetLoader stopped answering. Open it again on the console and try once more.")));

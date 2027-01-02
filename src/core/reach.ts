@@ -3,12 +3,13 @@ import net from "node:net";
 import os from "node:os";
 import { DEFAULT_PORTS, Ports } from "./session.js";
 import { ftpPort, type Services } from "../transport/discovery.js";
+import { sourceFor } from "../transport/netsource.js";
 
 export interface Reach { host: string; /** yes: it answered on some port, even with a refusal. */ console: "yes" | "no"; services: Services; mine: string[]; /** Null when the address is a name. */ sameNetwork: boolean | null }
 type Answer = "open" | "refused" | "none";
 function knock(host: string, port: number, ms: number): Promise<Answer> {
   return new Promise((ok) => {
-    const s = net.createConnection({ host, port }), end = (a: Answer): void => { clearTimeout(t); s.destroy(); ok(a); }, t = setTimeout(() => end("none"), ms);
+    const s = net.createConnection({ host, port, localAddress: sourceFor(host) }), end = (a: Answer): void => { clearTimeout(t); s.destroy(); ok(a); }, t = setTimeout(() => end("none"), ms);
     s.once("connect", () => end("open"));
     s.once("error", (e) => end((e as NodeJS.ErrnoException).code === "ECONNREFUSED" ? "refused" : "none"));
   });

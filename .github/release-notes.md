@@ -19,6 +19,7 @@
 ## Bug fixes
 
 - [COMPANION] kaiHEN 1.0.0: the helper no longer freezes games. On kaiHEN 1.0.0 it ran out of stack while starting and could hang every game that loaded it; it now does its work on a larger stack. Earlier kaiHEN builds were not affected.
+- [DESKTOP] Finding and reaching the console now leaves from the local network card, so it works with a VPN running (when the VPN allows local-network access). Before, a VPN took the search and it found nothing.
 - [DESKTOP] The Store no longer shows an update for an app that has none when its version is a tag like "switch-2-port" rather than a number.
 - [ANDROID] The app finds new versions on time, also after the phone was asleep.
 - [ANDROID] The Credits page fits the screen.
