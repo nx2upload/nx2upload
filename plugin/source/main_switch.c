@@ -82,18 +82,15 @@ static void network_close(void) {
     nx2d_log("network closed");
 }
 
-int main(void) {
-    Handle ready, control;
-    static PluginService service;
+// The helper's real work: the SD card, the network and the serve loop, plus wolfSSL's deep TLS
+// call chains. kaiHEN 1.0.0 runs a plugin's main() on an 8 KiB stack (earlier builds gave more),
+// too small for this, so the body runs on a thread of its own with a large stack. main() keeps
+// only kaiHEN's own light init, which is meant for that small stack. This works the same on every
+// kaiHEN: it needs no 1.0.0-only API. The thread writes its result back through its argument.
+static void body(void *arg) {
+    Result rc = 0;
     static Thread watcher;
-    Result rc = pluginRuntimeInitializeWithService(&ready, &control);
-    if (R_FAILED(rc)) return rc;
-    rc = pluginServiceStart(&service, control, answer, NULL);
-    bool served = R_SUCCEEDED(rc);
-    if (served) rc = pluginServiceAcceptExit(&service, &g_exit_event);
-    svcSignalEvent(ready);
-
-    if (R_SUCCEEDED(rc) && R_SUCCEEDED(rc = fsInitialize())) {
+    if (R_SUCCEEDED(rc = fsInitialize())) {
         if (R_SUCCEEDED(rc = plat_switch_open_sd())) {
             if (nx2d_guard_begin()) {
                 rc = threadCreate(&watcher, watch, NULL, NULL, 0x4000, 0x2C, -2);
@@ -125,8 +122,33 @@ int main(void) {
         }
         fsExit();
     }
+    *(Result *)arg = rc;
+}
+
+int main(void) {
+    Handle ready, control;
+    static PluginService service;
+    static Thread work;
+    Result rc = pluginRuntimeInitializeWithService(&ready, &control);
+    if (R_FAILED(rc)) return rc;
+    rc = pluginServiceStart(&service, control, answer, NULL);
+    bool served = R_SUCCEEDED(rc);
+    if (served) rc = pluginServiceAcceptExit(&service, &g_exit_event);
+    svcSignalEvent(ready);
+
+    Result body_rc = rc;
+    if (R_SUCCEEDED(rc)) {
+        Result trc = threadCreate(&work, body, &body_rc, NULL, 0x20000, 0x2C, -2);
+        if (R_SUCCEEDED(trc) && R_SUCCEEDED(trc = threadStart(&work))) {
+            threadWaitForExit(&work);
+            threadClose(&work);
+        } else {
+            nx2d_log("no work thread: 0x%x", trc);
+            body_rc = trc;
+        }
+    }
     if (served) pluginServiceStop(&service);
     pluginRuntimeExit();
-    return rc;
+    return R_FAILED(rc) ? rc : body_rc;
 }
 #endif
