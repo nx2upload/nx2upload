@@ -13,10 +13,13 @@
 - [DESKTOP] Apps: the action columns and the card-check status line are aligned.
 - [DESKTOP] "Updates Pending" keeps you on the Apps page, and a short note shows how kaiHEN starts.
 - [DESKTOP] The Backups type filter is a menu that shows each type's icon.
+- [DESKTOP] Store sources refreshed: the All-NRO source moved to its new home (Orbit), and HerXayah's brewstore was added.
 - [ANDROID] Texts say "this device" instead of "this computer".
 
 ## Bug fixes
 
+- [COMPANION] kaiHEN 1.0.0: the helper no longer freezes games. On kaiHEN 1.0.0 it ran out of stack while starting and could hang every game that loaded it; it now does its work on a larger stack. Earlier kaiHEN builds were not affected.
+- [DESKTOP] The Store no longer shows an update for an app that has none when its version is a tag like "switch-2-port" rather than a number.
 - [ANDROID] The app finds new versions on time, also after the phone was asleep.
 - [ANDROID] The Credits page fits the screen.
 - [DESKTOP] The Store shows nx2upload Companion as installed, and its button leads to the Home page.
