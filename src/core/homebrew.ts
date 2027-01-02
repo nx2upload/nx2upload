@@ -508,6 +508,31 @@ export class Homebrew {
   private async unpack(app: StorePackage, pkg: string, stage: string, existing: string | null, signal: AbortSignal): Promise<{ files: Array<{ local: string; remote: string; size: number; mtime: number; conflict: "replace" | "skip" }>; skipped: string[] }> {
     const entry = async (local: string, remote: string, exe: boolean) => { assertSdPath(remote); const s = await stat(local); return { local, remote, size: s.size, mtime: s.mtimeMs, conflict: !exe && SETTINGS.test(remote) ? ("skip" as const) : ("replace" as const) }; };
     if (app.kind === "nro") { await checkNro(pkg); return { files: [await entry(pkg, existing ?? app.target, true)], skipped: [] }; }
+    if (app.kind === "bundle") {
+      const files = join(stage, "files");
+      const junk = (n: string): boolean => /(^|\/)(__MACOSX|\._[^/]*|\.DS_Store)(\/|$)/.test(n);
+      // Only files for these three roots are taken. A plugin .nso gets a folder of its own, where
+      // kaiHEN would put it. Anything else means it is not an overlay bundle, and nothing is written.
+      const place = (n: string): string | null => { const m = /(?:^|\/)((?:switch|config|kaihen)\/.+)$/i.exec(n); return m ? "/" + m[1].replace(/^(kaihen\/plugins\/)([^/]+)\.nso$/i, "$1$2/$2.nso") : null; };
+      const outside: string[] = [];
+      const list = await unzip(pkg, files, (n) => { if (junk(n)) return null; const p = place(n); if (!p) { if (outside.length < 5) outside.push(n); return null; } return p.slice(1); }, signal);
+      if (outside.length) throw new Error(`the bundle has files outside /switch, /config and /kaihen (e.g. ${outside[0]}), so it is not an overlay bundle`);
+      const out: Array<{ local: string; remote: string; size: number; mtime: number; conflict: "replace" | "skip" }> = [];
+      let loader: string | null = null;
+      for (const f of list) {
+        const remote = "/" + f.rel; assertSdPath(remote);
+        const nso = /\.nso$/i.test(remote);
+        if (nso) { assertCompleteNso(await readFile(f.local)); loader ??= remote; } // a bad plugin here can freeze games, so check it first
+        const s = await stat(f.local);
+        // Keep what is already under /config (the overlay's own settings and wallpaper), and other settings files.
+        const keep = /^\/config\//i.test(remote) || (!nso && SETTINGS.test(remote));
+        out.push({ local: f.local, remote, size: s.size, mtime: s.mtimeMs, conflict: keep ? "skip" : "replace" });
+      }
+      if (!loader) throw new Error("the bundle has no overlay loader plugin, so nx2upload cannot manage it");
+      if (!out.length) throw new Error("the bundle is empty");
+      out.sort((a, b) => Number(/\.nso$/i.test(a.remote)) - Number(/\.nso$/i.test(b.remote))); // the loader last: kaiHEN starts nothing until the overlay is on the card
+      return { files: out, skipped: [] };
+    }
 
     const member = app.member ?? (await findProgram(pkg, join(stage, "look"), signal));
     const files = join(stage, "files");
@@ -707,7 +732,8 @@ export class Homebrew {
     if (ownPack(path)) throw new Error("This is a part of nx2upload, which needs it to start games.");
     const found = Object.entries(await this.records(t)).find(([, r]) => r.exe === path);
     if (!found && !(managed(path) && /\.nro$/i.test(path))) throw new Error("not an app that can be removed here");
-    const files = found ? [...found[1].files.filter((f) => f !== path), path] : [path];
+    // A bundle's files under /config are its settings and wallpaper: they are kept, so a later install finds them.
+    const files = found ? [...found[1].files.filter((f) => f !== path && !/^\/config\//i.test(f)), path] : [path];
     for (const f of files) requireAllowed(f, "remove", confirmed);
     for (const f of files) if ((await t.stat(f)).type === EntryType.File) await t.del(f);
     // Folders go only when nothing is left in them.

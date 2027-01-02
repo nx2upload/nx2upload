@@ -3,6 +3,7 @@
 - [DESKTOP] Windows USB with no manual driver: the setup program offers to install WinUSB for the console, so USB transfers work without Zadig. Choose "Skip, use Wi-Fi only" if you don't need it. (Portable build still uses Zadig.)
 - [COMPANION] Play time now counts nx2-flow: time played through nx2-flow is added to the figure the console keeps, which on its own leaves it out.
 - [DESKTOP] SeedSwap saves: the Saves page now backs up and restores the saves of Switch 1 games you play through SeedSwap.
+- [DESKTOP] Overlay bundles (such as Ultrahand) install, update and uninstall from the Store. Their files for /switch, /config and /kaihen go on with care: kaiHEN files ask first, every plugin is checked, and your own /config settings and wallpaper are kept.
 - [DESKTOP] Restoring a save warns you when the save on the console is newer than the backup.
 
 ## Changes and clean-up
@@ -15,6 +16,7 @@
 - [DESKTOP] The Backups type filter is a menu that shows each type's icon.
 - [DESKTOP] Store sources refreshed: the All-NRO source moved to its new home (Orbit), and HerXayah's brewstore and the NS2 Homebrew Store (with many native ports and recomps) were added.
 - [ANDROID] Texts say "this device" instead of "this computer".
+- [DESKTOP] You can let a device in to pair even while a Companion update is offered. Before, the update step hid the "Let it in" button the message pointed to.
 - [DESKTOP] In Store sources, a source's address is a link you can click to open or select to copy.
 
 ## Bug fixes

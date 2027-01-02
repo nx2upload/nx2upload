@@ -9,7 +9,7 @@ export interface Offer {
   source: string; id: string; title: string; author: string; description: string; category: Category; version: string;
   /** The project's address, e.g. github.com/owner/name in lower case: the key for merging. */
   repo: string; link: string;
-  kind: "nro" | "zip" | "plugin";
+  kind: "nro" | "zip" | "plugin" | "bundle";
   url: string; /** null: the source gives no checksum. */ sha256: string | null; size: number | null;
   /** zip and plugin: the program inside the archive, and its own hash where the catalog has one. */
   member: string | null; memberSha: string | null;
@@ -87,6 +87,12 @@ export function offer(source: string, r: Raw): Offer | null {
     if (!zip || !member || typeof r.plugin !== "string" || !/^[\w-]{1,63}$/.test(r.plugin)) return null;
     kind = "plugin";
     target = `/kaihen/plugins/${r.plugin}/${r.plugin}.nso`;
+  } else if (zip && BUNDLE.test(file)) {
+    // A Switch 2 SD bundle: an overlay or loader that also brings files for /config and /kaihen.
+    // The real per-root layout is read from the archive at install; the target is only the folder
+    // whose guard makes the install ask before it writes to kaiHEN.
+    kind = "bundle";
+    target = "/kaihen/plugins";
   } else if (zip) {
     const t = sdTarget(r.target);
     target = t && t !== "/switch" ? t : `/switch/${id}`;
@@ -259,6 +265,8 @@ const quality = (o: Offer): number => (o.description.length < 20 || /upload_plan
 const plainName = (s: string): string => s.toLowerCase().replace(/\.(nro|nso|zip)$/, "").replace(/[-_ .]*v?\d+(\.\d+)+.*$/, "").replace(/[^\p{L}\p{N}]/gu, "");
 /** A whole SD card (sdout.zip, sdout-ounce.zip): libraries, overlays and settings, not an app. */
 export const CARD = /^sd[-_]?out([^a-z]|$)/i;
+/** A Switch 2 SD bundle asset (sdout-ounce/-nx2/-switch2): an overlay or loader with files for several roots, installed with care rather than blocked like a whole-card dump. */
+export const BUNDLE = /(^|[^a-z])sdout[-_](ounce|nx2|switch2)/i;
 const fileOf = (o: Offer): string => basenameSd(new URL(o.url).pathname);
 const max = (l: Array<number | null>): number | null => l.reduce<number | null>((a, b) => (b !== null && (a === null || b > a) ? b : a), null);
 
@@ -268,7 +276,7 @@ export function mergeOffers(lists: Offer[][], notes: Map<string, string>, canon:
   for (const o of lists.flat()) { const k = canon(o.repo); repos.set(k, [...(repos.get(k) ?? []), o]); }
   return [...repos].map(([key, every]): StoreApp => {
     // Of a project that only has whole SD cards, one stays, for its page. The one for the Switch 2 comes first.
-    const apps = every.filter((o) => !CARD.test(fileOf(o))), whole = !apps.length;
+    const apps = every.filter((o) => o.kind === "bundle" || !CARD.test(fileOf(o))), whole = !apps.length;
     const all = whole ? [every.find((o) => /ounce|switch[-_]?2|nx2/i.test(fileOf(o))) ?? every[0]] : apps;
     const perSource = new Map<string, number>();
     for (const o of all) { const k = o.source + o.kind; perSource.set(k, (perSource.get(k) ?? 0) + 1); }

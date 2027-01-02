@@ -1,7 +1,7 @@
 // Stars and downloads from GitHub, without an account. Stars come 40 repositories at a time.
 // Downloads need one request per repository and GitHub allows 60 an hour, so they are filled in
 // over time, the most starred first, and kept. A daily record shows how an app gains users.
-import { CARD, compareVersions, offer, Offer, repoOf } from "./catalog.js";
+import { BUNDLE, CARD, compareVersions, offer, Offer, repoOf } from "./catalog.js";
 import type { JsonStore } from "./store.js";
 
 const HOUR = 3_600_000;
@@ -157,7 +157,7 @@ export class GitHub {
     if (!r?.downloadsAt || !r.assets.length) return [];
     const name = l.link.split("/").pop()!;
     const about = SWITCH2.test(`${name} ${r.description} ${l.description}`);
-    let list = r.assets.filter((a) => !CARD.test(a.name) && !OTHER.test(a.name) && (/\.nro$/i.test(a.name) || SWITCH2.test(a.name) || about));
+    let list = r.assets.filter((a) => (!CARD.test(a.name) || BUNDLE.test(a.name)) && !OTHER.test(a.name) && (/\.nro$/i.test(a.name) || SWITCH2.test(a.name) || about));
     if (list.some((a) => SWITCH2.test(a.name))) list = list.filter((a) => SWITCH2.test(a.name));
     if (list.some((a) => /\.nro$/i.test(a.name))) list = list.filter((a) => /\.nro$/i.test(a.name));
     const out: Offer[] = [];
