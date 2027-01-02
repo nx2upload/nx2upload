@@ -15,6 +15,17 @@
 > [!IMPORTANT]
 > nx2upload needs a Switch 2 that already runs [kaiHEN](https://github.com/ouncebrew/kaihen). It does not jailbreak a console.
 
+## Languages · Sprachen · Idiomas · 言語 · 언어 · 语言
+
+nx2upload follows your device's language, and you can change it in Settings.
+
+- **English** — nx2upload is available in your language; it follows your device and you can change it in Settings.
+- **Deutsch** — nx2upload gibt es in deiner Sprache; es richtet sich nach deinem Gerät, und in den Einstellungen kannst du sie ändern.
+- **Español** — nx2upload está disponible en tu idioma; sigue el de tu dispositivo y puedes cambiarlo en Ajustes.
+- **日本語** — nx2upload はあなたの言語に対応しています。端末の設定に従い、設定画面で変更できます。
+- **한국어** — nx2upload는 한국어를 지원합니다. 기기 언어를 따르며 설정에서 바꿀 수 있습니다.
+- **简体中文** — nx2upload 提供你的语言：会跟随设备语言，也可在设置中切换。
+
 ## Overview
 
 nx2upload has two parts:
