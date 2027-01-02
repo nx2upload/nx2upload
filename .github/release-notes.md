@@ -15,6 +15,7 @@
 - [DESKTOP] The Backups type filter is a menu that shows each type's icon.
 - [DESKTOP] Store sources refreshed: the All-NRO source moved to its new home (Orbit), and HerXayah's brewstore and the NS2 Homebrew Store (with many native ports and recomps) were added.
 - [ANDROID] Texts say "this device" instead of "this computer".
+- [DESKTOP] In Store sources, a source's address is a link you can click to open or select to copy.
 
 ## Bug fixes
 
