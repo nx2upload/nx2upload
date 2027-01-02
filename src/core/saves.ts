@@ -7,7 +7,7 @@ import { PassThrough, Readable } from "node:stream";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import yauzl from "yauzl";
 import { CardSave, ConsoleGame, ConsoleSave, Nx2dClient } from "../transport/frame.js";
-import { EntryType } from "../transport/types.js";
+import { DirEntry, EntryType } from "../transport/types.js";
 import { readSmall, safeLocalName } from "./files.js";
 import { errorOf, log } from "./log.js";
 import { JsonStore } from "./store.js";
@@ -294,6 +294,56 @@ export async function restoreSave(t: Nx2dClient, id: string, file: string): Prom
 }
 /** Puts back what a save was before the last restore. */
 export const undoRestore = (t: Nx2dClient, id: string): Promise<void> => t.saveRestore(id, `${DIR}/before-${id}.nxs`);
+
+// ---- SeedSwap saves ----
+// SeedSwap (Hinoaaaaaf212/SeedSwap) runs Switch 1 games on the console and keeps each game's save on
+// the SD card at <root>/saves/<id>/<user>, with the game's name in <root>/games/<id>/game.ini. New
+// installs use /switch/seedswap, older ones /seedswap. These are plain files, so they are read and
+// written over the file transport, with no help from the console-side plugin.
+const SWAP_ROOTS = ["/switch/seedswap", "/seedswap"];
+export interface SwapSave { app: string; user: string; title: string; icon: string | null; path: string; origin: "SeedSwap"; bytes: number; backups: SaveBackup[] }
+async function folderSize(t: Nx2dClient, path: string, depth = 0): Promise<number> {
+  if (depth > 32) return 0;
+  let n = 0;
+  for (const e of await t.list(path).catch(() => [])) n += e.type === EntryType.Dir ? await folderSize(t, `${path}/${e.name}`, depth + 1) : e.size;
+  return n;
+}
+async function swapName(t: Nx2dClient, base: string, id: string): Promise<string> {
+  try {
+    const m = /^[ \t]*name[ \t]*=[ \t]*(.+?)[ \t\r]*$/im.exec((await readSmall(t, `${base}/games/${id}/game.ini`, 65536)).toString("utf8"));
+    return m?.[1].slice(0, 80) || id;
+  } catch { return id; }
+}
+/** The SeedSwap saves on the card. Empty when SeedSwap is not installed. */
+export async function swapSaves(t: Nx2dClient, root: string): Promise<SwapSave[]> {
+  const out: SwapSave[] = [];
+  for (const base of SWAP_ROOTS) {
+    let games: DirEntry[];
+    try { games = await t.list(`${base}/saves`); } catch { continue; } // not this root, or none
+    for (const g of games) {
+      if (g.type !== EntryType.Dir) continue;
+      const id = g.name, title = await swapName(t, base, id), backups = await backupsOf(root, id);
+      let users: DirEntry[];
+      try { users = await t.list(`${base}/saves/${id}`); } catch { continue; }
+      for (const u of users) if (u.type === EntryType.Dir) { const path = `${base}/saves/${id}/${u.name}`; out.push({ app: id, user: u.name, title, icon: null, path, origin: "SeedSwap", bytes: await folderSize(t, path), backups }); }
+    }
+  }
+  return out;
+}
+export async function backupSwap(t: Nx2dClient, root: string, s: Pick<SwapSave, "app" | "title" | "user" | "path">, now = new Date()): Promise<string> {
+  return keepZip(root, s, s.user || "save", await readFolder(t, s.path), now);
+}
+/** Writes a backup back into the SeedSwap save folder. The ZIP is checked first, so a damaged one
+ *  changes nothing; then its files overwrite those in the folder. Close the game in SeedSwap first. */
+export async function restoreSwap(t: Nx2dClient, path: string, file: string): Promise<void> {
+  const items = await readZip(file);
+  await t.mkdir(path);
+  for (const i of items) {
+    const p = `${path}/${i.path}`;
+    if (i.data === null) { await t.mkdir(p); continue; }
+    await t.put(p, Readable.from([i.data]), i.data.length);
+  }
+}
 
 // ---- automatic backups ----
 

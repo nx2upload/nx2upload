@@ -1680,5 +1680,8 @@
  "How kaiHEN starts": "kaiHEN の起動方法",
  "The entry method loads kaiHEN at each boot. nx2upload never changes its save on the console; update it yourself with the method's own tool.": "エントリー方式は起動のたびに kaiHEN を読み込みます。nx2upload は本体のそのセーブを変更しません。方式付属のツールで自分で更新してください。",
  "On this card": "このカードにあり",
- "Releases": "リリース"
+ "Releases": "リリース",
+ "Choose a backup to put back. You are asked once more before anything changes.": "戻すバックアップを選んでください。変更する前にもう一度確認します。",
+ "It is not backed up first, so back it up now if you want to keep it.": "先にバックアップは作成されません。残したい場合は今すぐバックアップしてください。",
+ "This game's save is replaced with {0}. Close the game in SeedSwap first.": "このゲームのセーブを {0} で置き換えます。先に SeedSwap でゲームを終了してください。"
 }

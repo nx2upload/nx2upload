@@ -20,7 +20,7 @@ import { checkChange, requireAllowed, Verdict } from "../core/guard.js";
 import { connectKaiDump, DumpShelf, findKaiDump, giveToSeedswap, LiveDump, shelf } from "../core/dumps.js";
 import { type EntryInfo, entryMethods } from "../core/entry.js";
 import { InstallResult, installTitle, planInstall } from "../core/titles.js";
-import { autoSaves, type AutoSaves, backupFlow, backupSave, dropFlow, FlowSave, flowSaves, GameSave, gameSaves, homeGames, HomeGame, keepNames, restoreSave, savesRoot, type SeenSaves, withContent, undoRestore, type Face, faces } from "../core/saves.js";
+import { autoSaves, type AutoSaves, backupFlow, backupSave, backupSwap, dropFlow, FlowSave, flowSaves, GameSave, gameSaves, homeGames, HomeGame, keepNames, restoreSave, restoreSwap, savesRoot, type SeenSaves, swapSaves, SwapSave, withContent, undoRestore, type Face, faces } from "../core/saves.js";
 import { OwnTitle, STORE } from "../transport/frame.js";
 import { Dump, dumpFolder, gamesState, GamesState, inspect, verify, verifyTar } from "../core/games.js";
 import { Homebrew, Installed, InstallState, SourceState, Storefront, takeAway } from "../core/homebrew.js";
@@ -466,6 +466,14 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       return await f(t, s);
     } finally { await t.close(); }
   };
+  const withSwap = async <T>(path: unknown, f: (t: Nx2dClient, s: SwapSave) => Promise<T>): Promise<T> => {
+    const t = await need().installer("saves");
+    try {
+      const s = (await swapSaves(t, savesRoot(settings.backupDir))).find((x) => x.path === str(path, "save"));
+      if (!s) throw new Error("This save is not on the SD card any more.");
+      return await f(t, s);
+    } finally { await t.close(); }
+  };
   const dumpDir = (): string => join(settings.downloadDir, "Game dumps");
   /** Refuses a copy that does not fit, and replaces an earlier copy only when the user agreed. */
   const roomFor = async (targets: string[], bytes: number, replace: boolean): Promise<void> => {
@@ -805,12 +813,16 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
     gamesCancel: async () => { gameAbort?.abort(); },
 
     // ---- save data ----
-    /** Home: the console's own. Card: what nx2-flow and BreRun keep. null: this connection cannot do it. */
-    gameSaves: async (): Promise<{ home: GameSave[]; card: FlowSave[] } | null> => {
+    /** Home: the console's own. Card: what nx2-flow and BreRun keep. Swap: SeedSwap's. null: this connection cannot do it. */
+    gameSaves: async (): Promise<{ home: GameSave[]; card: FlowSave[]; swap: SwapSave[] } | null> => {
       if (need().kind !== "nx2d") return null;
       let t: Nx2dClient;
       try { t = await need().installer("saves"); } catch (e) { if (/too old/.test((e as Error).message)) return null; throw e; }
-      try { const root = savesRoot(settings.backupDir), home = await gameSaves(t, root), card = await flowSaves(t, root); hide([...home, ...card].map((x) => x.user), "<user>"); return withContent(home, card, seenSaves.load()); } finally { await t.close(); }
+      try {
+        const root = savesRoot(settings.backupDir), home = await gameSaves(t, root), card = await flowSaves(t, root), swap = await swapSaves(t, root);
+        hide([...home, ...card, ...swap].map((x) => x.user), "<user>");
+        return { ...withContent(home, card, seenSaves.load()), swap };
+      } finally { await t.close(); }
     },
     saveBackup: async (id: unknown): Promise<string> => withSave(id, async (t, s) => backupSave(t, savesRoot(settings.backupDir), s)),
     saveRestore: async (id: unknown, file: unknown): Promise<void> => {
@@ -836,6 +848,12 @@ export function createApi(shell: Shell, push: (s: AppState) => void) {
       await t.saveFrom(to.id, s.path);
     }),
     saveUndo: async (id: unknown): Promise<void> => withSave(id, async (t, s) => { log("save restore is undone", { app: s.app, id: s.id }); await undoRestore(t, s.id); }),
+    swapSaveBackup: async (path: unknown): Promise<string> => withSwap(path, async (t, s) => backupSwap(t, savesRoot(settings.backupDir), s)),
+    swapSaveRestore: async (path: unknown, file: unknown): Promise<void> => {
+      const f = str(file, "backup");
+      if (!isAbsolute(f) || !/\.zip$/i.test(f)) throw new Error("Choose a ZIP with a save in it.");
+      await withSwap(path, async (t, s) => { log("SeedSwap save is replaced", { app: s.app, path: s.path, file: f }); await restoreSwap(t, s.path, f); });
+    },
 
     // ---- games on the HOME Menu, however they came there ----
     /** null: this connection cannot do it. */

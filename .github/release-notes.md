@@ -2,6 +2,7 @@
 
 - [DESKTOP] Windows USB with no manual driver: the setup program offers to install WinUSB for the console, so USB transfers work without Zadig. Choose "Skip, use Wi-Fi only" if you don't need it. (Portable build still uses Zadig.)
 - [COMPANION] Play time now counts nx2-flow: time played through nx2-flow is added to the figure the console keeps, which on its own leaves it out.
+- [DESKTOP] SeedSwap saves: the Saves page now backs up and restores the saves of Switch 1 games you play through SeedSwap.
 - [DESKTOP] Restoring a save warns you when the save on the console is newer than the backup.
 
 ## Changes and clean-up

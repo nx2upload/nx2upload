@@ -1680,5 +1680,8 @@
  "How kaiHEN starts": "kaiHEN 如何启动",
  "The entry method loads kaiHEN at each boot. nx2upload never changes its save on the console; update it yourself with the method's own tool.": "入口方式在每次开机时加载 kaiHEN。nx2upload 从不改动主机上它的存档；请用该方式自带的工具自行更新。",
  "On this card": "在此卡上",
- "Releases": "发布版本"
+ "Releases": "发布版本",
+ "Choose a backup to put back. You are asked once more before anything changes.": "选择一个要恢复的备份。更改前会再次询问。",
+ "It is not backed up first, so back it up now if you want to keep it.": "不会先备份，如需保留请先立即备份。",
+ "This game's save is replaced with {0}. Close the game in SeedSwap first.": "此游戏的存档将被替换为 {0}。请先在 SeedSwap 中关闭游戏。"
 }

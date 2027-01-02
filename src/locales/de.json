@@ -1680,5 +1680,8 @@
  "How kaiHEN starts": "Wie kaiHEN startet",
  "The entry method loads kaiHEN at each boot. nx2upload never changes its save on the console; update it yourself with the method's own tool.": "Die Einstiegsmethode lädt kaiHEN bei jedem Start. nx2upload ändert ihren Spielstand auf der Konsole nie; aktualisiere sie selbst mit dem eigenen Werkzeug der Methode.",
  "On this card": "Auf dieser Karte",
- "Releases": "Releases"
+ "Releases": "Releases",
+ "Choose a backup to put back. You are asked once more before anything changes.": "Wähle eine Sicherung zum Zurückspielen. Du wirst noch einmal gefragt, bevor sich etwas ändert.",
+ "It is not backed up first, so back it up now if you want to keep it.": "Er wird vorher nicht gesichert, sichere ihn also jetzt, wenn du ihn behalten willst.",
+ "This game's save is replaced with {0}. Close the game in SeedSwap first.": "Der Spielstand dieses Spiels wird durch {0} ersetzt. Schließe das Spiel zuerst in SeedSwap."
 }
