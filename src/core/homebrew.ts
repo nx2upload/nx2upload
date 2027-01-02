@@ -7,7 +7,7 @@ import { basename, isAbsolute, join } from "node:path";
 import { assertSdPath, basenameSd, dirnameSd, EntryType, Transport } from "../transport/types.js";
 import { compareVersions, exeName, Link, mergeOffers, Offer, parseCatalog, Parsed, SourceDef, SOURCES, StoreApp, StorePackage, webUrl } from "./catalog.js";
 import { readSmall, uploadFile, writeSmall } from "./files.js";
-import { GitHub, Popularity, ReleaseNotes } from "./github.js";
+import { appAsset, GitHub, Popularity, ReleaseNotes } from "./github.js";
 import { requireAllowed } from "./guard.js";
 import { pictureInside, projectPicture } from "./inside.js";
 import { isSwitch2Nro, NroMeta, scan } from "./library.js";
@@ -187,7 +187,12 @@ export class Homebrew {
       try { const p = parseCatalog("new", await this.fetchText(at)); const n = p.offers.length * 10 + p.links.length; if (n > (best?.n ?? 0)) best = { url: at, n }; } catch { /* not a catalog */ }
     }
     if (best && best.n >= 20) return best.url;
-    // A project of its own, or a list of links in its README.
+    // A project of its own: if its latest releases ship an installable app, install that rather than read the README as a list of other projects.
+    try {
+      const rels = (await this.github.api(`repos/${repo}/releases?per_page=5`)) as Array<{ draft?: boolean; assets?: Array<{ name: string }> }>;
+      if ((rels ?? []).some((r) => !r.draft && (r.assets ?? []).some((a) => appAsset(a.name)))) return `https://api.github.com/repos/${repo}/releases?per_page=1`;
+    } catch { /* no releases, or the repo is private */ }
+    // Otherwise a list of links in its README.
     const readme = `https://raw.githubusercontent.com/${repo}/HEAD/README.md`;
     const listed = await this.fetchText(readme).then((t) => parseCatalog("new", t).links.length).catch(() => 0); // no README, or one without links
     return listed >= 8 ? readme : `https://api.github.com/repos/${repo}/releases?per_page=1`;

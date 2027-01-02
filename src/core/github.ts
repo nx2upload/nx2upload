@@ -9,6 +9,8 @@ const DAY = 24 * HOUR;
 const RESERVE = 8; // requests left for installs and new sources
 const SWITCH2 = /switch[\s_-]?2|nx2|ns2|sw2|kaihen|ounce|(^|[^a-z0-9])s2([^a-z0-9]|$)/i;
 const OTHER = /switch[\s_-]?1([^\d]|$)|nx1|ns1|windows|win(32|64)|macos|darwin|linux|android|(^|[^a-z])pc([^a-z]|$)|debug|symbols|source/i;
+/** A release asset that is an installable Switch 2 app or bundle (by its name alone). */
+export const appAsset = (name: string): boolean => /\.(nro|zip)$/i.test(name) && (!CARD.test(name) || BUNDLE.test(name)) && !OTHER.test(name) && (/\.nro$/i.test(name) || SWITCH2.test(name));
 
 export interface Asset { url: string; name: string; sha256: string | null; size: number; downloads: number }
 export interface Repo {

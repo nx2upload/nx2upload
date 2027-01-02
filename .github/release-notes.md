@@ -17,6 +17,7 @@
 - [DESKTOP] Store sources refreshed: the All-NRO source moved to its new home (Orbit), and HerXayah's brewstore and the NS2 Homebrew Store (with many native ports and recomps) were added.
 - [ANDROID] Texts say "this device" instead of "this computer".
 - [DESKTOP] You can let a device in to pair even while a Companion update is offered. Before, the update step hid the "Let it in" button the message pointed to.
+- [DESKTOP] Adding a GitHub repository as a source now finds the app in its own releases, even when its README also links to other projects. Before, such a repo showed "0 apps".
 - [DESKTOP] In Store sources, a source's address is a link you can click to open or select to copy.
 
 ## Bug fixes
